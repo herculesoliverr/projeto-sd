@@ -1,0 +1,104 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ridefleet
+      POSTGRES_USER: ridefleet
+      POSTGRES_PASSWORD: ridefleet
+    ports:
+      - '5432:5432'
+    volumes:
+      - ridefleet-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ridefleet -d ridefleet']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    volumes:
+      - ridefleet-redis:/data
+    command: ['redis-server', '--appendonly', 'yes']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api-1:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SERVICE_ID: ridefleet-client
+      DATABASE_URL: postgresql://ridefleet:ridefleet@postgres:5432/ridefleet
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CORE_BASE_URL: http://core:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      [
+        'sh',
+        '-c',
+        'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start',
+      ]
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  api-2:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SERVICE_ID: ridefleet-client
+      DATABASE_URL: postgresql://ridefleet:ridefleet@postgres:5432/ridefleet
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CORE_BASE_URL: http://core:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      [
+        'sh',
+        '-c',
+        'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start',
+      ]
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  api-lb:
+    image: nginx:1.27-alpine
+    ports:
+      - '8080:8080'
+    volumes:
+      - ../docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api-1
+      - api-2
+    restart: unless-stopped
+
+volumes:
+  ridefleet-postgres:
+  ridefleet-redis:

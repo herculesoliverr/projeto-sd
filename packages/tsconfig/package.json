@@ -1,0 +1,15 @@
+{
+  "name": "@ridefleet/tsconfig",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./base.json": "./base.json",
+    "./nest.json": "./nest.json",
+    "./react.json": "./react.json"
+  },
+  "files": [
+    "base.json",
+    "nest.json",
+    "react.json"
+  ]
+}

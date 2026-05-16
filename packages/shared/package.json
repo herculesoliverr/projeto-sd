@@ -1,0 +1,27 @@
+{
+  "name": "@ridefleet/shared",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./src/index.ts",
+      "require": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@ridefleet/eslint-config": "workspace:*",
+    "@ridefleet/tsconfig": "workspace:*",
+    "@types/node": "^22.15.18",
+    "eslint": "^9.27.0",
+    "typescript-eslint": "^8.32.1"
+  }
+}

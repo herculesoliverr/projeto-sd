@@ -1,0 +1,27 @@
+import { Module } from '@nestjs/common';
+import { CoreClientModule } from './modules/core-client/core-client.module';
+import { DelegationModule } from './modules/delegation/delegation.module';
+import { DriversModule } from './modules/drivers/drivers.module';
+import { HealthModule } from './modules/health/health.module';
+import { ObservabilityModule } from './modules/observability/observability.module';
+import { PassengersModule } from './modules/passengers/passengers.module';
+import { QueuesModule } from './modules/queues/queues.module';
+import { RealtimeModule } from './modules/realtime/realtime.module';
+import { RidesModule } from './modules/rides/rides.module';
+import { PrismaModule } from './common/prisma/prisma.module';
+
+@Module({
+  imports: [
+    PrismaModule,
+    DriversModule,
+    PassengersModule,
+    QueuesModule,
+    RidesModule,
+    CoreClientModule,
+    DelegationModule,
+    HealthModule,
+    ObservabilityModule,
+    RealtimeModule,
+  ],
+})
+export class AppModule {}

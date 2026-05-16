@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RideStatus {
+  REQUESTED
+  MATCHED
+  CONFIRMED
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+  DELEGATED_OUT
+  FAILED
+}
+
+enum DriverAvailability {
+  AVAILABLE
+  BUSY
+  OFFLINE
+}
+
+model Passenger {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String?
+  rides     Ride[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("passengers")
+}
+
+model Driver {
+  id           String             @id @default(uuid())
+  name         String
+  vehiclePlate String
+  availability DriverAvailability @default(AVAILABLE)
+  rides        Ride[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@map("drivers")
+}
+
+model Ride {
+  id                   String               @id @default(uuid())
+  passengerId          String
+  passenger            Passenger            @relation(fields: [passengerId], references: [id])
+  assignedDriverId     String?
+  assignedDriver       Driver?              @relation(fields: [assignedDriverId], references: [id])
+  origin               Json
+  destination          Json
+  status               RideStatus           @default(REQUESTED)
+  delegatedToService   String?
+  delegatedFromService String?
+  etaMinutes           Int?
+  priceCents           Int?
+  events               RideEvent[]
+  delegationAttempts   DelegationAttempt[]
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  @@index([status])
+  @@index([passengerId])
+  @@index([assignedDriverId])
+  @@map("rides")
+}
+
+model RideEvent {
+  id               String      @id @default(uuid())
+  rideId           String
+  ride             Ride        @relation(fields: [rideId], references: [id])
+  event            String
+  previousStatus   RideStatus?
+  nextStatus       RideStatus?
+  serviceOrigin    String
+  logicalTimestamp String?
+  payload          Json?
+  createdAt        DateTime    @default(now())
+
+  @@index([rideId])
+  @@map("ride_events")
+}
+
+model DelegationAttempt {
+  id             String   @id @default(uuid())
+  rideId         String
+  ride           Ride     @relation(fields: [rideId], references: [id])
+  targetService  String?
+  status         String
+  failureReason  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([rideId])
+  @@map("delegation_attempts")
+}

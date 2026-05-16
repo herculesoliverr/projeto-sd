@@ -1,0 +1,45 @@
+import { Injectable } from '@nestjs/common';
+import { ServiceHealthStatus, type HealthResponse } from '@ridefleet/shared';
+import { DriversService } from '../drivers/drivers.service';
+import { RideQueueService } from '../queues/ride-queue.service';
+import { RidesService } from '../rides/rides.service';
+
+@Injectable()
+export class HealthService {
+  constructor(
+    private readonly drivers: DriversService,
+    private readonly rides: RidesService,
+    private readonly queues: RideQueueService,
+  ) {}
+
+  async getHealth(): Promise<HealthResponse> {
+    const availableDrivers = await this.drivers.countAvailableDrivers();
+    const pendingRideQueueSize = await this.rides.countPendingRides();
+    const [inboundQueueSize, outboundQueueSize] = await Promise.all([
+      this.safeQueueCount(() => this.queues.countInboundJobs()),
+      this.safeQueueCount(() => this.queues.countOutboundJobs()),
+    ]);
+
+    const status =
+      availableDrivers === 0 || pendingRideQueueSize >= 50
+        ? ServiceHealthStatus.DEGRADED
+        : ServiceHealthStatus.UP;
+
+    return {
+      status,
+      availableDrivers,
+      inboundQueueSize,
+      outboundQueueSize,
+      pendingRideQueueSize,
+      recentAverageLatencyMs: 0,
+    };
+  }
+
+  private async safeQueueCount(count: () => Promise<number>) {
+    try {
+      return await count();
+    } catch {
+      return -1;
+    }
+  }
+}
