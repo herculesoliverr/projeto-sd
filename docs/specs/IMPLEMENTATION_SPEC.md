@@ -363,9 +363,10 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 | D5 | Nginx round-robin como LB com 2 instâncias da API | Atende item explícito do cronograma da Semana 2 | Atende Req. de "Core enxerga apenas o LB"; permite stress test entre instâncias | Round-robin não considera estado; WS via LB sem sticky exigirá rework | `DONE` |
 | D6 | Front-end v1 com progresso + ETA, sem mapa real | "Evitar tokens externos durante a integração" (`docs/decisions.md:19-21`) | Reduz dependências externas no demo; perde ponto visual no Req. T5 | Pode soar pobre na arguição se o ETA for sempre 8 min | `DONE` |
 | D7 | Mecanismos de SD são responsabilidade do Core | "Locks, saga, circuit breaker, consenso, relógios lógicos são consumidos via Core" (`docs/architecture.md:3`) | Reduz drasticamente escopo do cliente | **Em conflito com enunciado oficial Seção 6** — pode custar 18 pontos. Ver [`PROJECT_SPEC.md`](PROJECT_SPEC.md) §12.1 | `NEEDS_VALIDATION` |
-| D8 | Política de overflow com 3 critérios (drivers, fila, latência) | `apps/api/src/modules/rides/overflow-policy.ts` + `OVERFLOW_THRESHOLDS` em `@ridefleet/config` | Determinística, configurável e testada | Latência média ainda não é coletada; critério está sempre `false` na prática | `PARTIAL` |
+| D8 | Política de overflow com 3 critérios (drivers, fila, latência) | `apps/api/src/modules/rides/overflow-policy.ts` + `OVERFLOW_THRESHOLDS` em `@ridefleet/config` | Determinística, configurável e testada; latência média agora vem do interceptor HTTP | Validar em stress test real antes da apresentação | `DONE` (precisa validação manual) |
 | D9 | `RideEvent.serviceOrigin` e `logicalTimestamp` (string) já no schema | Reservar campos para Req. 5 (relógios lógicos) | Não há migração necessária quando o relógio entrar | Formato do `logicalTimestamp` (Lamport int vs. vetor JSON) ainda não definido — depende do Core | `PARTIAL` / `NEEDS_VALIDATION` |
 | D10 | Logs estruturados pelo padrão definido em `docs/client.md` (`evento`, `corrida_id`, `servico_origem`, `estado_anterior`, `estado_novo`) | Item explícito do cronograma Semana 2 | Logs já estão preparados para correlação com log causal do Core | Sem nível `DEBUG`; sem correlation id global ainda | `DONE` |
+| D11 | Jobs BullMQ com 3 tentativas, backoff exponencial e retenção limitada | Evita descarte imediato em falha transitória e impede acúmulo infinito de jobs antigos | `ride-inbound` e `ride-outbound` passam a ter política básica de reprocessamento/descarte | Ainda falta teste automatizado e ajuste fino com carga real | `DONE` (precisa validação manual) |
 
 ---
 
@@ -376,9 +377,9 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 ### 7.1 `rides`
 
 - **Função:** núcleo do domínio — solicita, encaminha, transita e completa corridas.
-- **Arquivos:** `apps/api/src/modules/rides/{rides.controller.ts, rides.service.ts, ride-state.ts, ride-state.spec.ts, overflow-policy.ts, inbound-ride.processor.ts, rides.module.ts}`.
-- **O que já faz:** criação de ride, decisão de overflow, matching local (driver disponível mais antigo), transições com validação por state machine, compensação ao falhar delegação, processor consumindo `ride-inbound`.
-- **O que ainda falta:** worker `ride-outbound`, integração real com Core, idempotência em `receiveDelegatedRide`, cobrir caminhos críticos com testes.
+- **Arquivos:** `apps/api/src/modules/rides/{rides.controller.ts, rides.service.ts, ride-state.ts, ride-state.spec.ts, overflow-policy.ts, inbound-ride.processor.ts, outbound-ride.processor.ts, rides.module.ts}`.
+- **O que já faz:** criação de ride, decisão de overflow, matching local (driver disponível mais antigo), transições com validação por state machine, compensação ao falhar delegação, processor consumindo `ride-inbound`, processor consumindo `ride-outbound` e chamando o boundary `CoreClientService`.
+- **O que ainda falta:** integração real com Core, idempotência em `receiveDelegatedRide`, cobrir caminhos críticos com testes.
 - **Relação com requisitos:** REQ 2 (Saga light — state machine + compensação), parte de REQ 5 (campo `logicalTimestamp` reservado), Semana 1 inteira, Semana 3 (delegação de entrada/saída).
 
 ### 7.2 `drivers`
@@ -574,6 +575,21 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 ## 13. Próximos checkpoints
 
 > Use [`CHECKPOINT_TEMPLATE.md`](CHECKPOINT_TEMPLATE.md) ao registrar cada checkpoint novo. Mantenha em ordem cronológica decrescente abaixo desta linha (mais recente no topo).
+
+### Checkpoint 001 — Observabilidade e worker de saída
+
+- **Data:** 2026-05-21
+- **Responsável:** Luis Davi
+- **Semana do cronograma:** Semana 2 (15/05-21/05)
+- **Contexto:** Métricas Prometheus estavam expostas sem `.set()`, `/health` retornava latência fixa `0` e a fila `ride-outbound` não tinha consumidor.
+- **Alterações implementadas:** criado interceptor HTTP para média móvel de latência; `/health` passou a retornar latência real e atualizar gauges Prometheus; `RidesService.requestRide` passou a usar a latência real no overflow; `ride-outbound` ganhou worker; jobs BullMQ agora têm tentativas, backoff e retenção; falha final no worker dispara compensação.
+- **Arquivos alterados:** `apps/api/src/modules/observability/metrics.service.ts`, `apps/api/src/modules/observability/http-latency.interceptor.ts`, `apps/api/src/modules/observability/observability.module.ts`, `apps/api/src/modules/health/health.service.ts`, `apps/api/src/modules/queues/ride-queue.service.ts`, `apps/api/src/modules/rides/rides.service.ts`, `apps/api/src/modules/rides/outbound-ride.processor.ts`, `apps/api/src/modules/rides/rides.module.ts`.
+- **Decisões tomadas:** usar média móvel em memória das últimas 100 requisições; configurar jobs BullMQ com 3 tentativas e backoff exponencial; manter integração com Core atrás de `CoreClientService`.
+- **Testes executados:** `PASS` — `pnpm --filter @ridefleet/api typecheck` sem erros; `pnpm --filter @ridefleet/api test` com 1 arquivo e 5 testes passando.
+- **Evidências:** `recentAverageLatencyMs` agora vem de `MetricsService`; gauges `ridefleet_service_available`, `ridefleet_inbound_queue_size`, `ridefleet_outbound_queue_size` são atualizados pelo `HealthService`; `OutboundRideProcessor` registra consumer de `ride-outbound`.
+- **Pendências:** validação manual com Redis/Postgres; implementar counters/histograms de domínio continua pendência da Semana 5.
+- **Riscos:** média em memória é por instância da API; em produção com 2 instâncias, cada uma expõe sua própria média.
+- **Próximo passo:** subir compose local, criar corrida em overflow, verificar `/health`, `/metrics` e consumo da fila `ride-outbound`.
 
 ### Checkpoint N — Título (modelo de bloco)
 

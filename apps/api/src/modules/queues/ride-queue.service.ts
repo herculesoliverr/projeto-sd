@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { parseEnv, QUEUE_NAMES } from '@ridefleet/config';
-import { Job, Queue, Worker } from 'bullmq';
+import { JobsOptions, Job, Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 
 type RideQueueJob = {
@@ -14,6 +14,12 @@ export class RideQueueService implements OnModuleDestroy {
   private readonly inbound: Queue<RideQueueJob>;
   private readonly outbound: Queue<RideQueueJob>;
   private readonly workers: Worker<RideQueueJob>[] = [];
+  private readonly defaultJobOptions: JobsOptions = {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 1000 },
+    removeOnComplete: { age: 3600, count: 1000 },
+    removeOnFail: { age: 86400 },
+  };
 
   constructor() {
     const env = parseEnv();
@@ -31,17 +37,35 @@ export class RideQueueService implements OnModuleDestroy {
   }
 
   enqueueInboundRide(rideId: string, reason = 'delegated-in') {
-    return this.inbound.add('ride-inbound', { rideId, reason });
+    return this.inbound.add(
+      'ride-inbound',
+      { rideId, reason },
+      this.defaultJobOptions,
+    );
   }
 
   enqueueOutboundRide(rideId: string, reason = 'overflow') {
-    return this.outbound.add('ride-outbound', { rideId, reason });
+    return this.outbound.add(
+      'ride-outbound',
+      { rideId, reason },
+      this.defaultJobOptions,
+    );
   }
 
   registerInboundProcessor(
     processor: (job: Job<RideQueueJob>) => Promise<unknown>,
   ) {
     const worker = new Worker<RideQueueJob>(QUEUE_NAMES.inbound, processor, {
+      connection: this.connection,
+    });
+    this.workers.push(worker);
+    return worker;
+  }
+
+  registerOutboundProcessor(
+    processor: (job: Job<RideQueueJob>) => Promise<unknown>,
+  ) {
+    const worker = new Worker<RideQueueJob>(QUEUE_NAMES.outbound, processor, {
       connection: this.connection,
     });
     this.workers.push(worker);

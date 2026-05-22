@@ -3,6 +3,9 @@ import { collectDefaultMetrics, Gauge, Registry } from 'prom-client';
 
 @Injectable()
 export class MetricsService implements OnModuleInit {
+  private readonly recentLatenciesMs: number[] = [];
+  private readonly maxRecentLatencySamples = 100;
+
   readonly registry = new Registry();
   readonly serviceState = new Gauge({
     name: 'ridefleet_service_available',
@@ -19,9 +22,51 @@ export class MetricsService implements OnModuleInit {
     help: 'Current ride outbound queue size',
     registers: [this.registry],
   });
+  readonly recentAverageLatencyMs = new Gauge({
+    name: 'ridefleet_recent_average_latency_ms',
+    help: 'Average latency in milliseconds for recent HTTP requests',
+    registers: [this.registry],
+  });
 
   onModuleInit() {
     collectDefaultMetrics({ register: this.registry, prefix: 'ridefleet_' });
+  }
+
+  recordRequestLatency(latencyMs: number) {
+    this.recentLatenciesMs.push(latencyMs);
+
+    if (this.recentLatenciesMs.length > this.maxRecentLatencySamples) {
+      this.recentLatenciesMs.shift();
+    }
+
+    this.recentAverageLatencyMs.set(this.getRecentAverageLatencyMs());
+  }
+
+  getRecentAverageLatencyMs() {
+    if (this.recentLatenciesMs.length === 0) {
+      return 0;
+    }
+
+    const total = this.recentLatenciesMs.reduce(
+      (sum, latency) => sum + latency,
+      0,
+    );
+
+    return Math.round(total / this.recentLatenciesMs.length);
+  }
+
+  setServiceAvailability(isAvailable: boolean) {
+    this.serviceState.set(isAvailable ? 1 : 0);
+  }
+
+  setQueueSizes(inboundQueueSize: number, outboundQueueSize: number) {
+    if (inboundQueueSize >= 0) {
+      this.inboundQueueSize.set(inboundQueueSize);
+    }
+
+    if (outboundQueueSize >= 0) {
+      this.outboundQueueSize.set(outboundQueueSize);
+    }
   }
 
   contentType() {
