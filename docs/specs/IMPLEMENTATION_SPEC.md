@@ -198,22 +198,22 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 | Máquina de estados da corrida (`request → match → confirm → in_transit → complete`) | `DONE` | `apps/api/src/modules/rides/ride-state.ts`, `ride-state.spec.ts` | Adicionar transição de cancelamento explícito acessível pelo controller/UI | Hercules |
 | Gestão de motoristas (CRUD, disponibilidade, atribuição) | `DONE` | `apps/api/src/modules/drivers/drivers.service.ts`, `drivers.controller.ts` | Falta endpoint para colocar driver `OFFLINE`/`AVAILABLE` via UI | Hercules |
 | Gestão de passageiros (criar, lookup) | `DONE` | `apps/api/src/modules/passengers/passengers.service.ts`, `passengers.controller.ts` | — | Hercules |
-| Pool de corridas (fila local pendente) | `PARTIAL` | `RidesService.countPendingRides`, fila `ride-inbound` consumindo via `InboundRideProcessor` | `ride-outbound` está sem worker; pool de pending = `count(REQUESTED)` no DB, não fila explícita | Luis |
-| Política de overflow | `DONE` (3 critérios: drivers=0, fila ≥ `maxPendingRides`, latência ≥ `degradedAverageLatencyMs`) | `apps/api/src/modules/rides/overflow-policy.ts`, `packages/config/src/index.ts:5-8` | `recentAverageLatencyMs` nunca é medido de fato; sempre passa undefined no `requestRide` | Luis |
-| Testes unitários no CI | `PARTIAL` (state machine + overflow policy cobertos; rides service e drivers service sem testes) | `apps/api/src/modules/rides/ride-state.spec.ts` | Adicionar testes para `RidesService.requestRide`, `markForDelegation`, `compensateDelegationFailure` | Hercules / Luis |
+| Pool de corridas (fila local pendente) | `PARTIAL` | `RidesService.countPendingRides`, fila `ride-inbound` consumindo via `InboundRideProcessor` | `ride-outbound` está sem worker; pool de pending = `count(REQUESTED)` no DB, não fila explícita | Luiz |
+| Política de overflow | `DONE` (3 critérios: drivers=0, fila ≥ `maxPendingRides`, latência ≥ `degradedAverageLatencyMs`) | `apps/api/src/modules/rides/overflow-policy.ts`, `packages/config/src/index.ts:5-8` | `recentAverageLatencyMs` nunca é medido de fato; sempre passa undefined no `requestRide` | Luiz |
+| Testes unitários no CI | `PARTIAL` (state machine + overflow policy cobertos; rides service e drivers service sem testes) | `apps/api/src/modules/rides/ride-state.spec.ts` | Adicionar testes para `RidesService.requestRide`, `markForDelegation`, `compensateDelegationFailure` | Hercules / Luiz |
 
 ### Semana 2 — 15/05 a 21/05 — Logging, monitoramento, fila, load balancer
 
 | Requisito esperado | Status | Evidência | Pendências | Responsável sugerido |
 |--------------------|--------|-----------|------------|----------------------|
-| Logs estruturados JSON | `DONE` (campos definidos por `RideLogFields`) | `apps/api/src/common/logging/structured-logger.service.ts` | Não há nível `DEBUG`; falta correlacionar com `logicalTimestamp` do Core (depende de contrato) | Luis |
-| Endpoint `/health` com status/drivers/fila/latência | `PARTIAL` | `apps/api/src/modules/health/health.service.ts` | `recentAverageLatencyMs` está hardcoded em 0 — implementar coleta real | Luis |
-| Alertas básicos | `PENDING` | — | Não há nenhum alerta configurado; depende do Grafana do Core | Luis |
-| Healthcheck no Docker Compose | `DONE` | `infra/compose/docker-compose.yml:54-58, 84-88` | — | Luis |
-| Fila de entrada/saída persistente | `PARTIAL` (Redis com appendonly ligado, mas sem política de TTL/descarte) | `infra/compose/docker-compose.yml:24`, `ride-queue.service.ts` | Definir TTL/política de reprocessamento; persistência depende de volume Docker (já presente) | Luis |
-| Política de descarte/reprocessamento de jobs presos | `PENDING` | — | Decidir e implementar | Luis |
-| 2+ instâncias de backend | `DONE` (`api-1`, `api-2`) | `infra/compose/docker-compose.yml:31-89` | — | Luis |
-| Load balancer (Nginx round-robin) | `DONE` | `infra/docker/nginx/nginx.conf` | Considerar least-connections se Core preferir; revisar sticky sessions para WebSocket | Luis |
+| Logs estruturados JSON | `DONE` (campos definidos por `RideLogFields`) | `apps/api/src/common/logging/structured-logger.service.ts` | Não há nível `DEBUG`; falta correlacionar com `logicalTimestamp` do Core (depende de contrato) | Luiz |
+| Endpoint `/health` com status/drivers/fila/latência | `PARTIAL` | `apps/api/src/modules/health/health.service.ts` | `recentAverageLatencyMs` está hardcoded em 0 — implementar coleta real | Luiz |
+| Alertas básicos | `PENDING` | — | Não há nenhum alerta configurado; depende do Grafana do Core | Luiz |
+| Healthcheck no Docker Compose | `DONE` | `infra/compose/docker-compose.yml:54-58, 84-88` | — | Luiz |
+| Fila de entrada/saída persistente | `PARTIAL` (Redis com appendonly ligado, mas sem política de TTL/descarte) | `infra/compose/docker-compose.yml:24`, `ride-queue.service.ts` | Definir TTL/política de reprocessamento; persistência depende de volume Docker (já presente) | Luiz |
+| Política de descarte/reprocessamento de jobs presos | `PENDING` | — | Decidir e implementar | Luiz |
+| 2+ instâncias de backend | `DONE` (`api-1`, `api-2`) | `infra/compose/docker-compose.yml:31-89` | — | Luiz |
+| Load balancer (Nginx round-robin) | `DONE` | `infra/docker/nginx/nginx.conf` | Considerar least-connections se Core preferir; revisar sticky sessions para WebSocket | Luiz |
 
 ### Semana 3 — 22/05 a 28/05 — Integração com o Core + Delegação
 
@@ -221,7 +221,7 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 |--------------------|--------|-----------|------------|----------------------|
 | Cliente HTTP/gRPC para a API do Core | `BLOCKED_BY_CORE` (stub retorna `PENDING_CONTRACT`) | `apps/api/src/modules/core-client/core-client.service.ts` | Implementar quando spec do Core sair | Arthur |
 | Endpoints `/core/*` provisórios | `PARTIAL` (recebe delegação de entrada, registra proposta, aceita delegação, notifica status) | `apps/api/src/modules/delegation/delegation.controller.ts` | Adequar a contratos reais do Core | Arthur |
-| Lógica de delegação de saída | `PARTIAL` (marca `DELEGATED_OUT`, registra `DelegationAttempt`, enfileira em `ride-outbound`) | `RidesService.markForDelegation` | Falta worker que consome `ride-outbound` e chama Core de verdade | Arthur + Luis |
+| Lógica de delegação de saída | `PARTIAL` (marca `DELEGATED_OUT`, registra `DelegationAttempt`, enfileira em `ride-outbound`) | `RidesService.markForDelegation` | Falta worker que consome `ride-outbound` e chama Core de verdade | Arthur + Luiz |
 | Lógica de delegação de entrada | `DONE` (cria ride com `delegatedFromService`, enfileira em `ride-inbound`, processor faz matching local) | `RidesService.receiveDelegatedRide`, `InboundRideProcessor` | Validar idempotência (mesma `externalRideId` chegando 2x) | Arthur + Hercules |
 | Compensação ao falhar delegação | `DONE` (registra `DelegationAttempt FAILED`, volta status para `REQUESTED`) | `RidesService.compensateDelegationFailure` | Falta gatilho (quem chama isso? hoje não há caller) | Arthur |
 | Testes de contrato locais | `BLOCKED_BY_CORE` | — | Aguardar testes do Core | Arthur |
@@ -243,18 +243,18 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 
 | Requisito esperado | Status | Evidência | Pendências | Responsável sugerido |
 |--------------------|--------|-----------|------------|----------------------|
-| Endpoint `/metrics` Prometheus | `PARTIAL` | `apps/api/src/modules/observability/metrics.controller.ts` | Gauges custom expostos mas nunca atualizados (`.set` ausente); precisa setar a partir de events de domínio | Luis |
-| Métrica: corridas locais vs. delegadas para fora | `PENDING` | — | Counter `ridefleet_rides_total{type=local|delegated_out}` | Luis |
-| Métrica: corridas recebidas por delegação | `PENDING` | — | Counter `ridefleet_rides_delegated_in_total` | Luis |
-| Métrica: latência dos endpoints | `PENDING` | — | Histogram via interceptor Nest | Luis |
-| Métrica: throughput (rps) | `PENDING` | — | Counter incrementado por interceptor | Luis |
-| Métrica: estado do serviço | `PARTIAL` (gauge existe, sem `.set`) | `metrics.service.ts:7-11` | Ligar ao output de `HealthService` | Luis |
-| Métrica: tamanho das filas | `PARTIAL` (gauge existe, sem `.set`) | `metrics.service.ts:12-21` | Atualizar via timer ou hook do worker | Luis |
-| Distribuição de carga entre instâncias | `NEEDS_VALIDATION` | — | Adicionar label `instance` ou expor via Nginx stub_status | Luis |
+| Endpoint `/metrics` Prometheus | `PARTIAL` | `apps/api/src/modules/observability/metrics.controller.ts` | Gauges custom expostos mas nunca atualizados (`.set` ausente); precisa setar a partir de events de domínio | Luiz |
+| Métrica: corridas locais vs. delegadas para fora | `PENDING` | — | Counter `ridefleet_rides_total{type=local|delegated_out}` | Luiz |
+| Métrica: corridas recebidas por delegação | `PENDING` | — | Counter `ridefleet_rides_delegated_in_total` | Luiz |
+| Métrica: latência dos endpoints | `PENDING` | — | Histogram via interceptor Nest | Luiz |
+| Métrica: throughput (rps) | `PENDING` | — | Counter incrementado por interceptor | Luiz |
+| Métrica: estado do serviço | `PARTIAL` (gauge existe, sem `.set`) | `metrics.service.ts:7-11` | Ligar ao output de `HealthService` | Luiz |
+| Métrica: tamanho das filas | `PARTIAL` (gauge existe, sem `.set`) | `metrics.service.ts:12-21` | Atualizar via timer ou hook do worker | Luiz |
+| Distribuição de carga entre instâncias | `NEEDS_VALIDATION` | — | Adicionar label `instance` ou expor via Nginx stub_status | Luiz |
 | Métricas no Grafana do Core | `BLOCKED_BY_CORE` | — | Aguardar endpoint/format definido pelo Core | Arthur |
-| Pipeline build → testes unitários → testes de integração → deploy | `PARTIAL` | `.github/workflows/ci.yml` | Falta: testes de integração com DB/Redis, deploy automatizado (decidir destino) | Luis |
+| Pipeline build → testes unitários → testes de integração → deploy | `PARTIAL` | `.github/workflows/ci.yml` | Falta: testes de integração com DB/Redis, deploy automatizado (decidir destino) | Luiz |
 | Testes de contrato do Core no pipeline | `BLOCKED_BY_CORE` | — | Esperar pacote de testes do Core | Arthur |
-| Deploy automático na branch principal | `PENDING` | — | Não há ambiente alvo definido | Luis |
+| Deploy automático na branch principal | `PENDING` | — | Não há ambiente alvo definido | Luiz |
 
 ### Semana 6 — 12/06 a 18/06 — Integração entre grupos + resiliência
 
@@ -262,7 +262,7 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 |--------------------|--------|-----------|------------|----------------------|
 | Sobe via Compose do Core sem intervenção | `NEEDS_VALIDATION` | `infra/compose/docker-compose.yml` | Validar contra Compose final do Core | Arthur |
 | Fallback gracioso a partir do Circuit Breaker do Core | `PENDING` | — | Implementar lado do cliente: receber sinal de "parceiro fora" e tentar outro/enfileirar localmente | Arthur |
-| Degradação sob carga | `PARTIAL` (overflow → delegação) | `RidesService.requestRide` | Falta validar com stress real | Luis |
+| Degradação sob carga | `PARTIAL` (overflow → delegação) | `RidesService.requestRide` | Falta validar com stress real | Luiz |
 | Compensação visível pro cliente | `DONE` (mecanismo existe) | `RidesService.compensateDelegationFailure` | Falta UI/visualização da compensação | Julio + Arthur |
 
 ### Semana 7 — 19/06 — Apresentação
@@ -330,7 +330,7 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 #### Próximas ações recomendadas (prioridade)
 
 1. **Arthur Neto:** levar a divergência da Seção 12 do `PROJECT_SPEC.md` ao Core/professor e trazer decisão antes de 22/05.
-2. **Luis Davi:** atualizar `metrics.service.ts` para fazer `.set()` dos gauges a partir do `HealthService` (timer 5 s) e implementar coleta real de latência média.
+2. **Luiz Davi:** atualizar `metrics.service.ts` para fazer `.set()` dos gauges a partir do `HealthService` (timer 5 s) e implementar coleta real de latência média.
 3. **Hercules Oliveira:** cobrir `RidesService.requestRide`, `markForDelegation` e `compensateDelegationFailure` com testes Vitest tocando Prisma via mock ou banco em container.
 4. **Julio Cezar:** decidir se vai conectar ao WebSocket gateway ou manter polling explícito, e documentar a escolha aqui (vai aparecer no `decisions.md` também).
 
@@ -579,7 +579,7 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 ### Checkpoint 001 — Observabilidade e worker de saída
 
 - **Data:** 2026-05-21
-- **Responsável:** Luis Davi
+- **Responsável:** Luiz Davi
 - **Semana do cronograma:** Semana 2 (15/05-21/05)
 - **Contexto:** Métricas Prometheus estavam expostas sem `.set()`, `/health` retornava latência fixa `0` e a fila `ride-outbound` não tinha consumidor.
 - **Alterações implementadas:** criado interceptor HTTP para média móvel de latência; `/health` passou a retornar latência real e atualizar gauges Prometheus; `RidesService.requestRide` passou a usar a latência real no overflow; `ride-outbound` ganhou worker; jobs BullMQ agora têm tentativas, backoff e retenção; falha final no worker dispara compensação.
@@ -613,8 +613,8 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 | Área | Responsável primário | Apoio | Observações |
 |------|----------------------|-------|-------------|
 | Core / Integração externa / Contrato Core / `core-client` / `delegation` | **Arthur Neto** | Hercules (para validações de domínio na delegação) | Único representante no subgrupo Core. Responsável por trazer a decisão da divergência §12.1 do `PROJECT_SPEC.md`. |
-| Domínio Rides (state machine, overflow, compensação) / Drivers / Passengers / Testes de domínio | **Hercules Oliveira** | Luis (integração com fila) | Backend 1. Tudo que envolve regra de negócio da corrida e dos atores. |
-| Fila (BullMQ) / Workers / Observabilidade (`/metrics`, gauges, counters) / Health (`/health`) / CI/CD / Infra Compose / Nginx LB | **Luis Davi** | Arthur (quando tocar Core) | Backend 2. Tudo que é infraestrutura distribuída do cliente (Semana 2 inteira é dele em primeira mão). |
+| Domínio Rides (state machine, overflow, compensação) / Drivers / Passengers / Testes de domínio | **Hercules Oliveira** | Luiz (integração com fila) | Backend 1. Tudo que envolve regra de negócio da corrida e dos atores. |
+| Fila (BullMQ) / Workers / Observabilidade (`/metrics`, gauges, counters) / Health (`/health`) / CI/CD / Infra Compose / Nginx LB | **Luiz Davi** | Arthur (quando tocar Core) | Backend 2. Tudo que é infraestrutura distribuída do cliente (Semana 2 inteira é dele em primeira mão). |
 | Frontend (`apps/web`) / UX da delegação visível / Cancelamento na UI / Conectar (ou não) ao WebSocket gateway | **Julio Cezar** | Hercules (para entender estados) | Frontend. Responsável também por demos visuais na Semana 7. |
 
 > Esta matriz é **sugestão inicial** baseada nos papéis informados; cada PR deve confirmar o responsável real. Não atribui contribuição artificial a ninguém — `docs/CONTRIBUTIONS.md` (a preencher) é a fonte final.
@@ -630,9 +630,9 @@ Pendências priorizadas. Cada item tem **descrição**, **motivo**, **requisito 
 | # | Descrição | Motivo | Requisito | Responsável | Critério de aceite |
 |---|-----------|--------|-----------|-------------|-------------------|
 | H1 | Levar a divergência "grupo implementa vs. Core fornece" ao subgrupo Core e ao professor | Decide até 18 pts dos Reqs. 1–5 | `PROJECT_SPEC.md` §6 + §12.1 | Arthur Neto | Decisão registrada em `docs/decisions.md` com data, autor e link/print da ata Core; entrada D7 atualizada de `NEEDS_VALIDATION` para `DONE` ou `SUPERSEDED` |
-| H2 | Atualizar gauges Prometheus a partir de fontes reais (Health/Worker) | Métricas hoje expostas em zero falseiam dashboard | Req. T1 (Observabilidade) — Semana 5 | Luis Davi | `ridefleet_service_available`, `ridefleet_inbound_queue_size`, `ridefleet_outbound_queue_size` mudam ao longo do tempo em uma rota de teste manual; teste assert opcional |
-| H3 | Implementar worker `ride-outbound` (consumer) | Sem ele, corridas em overflow ficam presas na fila e nunca chegam ao Core | Semana 3 (delegação de saída) | Arthur Neto + Luis Davi | Worker registrado análogo ao `InboundRideProcessor`; chama `CoreClientService.requestDelegation`; em caso de falha, dispara `RidesService.compensateDelegationFailure`; teste unitário cobre o caminho |
-| H4 | Coletar `recentAverageLatencyMs` real e passar ao `shouldOverflow` | Critério de overflow por latência está sempre `false` na prática | Semana 1 (overflow) | Luis Davi | Interceptor Nest agrega média móvel das últimas N requests; `HealthService` e `RidesService.requestRide` usam o mesmo valor |
+| H2 | Atualizar gauges Prometheus a partir de fontes reais (Health/Worker) | Métricas hoje expostas em zero falseiam dashboard | Req. T1 (Observabilidade) — Semana 5 | Luiz Davi | `ridefleet_service_available`, `ridefleet_inbound_queue_size`, `ridefleet_outbound_queue_size` mudam ao longo do tempo em uma rota de teste manual; teste assert opcional |
+| H3 | Implementar worker `ride-outbound` (consumer) | Sem ele, corridas em overflow ficam presas na fila e nunca chegam ao Core | Semana 3 (delegação de saída) | Arthur Neto + Luiz Davi | Worker registrado análogo ao `InboundRideProcessor`; chama `CoreClientService.requestDelegation`; em caso de falha, dispara `RidesService.compensateDelegationFailure`; teste unitário cobre o caminho |
+| H4 | Coletar `recentAverageLatencyMs` real e passar ao `shouldOverflow` | Critério de overflow por latência está sempre `false` na prática | Semana 1 (overflow) | Luiz Davi | Interceptor Nest agrega média móvel das últimas N requests; `HealthService` e `RidesService.requestRide` usam o mesmo valor |
 | H5 | Cobrir `RidesService.requestRide`, `markForDelegation` e `compensateDelegationFailure` com testes | Caminhos críticos sem rede de segurança; arguição individual da apresentação penaliza não saber explicar | Avaliação eixo E1 + I2 | Hercules Oliveira | Vitest com Prisma mock (ou banco em container) verde no CI; cobertura mínima dos 3 métodos |
 
 ### 15.2 Média prioridade
@@ -642,13 +642,13 @@ Pendências priorizadas. Cada item tem **descrição**, **motivo**, **requisito 
 | M1 | Decidir polling vs. WebSocket no front e implementar/documentar | `RideStatusGateway` existe mas não é injetado nem consumido | Semana 4 (status em tempo real) | Julio Cezar | Decisão em `docs/decisions.md`; se WS: gateway injetado em `RidesService` chamado após cada transição, front conectado |
 | M2 | Adicionar idempotência em `receiveDelegatedRide` | Duplicação de delegação cria 2 rides para o mesmo `externalRideId` | Semana 3 (delegação de entrada) | Arthur Neto | `externalRideId` indexado e tratado com `upsert` ou rejeição explícita; teste de duplicata |
 | M3 | Migrar `db:push` para `db:migrate` versionado | Schema vai evoluir; sem migration vira artigo de fé | Boa prática + Semana 5 (deploy) | Hercules Oliveira | Pelo menos 1 migration em `apps/api/prisma/migrations/`; CI roda `prisma migrate deploy` em job de integração futuro |
-| M4 | Implementar counters / histograms de domínio Prometheus | Métricas-chave da Semana 5 ainda não existem | Req. T1 | Luis Davi | `ridefleet_rides_total{type=local|delegated_out|delegated_in}`, histogram de latência por rota, counter de erros 4xx/5xx |
-| M5 | Adicionar `pnpm lint` ao workflow CI | Lint local existe mas não é executado no PR | Req. T2 | Luis Davi | Job CI falha quando `eslint` quebra |
-| M6 | Testes de integração com Postgres+Redis no CI | Hoje só state machine é testada | Req. T2 | Luis Davi | Step do CI levanta `services: postgres` e `services: redis` e roda um teste e2e contra `/api/rides` |
+| M4 | Implementar counters / histograms de domínio Prometheus | Métricas-chave da Semana 5 ainda não existem | Req. T1 | Luiz Davi | `ridefleet_rides_total{type=local|delegated_out|delegated_in}`, histogram de latência por rota, counter de erros 4xx/5xx |
+| M5 | Adicionar `pnpm lint` ao workflow CI | Lint local existe mas não é executado no PR | Req. T2 | Luiz Davi | Job CI falha quando `eslint` quebra |
+| M6 | Testes de integração com Postgres+Redis no CI | Hoje só state machine é testada | Req. T2 | Luiz Davi | Step do CI levanta `services: postgres` e `services: redis` e roda um teste e2e contra `/api/rides` |
 | M7 | UI: badge/cor para corridas delegadas no histórico | Transparência da delegação fica fraca como texto pequeno | Req. T5 (Front-end) | Julio Cezar | Card do histórico mostra origem visualmente (cor/ícone) quando `delegatedFromService` está preenchido |
 | M8 | UI: ação de cancelar corrida | State machine suporta `CANCELLED` mas UI não usa | Req. T5 + Semana 1 | Julio Cezar + Hercules Oliveira | Botão "Cancelar" disponível em estados não-terminais; endpoint backend; transição `*->CANCELLED` válida |
 | M9 | ETA dinâmico no backend | `etaMinutes` nunca é populado — front faz fallback hardcoded de 8 min | Req. T5 / arguição | Hercules Oliveira | `RidesService.transitionRide` ou matching grava `etaMinutes` (mesmo que estimativa simples) |
-| M10 | Documentar em `decisions.md` thresholds atuais e por quê | `maxPendingRides=5` e `degradedAverageLatencyMs=1000` ainda não foram justificados em ata | Boa prática + arguição | Luis Davi | Entrada nova em `docs/decisions.md` com valores e racional |
+| M10 | Documentar em `decisions.md` thresholds atuais e por quê | `maxPendingRides=5` e `degradedAverageLatencyMs=1000` ainda não foram justificados em ata | Boa prática + arguição | Luiz Davi | Entrada nova em `docs/decisions.md` com valores e racional |
 
 ### 15.3 Baixa prioridade
 
@@ -656,7 +656,7 @@ Pendências priorizadas. Cada item tem **descrição**, **motivo**, **requisito 
 |---|-----------|--------|-----------|-------------|-------------------|
 | L1 | Limpar módulo `realtime` se decisão M1 for "manter polling" | Código órfão polui repo | — | Julio Cezar | `realtime.module.ts` removido ou marcado como reservado |
 | L2 | Substituir `as any` em `rides.service.ts` por tipos Prisma corretos | Reduz risco de runtime bug | — | Hercules Oliveira | `as any` removido nos `data: {...}` do Prisma |
-| L3 | `correlation_id` global propagado nos logs | Facilita arguição/observabilidade fina | Req. T1 | Luis Davi | Middleware Nest adiciona `req.id`, `StructuredLogger` aceita campo |
+| L3 | `correlation_id` global propagado nos logs | Facilita arguição/observabilidade fina | Req. T1 | Luiz Davi | Middleware Nest adiciona `req.id`, `StructuredLogger` aceita campo |
 | L4 | Tradução total de `docs/architecture.md` para PT-BR ou padronização EN | Mistura de idiomas no repo | — | Julio Cezar | Doc consistente em um idioma |
 
 ### 15.4 Bloqueado pelo Core
