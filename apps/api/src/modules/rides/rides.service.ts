@@ -12,7 +12,9 @@ import {
 import { DomainError } from '../../common/errors/domain-error';
 import { StructuredLogger } from '../../common/logging/structured-logger.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { CoreClientService } from '../core-client/core-client.service';
 import { DriversService } from '../drivers/drivers.service';
+import { MetricsService } from '../observability/metrics.service';
 import { RideQueueService } from '../queues/ride-queue.service';
 import { assertRideTransition } from './ride-state';
 import { shouldOverflow } from './overflow-policy';
@@ -26,6 +28,8 @@ export class RidesService {
     private readonly drivers: DriversService,
     private readonly queues: RideQueueService,
     private readonly logger: StructuredLogger,
+    private readonly coreClient: CoreClientService,
+    private readonly metrics: MetricsService,
   ) {}
 
   async requestRide(data: CreateRideDto) {
@@ -34,6 +38,7 @@ export class RidesService {
     const congested = shouldOverflow({
       availableDrivers,
       pendingRideQueueSize,
+      recentAverageLatencyMs: this.metrics.getRecentAverageLatencyMs(),
     });
 
     const ride = await this.prisma.ride.create({
@@ -168,6 +173,34 @@ export class RidesService {
     }
 
     return this.tryMatchRide(id);
+  }
+
+  async processOutboundRide(id: string, reason = 'overflow') {
+    const ride = await this.findById(id);
+    if (ride.status !== RideStatus.DELEGATED_OUT) {
+      return ride;
+    }
+
+    const delegation = this.coreClient.requestDelegation(id);
+    await this.prisma.delegationAttempt.updateMany({
+      where: { rideId: id, status: 'PENDING' },
+      data: {
+        status: delegation.status,
+        failureReason: reason,
+        targetService: delegation.coreBaseUrl,
+      },
+    });
+    await this.recordRideEvent(
+      id,
+      'ride_outbound_dispatched',
+      RideStatus.DELEGATED_OUT,
+      RideStatus.DELEGATED_OUT,
+    );
+
+    return {
+      ride,
+      delegation,
+    };
   }
 
   private async tryMatchRide(id: string) {

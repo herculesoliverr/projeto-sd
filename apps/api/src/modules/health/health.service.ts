@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ServiceHealthStatus, type HealthResponse } from '@ridefleet/shared';
 import { DriversService } from '../drivers/drivers.service';
+import { MetricsService } from '../observability/metrics.service';
 import { RideQueueService } from '../queues/ride-queue.service';
 import { RidesService } from '../rides/rides.service';
 
@@ -10,6 +11,7 @@ export class HealthService {
     private readonly drivers: DriversService,
     private readonly rides: RidesService,
     private readonly queues: RideQueueService,
+    private readonly metrics: MetricsService,
   ) {}
 
   async getHealth(): Promise<HealthResponse> {
@@ -24,6 +26,8 @@ export class HealthService {
       availableDrivers === 0 || pendingRideQueueSize >= 50
         ? ServiceHealthStatus.DEGRADED
         : ServiceHealthStatus.UP;
+    this.metrics.setServiceAvailability(status === ServiceHealthStatus.UP);
+    this.metrics.setQueueSizes(inboundQueueSize, outboundQueueSize);
 
     return {
       status,
@@ -31,7 +35,7 @@ export class HealthService {
       inboundQueueSize,
       outboundQueueSize,
       pendingRideQueueSize,
-      recentAverageLatencyMs: 0,
+      recentAverageLatencyMs: this.metrics.getRecentAverageLatencyMs(),
     };
   }
 

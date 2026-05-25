@@ -1,0 +1,77 @@
+groups:
+  - name: ridefleet-recording-rules
+    interval: 5s
+    rules:
+      - record: ridefleet:service_up
+        expr: max(up{job=~"ridefleet-api.*"})
+
+      - record: ridefleet:latency_ms:avg
+        expr: avg(ridefleet_recent_average_latency_ms)
+
+      - record: ridefleet:queue_size:inbound
+        expr: sum(ridefleet_inbound_queue_size)
+
+      - record: ridefleet:queue_size:outbound
+        expr: sum(ridefleet_outbound_queue_size)
+
+      - record: ridefleet:queue_size:total
+        expr: (sum(ridefleet_inbound_queue_size) or vector(0)) + (sum(ridefleet_outbound_queue_size) or vector(0))
+
+      - record: ridefleet:memory:rss_bytes
+        expr: sum(ridefleet_process_resident_memory_bytes)
+
+      - record: ridefleet:nodejs:heap_used_bytes
+        expr: sum(ridefleet_nodejs_heap_size_used_bytes)
+
+  - name: ridefleet-alerts
+    interval: 5s
+    rules:
+      - alert: RideFleetApiTargetDown
+        expr: up{job=~"ridefleet-api.*"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: ridefleet
+        annotations:
+          summary: "RideFleet API target is down"
+          description: "Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }}."
+
+      - alert: RideFleetServiceDegraded
+        expr: ridefleet_service_available == 0
+        for: 30s
+        labels:
+          severity: warning
+          service: ridefleet
+        annotations:
+          summary: "RideFleet service is degraded"
+          description: "The API reported service_available=0 for {{ $labels.job }}."
+
+      - alert: RideFleetQueueBacklog
+        expr: ridefleet:queue_size:total > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: ridefleet
+        annotations:
+          summary: "RideFleet queue backlog detected"
+          description: "Inbound plus outbound queues have pending jobs for more than 2 minutes."
+
+      - alert: RideFleetHighLatency
+        expr: ridefleet_recent_average_latency_ms >= 1000
+        for: 1m
+        labels:
+          severity: warning
+          service: ridefleet
+        annotations:
+          summary: "RideFleet HTTP latency is high"
+          description: "{{ $labels.job }} recent average latency is {{ $value }} ms."
+
+      - alert: RideFleetScrapeSlow
+        expr: scrape_duration_seconds{job=~"ridefleet-api.*"} > 1
+        for: 1m
+        labels:
+          severity: warning
+          service: ridefleet
+        annotations:
+          summary: "RideFleet metrics scrape is slow"
+          description: "Scraping {{ $labels.job }} is taking more than 1 second."
