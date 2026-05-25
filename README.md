@@ -22,6 +22,22 @@ pnpm --filter @ridefleet/api db:push
 pnpm dev
 ```
 
+## Observabilidade Local
+
+Com a API rodando via `pnpm dev`, suba Prometheus e Grafana:
+
+```bash
+docker compose -f infra/compose/docker-compose.yml up -d prometheus grafana
+```
+
+Prometheus: `http://localhost:9090`
+
+Grafana: `http://localhost:3001` (`admin` / `admin`)
+
+Prometheus rules/alerts: `http://localhost:9090/rules` e `http://localhost:9090/alerts`
+
+Dashboard provisionado: `RideFleet / RideFleet Semana 2 - Observability`.
+
 ## Verificação
 
 ```bash
