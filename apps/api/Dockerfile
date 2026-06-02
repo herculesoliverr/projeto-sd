@@ -11,12 +11,12 @@ RUN pnpm install --no-frozen-lockfile
 
 FROM deps AS build
 COPY apps apps
-RUN pnpm --filter @ridefleet/api build
+RUN pnpm build
 
 FROM base AS runner
 ENV NODE_ENV=production
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/packages ./packages
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/packages ./packages
 COPY --from=build /app/apps/api ./apps/api
 COPY package.json pnpm-workspace.yaml turbo.json ./
 CMD ["pnpm", "--filter", "@ridefleet/api", "start"]

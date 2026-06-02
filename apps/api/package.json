@@ -26,7 +26,7 @@
     "@ridefleet/config": "workspace:*",
     "@ridefleet/shared": "workspace:*",
     "bullmq": "^5.53.2",
-    "ioredis": "^5.6.1",
+    "ioredis": "5.10.1",
     "pino": "^9.7.0",
     "prom-client": "^15.1.3",
     "reflect-metadata": "^0.2.2",
@@ -38,6 +38,7 @@
     "@ridefleet/eslint-config": "workspace:*",
     "@ridefleet/tsconfig": "workspace:*",
     "@types/node": "^22.15.18",
+    "@types/express": "^5.0.0",
     "eslint": "^9.27.0",
     "prisma": "^6.8.2",
     "typescript-eslint": "^8.32.1"

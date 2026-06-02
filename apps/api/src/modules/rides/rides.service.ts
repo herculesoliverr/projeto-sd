@@ -13,6 +13,7 @@ import { DomainError } from '../../common/errors/domain-error';
 import { StructuredLogger } from '../../common/logging/structured-logger.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { CoreClientService } from '../core-client/core-client.service';
+import { LamportClockService } from '../core-client/lamport-clock.service';
 import { DriversService } from '../drivers/drivers.service';
 import { MetricsService } from '../observability/metrics.service';
 import { RideQueueService } from '../queues/ride-queue.service';
@@ -30,6 +31,7 @@ export class RidesService {
     private readonly logger: StructuredLogger,
     private readonly coreClient: CoreClientService,
     private readonly metrics: MetricsService,
+    private readonly lamport: LamportClockService,
   ) {}
 
   async requestRide(data: CreateRideDto) {
@@ -64,13 +66,21 @@ export class RidesService {
     return this.tryMatchRide(ride.id);
   }
 
-  async receiveDelegatedRide(data: DelegatedRideDto) {
-    const ride = await this.prisma.ride.create({
-      data: {
+  async receiveDelegatedRide(data: any) {
+    const rideId = data.rideId || data.rideUuid;
+    
+    const ride = await this.prisma.ride.upsert({
+      where: { id: rideId },
+      create: {
+        id: rideId,
         passengerId: data.passengerId,
         origin: data.origin as any,
         destination: data.destination as any,
         status: RideStatus.REQUESTED as any,
+        delegatedFromService: data.delegatedFromService,
+      },
+      update: {
+        // Se já existe, apenas atualizamos o status se necessário ou mantemos
         delegatedFromService: data.delegatedFromService,
       },
     });
@@ -80,7 +90,7 @@ export class RidesService {
       'ride_delegated_in',
       null,
       RideStatus.REQUESTED,
-      data.logicalTimestamp,
+      data.logicalTimestamp?.toString(),
     );
     await this.queues.enqueueInboundRide(ride.id);
 
@@ -112,11 +122,23 @@ export class RidesService {
   }
 
   async confirmRide(id: string) {
-    return this.transitionRide(id, RideStatus.CONFIRMED, 'ride_confirmed');
+    const ride = await this.transitionRide(id, RideStatus.CONFIRMED, 'ride_confirmed');
+    
+    if (ride.delegatedFromService) {
+      await this.coreClient.notifyStatus(id, 'confirm');
+    }
+    
+    return ride;
   }
 
   async startRide(id: string) {
-    return this.transitionRide(id, RideStatus.IN_TRANSIT, 'ride_started');
+    const ride = await this.transitionRide(id, RideStatus.IN_TRANSIT, 'ride_started');
+    
+    if (ride.delegatedFromService) {
+      await this.coreClient.notifyStatus(id, 'in_transit');
+    }
+    
+    return ride;
   }
 
   async completeRide(id: string) {
@@ -127,6 +149,10 @@ export class RidesService {
     );
     if (ride.assignedDriverId) {
       await this.drivers.markAvailable(ride.assignedDriverId);
+    }
+
+    if (ride.delegatedFromService) {
+      await this.coreClient.notifyStatus(id, 'complete');
     }
 
     return ride;
@@ -181,15 +207,17 @@ export class RidesService {
       return ride;
     }
 
-    const delegation = this.coreClient.requestDelegation(id);
+    const delegation = await this.coreClient.requestAuction(id, ride);
+    
     await this.prisma.delegationAttempt.updateMany({
       where: { rideId: id, status: 'PENDING' },
       data: {
-        status: delegation.status,
+        status: delegation ? 'SUBMITTED' : 'FAILED',
         failureReason: reason,
-        targetService: delegation.coreBaseUrl,
+        targetService: this.env.CORE_BASE_URL,
       },
     });
+
     await this.recordRideEvent(
       id,
       'ride_outbound_dispatched',
@@ -309,6 +337,8 @@ export class RidesService {
     nextStatus: RideStatus | null,
     logicalTimestamp?: string,
   ) {
+    const timestamp = logicalTimestamp || this.lamport.tick().toString();
+
     this.logger.log(event, {
       evento: event,
       corrida_id: rideId,
@@ -324,7 +354,7 @@ export class RidesService {
         previousStatus: previousStatus as any,
         nextStatus: nextStatus as any,
         serviceOrigin: this.env.SERVICE_ID,
-        logicalTimestamp,
+        logicalTimestamp: timestamp,
       },
     });
   }
