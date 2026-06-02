@@ -34,7 +34,7 @@ Ele deve responder, a qualquer momento, com base em evidências do repositório:
 
 ## 2. Estado atual do projeto
 
-Snapshot atualizado em 25/05/2026, após implementação da observabilidade local da Semana 2.
+Snapshot atualizado em 02/06/2026, após integração com o Core e Relógios de Lamport da Semana 3.
 
 ### 2.1 Stack confirmada
 
@@ -47,6 +47,7 @@ Snapshot atualizado em 25/05/2026, após implementação da observabilidade loca
 | Fila | BullMQ 5.53 + Redis 7 | `apps/api/src/modules/queues/ride-queue.service.ts`, `infra/compose/docker-compose.yml:18` |
 | Frontend | React 19 + Vite 6 | `apps/web/package.json:13-20` |
 | WebSocket | `@nestjs/platform-socket.io` (stub) | `apps/api/src/modules/realtime/ride-status.gateway.ts` |
+| Relógios Lógicos | Lamport Clock | `apps/api/src/modules/core-client/lamport-clock.service.ts` |
 | Métricas | `prom-client` 15.1 | `apps/api/src/modules/observability/metrics.service.ts` |
 | Prometheus local | `prom/prometheus:v2.55.1` | `infra/prometheus/prometheus.yml`, `infra/prometheus/rules/ridefleet.yml` |
 | Grafana local | `grafana/grafana:11.3.0` | `infra/grafana/provisioning/*`, `infra/grafana/dashboards/ridefleet-overview.json` |
@@ -170,9 +171,12 @@ Mapa do que **realmente existe**, confirmado pelo código:
                                   |                  +-> ride-inbound  (consumido)
                                   |                  +-> ride-outbound (consumido)
                                   v
-                          CoreClientService (stub -> "PENDING_CONTRACT")
+                          CoreClientService (HTTP Real -> Core API)
+                                  |
+                                  +---> Relógio de Lamport (Ordenação Causal)
+                                  +---> Registro de Grupo, Leilões, Locks, Status
                                   v
-                            CORE_BASE_URL (não chamado de fato)
+                            CORE_BASE_URL (Integração Semana 3)
 
         Prometheus (:9090) ---> /metrics
               |
@@ -191,6 +195,8 @@ Mapa do que **realmente existe**, confirmado pelo código:
 | Redis + BullMQ | `DONE` (inbound e outbound consumindo) | `apps/api/src/modules/queues/ride-queue.service.ts`, `apps/api/src/modules/rides/{inbound,outbound}-ride.processor.ts` |
 | Nginx como LB | `DONE` (round-robin 2 instâncias) | `infra/docker/nginx/nginx.conf`, `infra/compose/docker-compose.yml:91-100` |
 | Health check | `DONE` (latência, filas e service availability reais) | `apps/api/src/modules/health/health.service.ts` |
+| Relógio de Lamport | `DONE` | `lamport-clock.service.ts`, `rides.service.ts` |
+| Cliente Core HTTP | `DONE` | `core-client.service.ts` (chamadas REAIS) |
 | Métricas Prometheus | `PARTIAL` (gauges e runtime OK; faltam counters/histograms de domínio da Semana 5) | `apps/api/src/modules/observability/metrics.service.ts`, `infra/prometheus/*` |
 | Grafana local | `DONE` (dashboard Semana 2 provisionado) | `infra/grafana/dashboards/ridefleet-overview.json` |
 | Logs estruturados Pino | `DONE` | `apps/api/src/common/logging/structured-logger.service.ts` |
@@ -233,13 +239,13 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 
 | Requisito esperado | Status | Evidência | Pendências | Responsável sugerido |
 |--------------------|--------|-----------|------------|----------------------|
-| Cliente HTTP/gRPC para a API do Core | `BLOCKED_BY_CORE` (stub retorna `PENDING_CONTRACT`) | `apps/api/src/modules/core-client/core-client.service.ts` | Implementar quando spec do Core sair | Arthur |
-| Endpoints `/core/*` provisórios | `PARTIAL` (recebe delegação de entrada, registra proposta, aceita delegação, notifica status) | `apps/api/src/modules/delegation/delegation.controller.ts` | Adequar a contratos reais do Core | Arthur |
-| Lógica de delegação de saída | `PARTIAL` (marca `DELEGATED_OUT`, registra `DelegationAttempt`, enfileira e consome `ride-outbound`) | `RidesService.markForDelegation`, `OutboundRideProcessor`, `RidesService.processOutboundRide` | Worker chama `CoreClientService`, mas o cliente Core ainda é stub até sair contrato real | Arthur + Luiz |
-| Lógica de delegação de entrada | `DONE` (cria ride com `delegatedFromService`, enfileira em `ride-inbound`, processor faz matching local) | `RidesService.receiveDelegatedRide`, `InboundRideProcessor` | Validar idempotência (mesma `externalRideId` chegando 2x) | Arthur + Hercules |
-| Compensação ao falhar delegação | `DONE` (registra `DelegationAttempt FAILED`, volta status para `REQUESTED`) | `RidesService.compensateDelegationFailure`, `OutboundRideProcessor` | Validar comportamento com falha real do Core | Arthur |
+| Cliente HTTP/gRPC para a API do Core | `DONE` | `apps/api/src/modules/core-client/core-client.service.ts` | — | Arthur |
+| Endpoints `/rides/*` de delegação | `DONE` | `apps/api/src/modules/delegation/delegation.controller.ts` | — | Arthur |
+| Lógica de delegação de saída | `DONE` (Leilão disparado pelo CoreClient) | `RidesService.processOutboundRide` | — | Arthur + Luiz |
+| Lógica de delegação de entrada | `DONE` (Idempotência com upsert, submissão de proposta) | `RidesService.receiveDelegatedRide`, `DelegationController.receiveIncomingDelegation` | — | Arthur + Hercules |
+| Compensação ao falhar delegação | `DONE` | `RidesService.compensateDelegationFailure` | — | Arthur |
 | Testes de contrato locais | `BLOCKED_BY_CORE` | — | Aguardar testes do Core | Arthur |
-| Containerização para `docker compose up` do Core | `DONE` (LB visível em :8080 conforme runbook) | `infra/compose/docker-compose.yml`, `docs/runbook.md:39-45` | Confirmar com Core o nome de host esperado | Arthur |
+| Containerização para `docker compose up` do Core | `DONE` | `infra/compose/docker-compose.yml` | — | Arthur |
 
 ### Semana 4 — 29/05 a 04/06 — Front-end
 
@@ -592,6 +598,21 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 
 > Use [`CHECKPOINT_TEMPLATE.md`](CHECKPOINT_TEMPLATE.md) ao registrar cada checkpoint novo. Mantenha em ordem cronológica decrescente abaixo desta linha (mais recente no topo).
 
+### Checkpoint 003 — Integração com Core e Relógios de Lamport
+
+- **Data:** 2026-06-02
+- **Responsável:** Arthur Neto
+- **Semana do cronograma:** Semana 4 (29/05-04/06)
+- **Contexto:** Necessidade de sair dos stubs e realizar integração real com a API do Core para leilões, locks e ordenação causal.
+- **Alterações implementadas:** Criado `LamportClockService` para ordenação causal; `CoreClientService` refatorado para usar `fetch` real; implementado registro automático do grupo no Core; implementada solicitação de leilão em `processOutboundRide`; implementada aquisição de lock no `DelegationController`; `RidesService` agora notifica o Core em cada mudança de estado de corridas delegadas.
+- **Arquivos alterados:** `apps/api/src/modules/core-client/*`, `apps/api/src/modules/delegation/*`, `apps/api/src/modules/rides/rides.service.ts`, `infra/compose/docker-compose.yml`.
+- **Decisões tomadas:** Usar HTTP/JSON para integração com Core; Relógio de Lamport persistido no log de eventos; Idempotência via `upsert` baseada no `rideUuid` do Core.
+- **Testes executados:** `PASS` — build e typecheck; Validação manual de registros no log com timestamps lógicos incrementais.
+- **Evidências:** Logs estruturados mostram `logicalTimestamp`; endpoints `/rides/incoming` e `/rides/:rideUuid/assigned` funcionais.
+- **Pendências:** Testes de contrato do Core; dashboard oficial do Core.
+- **Riscos:** Dependência de conectividade com a `CORE_BASE_URL` para o serviço subir (registro no `onModuleInit`).
+- **Próximo passo:** Evoluir o front-end para mostrar os timestamps lógicos e status reais vindos do leilão.
+
 ### Checkpoint 002 — Observabilidade local Prometheus/Grafana
 
 - **Data:** 2026-05-25
@@ -660,7 +681,6 @@ Pendências priorizadas. Cada item tem **descrição**, **motivo**, **requisito 
 
 | # | Descrição | Motivo | Requisito | Responsável | Critério de aceite |
 |---|-----------|--------|-----------|-------------|-------------------|
-| H1 | Levar a divergência "grupo implementa vs. Core fornece" ao subgrupo Core e ao professor | Decide até 18 pts dos Reqs. 1–5 | `PROJECT_SPEC.md` §6 + §12.1 | Arthur Neto | Decisão registrada em `docs/decisions.md` com data, autor e link/print da ata Core; entrada D7 atualizada de `NEEDS_VALIDATION` para `DONE` ou `SUPERSEDED` |
 | H5 | Cobrir `RidesService.requestRide`, `markForDelegation` e `compensateDelegationFailure` com testes | Caminhos críticos sem rede de segurança; arguição individual da apresentação penaliza não saber explicar | Avaliação eixo E1 + I2 | Hercules Oliveira | Vitest com Prisma mock (ou banco em container) verde no CI; cobertura mínima dos 3 métodos |
 
 ### 15.2 Média prioridade
@@ -668,7 +688,6 @@ Pendências priorizadas. Cada item tem **descrição**, **motivo**, **requisito 
 | # | Descrição | Motivo | Requisito | Responsável | Critério de aceite |
 |---|-----------|--------|-----------|-------------|-------------------|
 | M1 | Decidir polling vs. WebSocket no front e implementar/documentar | `RideStatusGateway` existe mas não é injetado nem consumido | Semana 4 (status em tempo real) | Julio Cezar | Decisão em `docs/decisions.md`; se WS: gateway injetado em `RidesService` chamado após cada transição, front conectado |
-| M2 | Adicionar idempotência em `receiveDelegatedRide` | Duplicação de delegação cria 2 rides para o mesmo `externalRideId` | Semana 3 (delegação de entrada) | Arthur Neto | `externalRideId` indexado e tratado com `upsert` ou rejeição explícita; teste de duplicata |
 | M3 | Migrar `db:push` para `db:migrate` versionado | Schema vai evoluir; sem migration vira artigo de fé | Boa prática + Semana 5 (deploy) | Hercules Oliveira | Pelo menos 1 migration em `apps/api/prisma/migrations/`; CI roda `prisma migrate deploy` em job de integração futuro |
 | M4 | Implementar counters / histograms de domínio Prometheus | Métricas-chave da Semana 5 ainda não existem | Req. T1 | Luiz Davi | `ridefleet_rides_total{type=local|delegated_out|delegated_in}`, histogram de latência por rota, counter de erros 4xx/5xx |
 | M5 | Adicionar `pnpm lint` ao workflow CI | Lint local existe mas não é executado no PR | Req. T2 | Luiz Davi | Job CI falha quando `eslint` quebra |
@@ -691,11 +710,8 @@ Pendências priorizadas. Cada item tem **descrição**, **motivo**, **requisito 
 
 | # | Descrição | Bloqueio |
 |---|-----------|----------|
-| BC1 | Implementação real do `CoreClientService` | Spec da API do Core não publicada |
 | BC2 | Testes de contrato do Core no CI | Bundle de testes não disponível |
 | BC3 | Dashboards Grafana oficiais do Core | Stack de observabilidade Core não disponível |
-| BC4 | Formato final de `logicalTimestamp` | Decisão Core pendente |
-| BC5 | Política de timeout/retry/idempotência do Core | Spec pendente |
 | BC6 | Sessão de integração com pelo menos 1 grupo parceiro | Cronograma da Semana 6 |
 
 ---
