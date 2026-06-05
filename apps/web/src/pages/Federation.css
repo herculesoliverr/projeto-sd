@@ -609,6 +609,65 @@
   font-size: 10px;
   font-weight: 700;
 }
+/* Selo de dado REAL — mesma forma do [SIM], em verde sólido (§10.7). */
+.sd-card__real {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--success) 50%, var(--border));
+  color: color-mix(in srgb, var(--success) 78%, var(--ink));
+  font-size: 11px;
+  font-weight: 600;
+}
+.sd-card__real svg {
+  flex: none;
+}
+.sd-card__real code {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* Nota explicativa curta dentro de um card de SD (honestidade / contexto). */
+.sd-note {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.sd-note strong {
+  color: var(--ink);
+}
+
+/* Estados §9.2 dentro de um SdCard (loading/erro/vazio). */
+.sd-state--loading {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 4px 0;
+}
+.sd-state--error,
+.sd-state--empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sd-state--error {
+  color: color-mix(in srgb, var(--danger) 78%, var(--ink));
+}
+.sd-state--error svg,
+.sd-state--empty svg {
+  flex: none;
+}
+.sd-state__text {
+  flex: 1;
+}
 .sd-card__body {
   padding: 14px 16px;
 }
@@ -798,6 +857,12 @@
   padding: 2px 7px;
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--success) 14%, var(--surface));
+}
+.auction__ride {
+  font-size: 12px;
+}
+.auction__reason {
+  color: var(--muted);
 }
 
 /* ---- §7.4 Locks ---- */

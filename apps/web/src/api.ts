@@ -1,11 +1,15 @@
 import {
+  type CircuitBreakerSnapshot,
   type CreateDriverDto,
   type CreateRideDto,
+  type DelegationAttemptView,
   type Driver,
   type DriverAvailability,
   type HealthResponse,
   type Passenger,
   type Ride,
+  type RideEvent,
+  type RideFlowStats,
   type UpdateDriverDto,
 } from '@ridefleet/shared';
 
@@ -85,6 +89,29 @@ export const api = {
   },
   completeRide(id: string) {
     return request<Ride>(`/api/rides/${id}/complete`, { method: 'POST' });
+  },
+  /** Cancela uma corrida não-terminal de posse local (T-BE2). `reason` é opcional (logado). */
+  cancelRide(id: string, reason?: string) {
+    return request<Ride>(`/api/rides/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(reason ? { reason } : {}),
+    });
+  },
+  /** Log causal de uma corrida, já ordenado por relógio de Lamport no backend (T-BE4). */
+  getRideEvents(id: string) {
+    return request<RideEvent[]>(`/api/rides/${id}/events`);
+  },
+  /** KPIs de domínio: locais vs delegadas (in/out), agregados do banco (T-BE5). */
+  getRideFlowStats() {
+    return request<RideFlowStats>('/api/rides/stats');
+  },
+  /** Histórico real de tentativas de delegação ao Core (§7.3 / T-BE6), mais recente primeiro. */
+  getDelegations() {
+    return request<DelegationAttemptView[]>('/api/federation/delegations');
+  },
+  /** Estado real do circuit breaker client-side sobre o Core (§7.5 / T-BE6). */
+  getBreakers() {
+    return request<CircuitBreakerSnapshot[]>('/api/federation/breakers');
   },
   getHealth() {
     return request<HealthResponse>('/health');

@@ -4,6 +4,7 @@ import { ServiceHealthStatus } from '@ridefleet/shared';
 import { useRide } from '../context/RideContext';
 import { healthStatusColor, healthStatusLabels } from '../lib/labels';
 import { BridgeMark } from './BridgeMark';
+import { ConnectionIndicator } from './ConnectionIndicator';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Início', icon: Flag, end: true },
@@ -44,6 +45,8 @@ export function AppHeader() {
           </NavLink>
         ))}
       </nav>
+
+      <ConnectionIndicator />
 
       <button
         type="button"

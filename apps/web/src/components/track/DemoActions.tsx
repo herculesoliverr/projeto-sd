@@ -3,7 +3,7 @@ import { RideStatus } from '@ridefleet/shared';
 import { Button } from '../ui';
 import { isTerminal } from '../../lib/labels';
 
-export type DemoAction = 'confirm' | 'start' | 'complete';
+export type DemoAction = 'confirm' | 'start' | 'complete' | 'cancel';
 
 type DemoActionsProps = {
   status: RideStatus;
@@ -19,7 +19,10 @@ type DemoActionsProps = {
  * Modo demo (§6.2 / §6.4) — seção visualmente SEGREGADA da UX do passageiro.
  * Confirmar/Iniciar/Concluir avançam a saga real (endpoints existentes); habilitam
  * conforme o status atual. "Simular delegação" é [SIM] do front (não há endpoint —
- * armadilha §6.2). "Cancelar" fica desabilitado até T-BE2 (sem endpoint hoje).
+ * armadilha §6.2). "Cancelar" agora é REAL (T-BE2): `POST /api/rides/:id/cancel`
+ * para os estados não-terminais de posse local; `DELEGATED_OUT` fica de fora (a
+ * corrida está sob custódia do Core e o cancelamento exige coordenação — o backend
+ * rejeita, então desabilitamos com tooltip honesto).
  */
 export function DemoActions({
   status,
@@ -35,6 +38,9 @@ export function DemoActions({
   const canConfirm = status === RideStatus.MATCHED;
   const canStart = status === RideStatus.CONFIRMED;
   const canComplete = status === RideStatus.IN_TRANSIT;
+  // Cancelável = não-terminal de posse local (T-BE2). DELEGATED_OUT é rejeitado pelo back.
+  const delegatedOut = status === RideStatus.DELEGATED_OUT;
+  const canCancel = !terminal && !delegatedOut;
 
   function label(action: DemoAction, base: string, loading: string) {
     return pending === action ? loading : base;
@@ -107,16 +113,26 @@ export function DemoActions({
         </Button>
       </div>
 
-      {/* Cancelar depende de T-BE2 (não há endpoint hoje) — desabilitado (§6.2). */}
+      {/* Cancelar — REAL (T-BE2): POST /api/rides/:id/cancel nos estados não-terminais
+          de posse local. DELEGATED_OUT desabilitado (cancelamento coordenado pelo Core). */}
       <Button
         variant="ghost"
         size="sm"
         block
-        disabled
-        title="Cancelamento de corrida chega em breve (depende do backend — T-BE2)"
+        disabled={!canCancel || busy}
+        onClick={() => onAdvance('cancel')}
+        title={
+          delegatedOut
+            ? 'Corrida sob custódia do Core — cancelamento coordenado ainda não disponível'
+            : 'Cancela a corrida e libera o motorista (→ CANCELLED)'
+        }
       >
-        <Ban size={15} aria-hidden="true" />
-        Cancelar corrida (em breve)
+        {pending === 'cancel' ? (
+          <Loader2 size={15} className="demobox__spin" aria-hidden="true" />
+        ) : (
+          <Ban size={15} aria-hidden="true" />
+        )}
+        {label('cancel', 'Cancelar corrida', 'Cancelando…')}
       </Button>
     </section>
   );

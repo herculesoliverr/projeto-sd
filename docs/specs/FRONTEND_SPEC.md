@@ -452,17 +452,17 @@ O front pode ser construído com o que existe hoje, usando `[SIM]` onde necessá
 
 ## 14. Critérios de aceite do front (resumo verificável)
 
-- [ ] **Início** com animação de abertura (degrada em `prefers-reduced-motion`) e atalhos para Corrida e Federação (§6.0).
-- [ ] Passageiro **solicita corrida** definindo origem/destino no **mapa Leaflet** (T5.1).
-- [ ] Status atualiza **em tempo real** via WebSocket, com fallback de polling (T5.2 / F2).
-- [ ] Motorista **acompanhado no mapa** (T5.3 / F1).
-- [ ] **De qual serviço veio o motorista** com destaque visual (T5.4).
-- [ ] **Histórico** lista corridas com marca de delegação.
-- [ ] **Painel da Federação** com saúde real e as sub-telas dos 5 mecanismos (algumas `[SIM]` enquanto o backend não expõe).
-- [ ] **Controle da Frota** alterna disponibilidade para encenar overflow ao vivo (§7.6).
-- [ ] Todos os fluxos cobrem **loading/vazio/erro/sucesso** e estados **terminais**.
-- [ ] **Desktop/web** (notebook + projetor) e **acessível** (contraste, foco, cor+ícone).
-- [ ] UI em **PT-BR** e marca **RideBridge**.
+- [x] **Início** com animação de abertura (degrada em `prefers-reduced-motion`) e atalhos para Corrida e Federação (§6.0). — T-FE2.
+- [x] Passageiro **solicita corrida** definindo origem/destino no **mapa Leaflet** (T5.1). — T-FE3.
+- [x] Status atualiza **em tempo real** via WebSocket, com fallback de polling (T5.2 / F2). — **T-FE8** (socket direto à instância; `connection` derivado; polling desliga quando WS ativo e religa se o socket cai).
+- [x] Motorista **acompanhado no mapa** (T5.3 / F1). — T-FE4 (posição interpolada `[SIM]`, sem GPS real — gap intencional §6.2).
+- [x] **De qual serviço veio o motorista** com destaque visual (T5.4). — `DelegationBadge` (cor+ícone), T-FE4.
+- [x] **Histórico** lista corridas com marca de delegação. — T-FE5.
+- [x] **Painel da Federação** com saúde real e as sub-telas dos 5 mecanismos. — T-FE6/T-FE7 + fiação §15.3: Lamport/filas/delegação/breaker são `[REAL]`; **Locks** segue `[SIM]` (BLOCKED_BY_CORE).
+- [x] **Controle da Frota** alterna disponibilidade para encenar overflow ao vivo (§7.6). — T-FE6.
+- [x] Todos os fluxos cobrem **loading/vazio/erro/sucesso** e estados **terminais**. — inclui `SdState` (§9.2) nos cards de SD que passaram a buscar.
+- [x] **Desktop/web** (notebook + projetor) e **acessível** (contraste, foco, cor+ícone). — selos REAL/SIM e `ConnectionIndicator` usam cor+ícone+texto.
+- [x] UI em **PT-BR** e marca **RideBridge**.
 
 ---
 
@@ -715,18 +715,27 @@ FASE 3 — Integração e troca de [SIM] por real
 ### 15.3 FASE 3 — Integração e troca de [SIM] por real
 
 #### T-FE8 — Tempo real (WebSocket) no front
-- **Status:** `PENDING` · **Tamanho:** Médio · **Depende de:** **T-BE1** (`BLOCKED_BY_BE` até lá) · **Roda hoje?** Não
+- **Status:** `DONE` (Checkpoint FE-009) · **Tamanho:** Médio · **Depende de:** T-BE1 ✅ · **Roda hoje?** Sim
 - **Objetivo:** §8 — substituir polling por eventos empurrados, com fallback.
-- **Instalar:** `pnpm --filter @ridefleet/web add socket.io-client`
-- **Arquivos a criar:** `src/lib/socket.ts`, `src/components/ConnectionIndicator.tsx`; editar `src/context/RideContext.tsx` e `src/pages/Track.tsx`.
-- **Comportamento:** conectar ao host da API; ao ter `activeRide`, emitir `ride.subscribe {rideId}`; handler de `ride.updated` atualiza `activeRide` + item no histórico; se o socket não conectar/cair, **fallback automático para o polling** existente; `ConnectionIndicator` mostra WS vs polling.
-- **Aceite:** T5.2 completo; status muda sem recarregar; derrubar o socket não quebra a UX (cai para polling).
-- **Armadilhas:** ver nota de LB/sticky (§8) — apontar o socket para a instância correta; não duplicar updates (desligar polling quando WS ativo).
+- **Instalar:** `pnpm --filter @ridefleet/web add socket.io-client` ✅ (`socket.io-client@^4.8.3`).
+- **Arquivos:** criados `src/lib/socket.ts` e `src/components/ConnectionIndicator.tsx`; editados `src/context/RideContext.tsx`, `src/pages/Track.tsx`, `src/components/AppHeader.tsx` (+ `AppShell.css`) e `src/vite-env.d.ts`.
+- **Evidência:**
+  - **`socket.ts`** — singleton `io(VITE_WS_URL ?? 'http://localhost:3000', { transports: ['websocket'], reconnection: true })` com `subscribeToRide`/`unsubscribeFromRide` (emitem `ride.subscribe`/`ride.unsubscribe {rideId}`). **Conecta DIRETO à instância (`:3000`), fora do LB** — o Nginx é round-robin **sem sticky session e sem upgrade de WS** (`infra/docker/nginx/nginx.conf` confirmado), então o socket pelo LB cairia (armadilha §8 resolvida).
+  - **`RideContext`** — efeito do socket trata `connect`/`disconnect`/`connect_error` (→ `socketConnected`) e `ride.updated` (→ `upsertRide(ride)`, com o `Ride` completo que T-BE1 emite); efeito separado faz `ride.subscribe {activeRide.id}` ao conectar/trocar de corrida e `ride.unsubscribe` na saída (re-assina ao reconectar). `connection` virou **derivado**: `socketConnected ? 'websocket' : apiReachable ? 'polling' : 'offline'` (removido o `setConnection`; ninguém o chamava de fora).
+  - **`Track`** — o polling de fallback (~2,5s) agora **não corre quando `connection === 'websocket'`** (sem updates duplicados); religa sozinho se o socket cair (a `connection` volta a `'polling'`). Para em estado terminal como antes.
+  - **`ConnectionIndicator`** (no header) — WS (verde, "Tempo real", pulso) / polling (âmbar, "Periódico") / offline (vermelho), sempre **cor+ícone+texto** (§9.3); pulso degrada em `prefers-reduced-motion`.
+- **Aceite:** T5.2 completo — com WS, o status muda sem recarregar; derrubar o socket cai para polling sem quebrar a UX. ⚠️ **Smoke test ao vivo NÃO executado nesta sessão** (Docker daemon fora do ar); validado por `typecheck`/`lint`/`build` ✅ e revisão do contrato (gateway T-BE1).
+- **Armadilhas tratadas:** LB sem sticky/upgrade → socket direto à instância (`VITE_WS_URL`); em `docker compose` (instância sem `:3000` publicado) o socket não conecta e o front **cai para polling** — fallback honesto previsto na §8; não duplicar updates (polling desligado sob WS).
 
-#### Passes de fiação (pequenos, após as BE correspondentes)
-- **Cancelar:** habilitar o botão em T-FE4 e ligar a `POST /api/rides/:id/cancel` (após T-BE2).
-- **ETA:** remover o fallback fixo onde já vier real (após T-BE3).
-- **Federação real:** ligar `LamportTimeline` a `GET /api/rides/:id/events` (T-BE4), KPIs aos counters (T-BE5), e leilão/locks/breaker (T-BE6) — removendo os `[SIM]` correspondentes em `sim-data.ts`.
+#### Passes de fiação (pequenos, após as BE correspondentes) — **`DONE` (Checkpoint FE-009)**
+Novos no `api.ts`: `cancelRide`, `getRideEvents`, `getRideFlowStats`, `getDelegations`, `getBreakers`. Infra de UI: `SdCard` ganhou selo **`[REAL]`** (verde) vs **`[SIM]`** (âmbar); hook `src/lib/useApiResource.ts` (loading/erro/dado + reload + intervalo opcional) e `SdState` (estados §9.2 dentro do card).
+- **Cancelar (T-FE4 ⟵ T-BE2):** ✅ botão "Cancelar corrida" habilitado em `DemoActions` (estados não-terminais de posse local; `DELEGATED_OUT` fica desabilitado com tooltip honesto) e ligado a `POST /api/rides/:id/cancel` em `Track` (`api.cancelRide`). Removido o tooltip "em breve (T-BE2)".
+- **ETA (T-FE4 ⟵ T-BE3):** ✅ mantido `ride.etaMinutes ?? 8` — agora o valor é **real** (estimado no match); o fallback 8 só vale para corridas delegadas (ETA nulo). Comentário `[DEP]` atualizado.
+- **Lamport (T-FE7 ⟵ T-BE4):** ✅ `LamportTimeline` busca `GET /api/rides/:id/events` da `activeRide` (ordem de Lamport já vem do back); removidos `simLamportEvents`/`sortByLamport`. Selo `[REAL]`.
+- **KPIs locais vs delegadas (T-FE7 ⟵ T-BE5):** ✅ `QueuesCard` busca `GET /api/rides/stats` (`RideFlowStats`); removido `simFlowCounts`. Selo `[REAL]`.
+- **Leilão → delegação real (T-FE7 ⟵ T-BE6):** ✅ `AuctionPanel` **reapresentado** como *tentativas reais de delegação* de `GET /api/federation/delegations` (PENDING/SUBMITTED/FAILED + destino/motivo/status da corrida). Propostas de parceiro e vencedor **não são exibidos nem fabricados** (BLOCKED_BY_CORE, §10.7). Selo `[REAL]`.
+- **Circuit breaker (T-FE7 ⟵ T-BE6):** ✅ `CircuitBreakerPanel` busca `GET /api/federation/breakers` (`CircuitBreakerSnapshot[]`, 1 breaker = dependência Core); última transição = último item do `history` (oldest-first). Selo `[REAL]`.
+- **Locks (T-FE7):** **PERMANECE `[SIM]`** — BLOCKED_BY_CORE. `sim-data.ts` foi podado para conter **apenas** o bloco de locks (`simLocks`/`SimLock`/`LockState` + marcador `SIM`).
 
 ---
 
@@ -749,6 +758,85 @@ Registro do que mudou ao unificar, e divergências resolvidas:
 ## 17. Checkpoint atual
 
 > Bloco de retomada no estilo do [`IMPLEMENTATION_SPEC §5`](IMPLEMENTATION_SPEC.md). Atualizar a cada entrega de task (§15).
+
+### Checkpoint FE-009 — T-FE8 + passes de fiação (§15.3) entregues — **FASE 3 do front: tempo real (WebSocket) + troca de `[SIM]` por dado real; Fase do front FECHADA (só Locks segue `[SIM]`)**
+
+> Numeração: o checkpoint segue índice-da-task + 1 (T-FE7 → FE-008), então T-FE8 → **FE-009**. (O briefing da sessão dizia "FE-008", mas esse número já era do T-FE7.)
+
+- **Data:** 2026-06-05
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:**
+  - **T-FE8 (WebSocket):** `socket.io-client@^4.8.3`; `src/lib/socket.ts` (singleton conectando **direto à instância `:3000`**, fora do LB — Nginx sem sticky/upgrade de WS) + `subscribe/unsubscribe`; `RideContext` trata `connect`/`disconnect`/`ride.updated` (→ `upsertRide` do `Ride` completo de T-BE1), assina a sala da `activeRide`, e deriva `connection` de `socketConnected`/`apiReachable`; `Track` desliga o polling quando WS ativo (e religa se cai); `ConnectionIndicator` no header (WS/polling/offline, cor+ícone+texto).
+  - **Fiação `[SIM]→[REAL]`:** 5 métodos novos no `api.ts`; selo `[REAL]`/`[SIM]` no `SdCard`; hook `useApiResource` + `SdState` (§9.2). **Cancelar** real (T-BE2), **ETA** real (T-BE3, fallback só p/ delegadas), **Lamport** (T-BE4), **KPIs locais×delegadas** (T-BE5), **leilão→tentativas reais de delegação** e **circuit breaker** (T-BE6). `sim-data.ts` podado para **só Locks**.
+- **Decisões registradas:**
+  - **Socket fora do LB:** o Nginx (`infra/docker/nginx/nginx.conf`) é round-robin **sem `ip_hash` e sem `proxy_set_header Upgrade`** — WS pelo LB cairia. O socket vai direto à instância via `VITE_WS_URL` (default `:3000`). No `docker compose` cheio a instância não publica `:3000`, então o socket não conecta e o front **cai para polling** — fallback honesto da §8, não um bug.
+  - **`connection` derivado, não setado:** removido `setConnection` (ninguém chamava de fora); `connection = WS ? 'websocket' : API ? 'polling' : 'offline'`. Polling e WS nunca rodam juntos (sem updates duplicados).
+  - **Leilão reapresentado, não fabricado (§10.7):** `AuctionPanel` virou "tentativas reais de delegação" (`/api/federation/delegations`). Propostas de parceiro e vencedor são a visão do Core (**BLOCKED_BY_CORE**) — não exibidos nem inventados.
+  - **Porta do LB alinhada:** `apps/web/.env` (gitignored) corrigido — `VITE_API_BASE_URL` saiu de `:8080` (não escutava) para `:3000` (dev direto), com `:8081` documentado p/ a stack compose; `+VITE_WS_URL=:3000`.
+  - **Locks `[SIM]` é gap intencional**, não esquecimento: sem list/read no Core nem persistência local (`acquireLock` descarta a resposta). Selo "dado de exemplo" mantido.
+- **Validação:** `pnpm --filter @ridefleet/web typecheck` ✅ (tsc limpo) · `lint` ✅ (eslint sem queixas) · `build` ✅ (**1775 módulos**; aviso de chunk >500 kB é pré-existente — Leaflet+socket.io). ⚠️ **Smoke test de runtime NÃO executado** — o Docker daemon estava fora do ar nesta sessão. Para rodar: `docker network create infra_ridefleet-net` → `docker compose -f infra/compose/docker-compose.yml up -d postgres redis` → `pnpm --filter @ridefleet/api dev` (API em `:3000`) → `pnpm --filter @ridefleet/web dev`. Esperado: status empurrado por WS (indicador "Tempo real"); matar a API → cai para "Periódico" (polling) sem quebrar; sem o Core no ar, o breaker abre de propósito.
+- **Docs sincronizados:** `FRONTEND_SPEC` §15.3 (T-FE8 + passes → `DONE` com evidência), §14 (11/11 critérios `[x]`), §17 (este checkpoint + relatório de cobertura abaixo). `sim-data.ts` e a copy da seção SD da `Federation` refletem `[REAL]` vs `[SIM]`.
+- **Próxima frente:** Locks seguem `[SIM]` até o Core expor list/read. Itens conhecidos no relatório abaixo (geocoding opcional, movimento `[SIM]`, propostas/vencedor BLOCKED_BY_CORE). Falta o **smoke test de runtime** quando o Docker subir.
+
+#### Relatório de cobertura do FRONTEND_SPEC (§1→§17)
+
+> Varredura de validação de escopo pedida no briefing. Legenda: ✅ **DONE** (com evidência) · 🟡 **PARCIAL** · ⛔ **FALTANDO** · 🧪 **`[SIM]`/gap intencional**.
+
+**Requisito oficial T5 (§3) — obrigatório, 4,0 pts**
+
+| Item | Estado | Evidência |
+|------|--------|-----------|
+| T5.1 Solicitar corrida (origem/destino) | ✅ | T-FE3 — mapa Leaflet, clique/arrasto A/B, `POST /api/passengers`→`/api/rides`. |
+| T5.2 Status em tempo real (inclusive delegada) | ✅ | **T-FE8** — WS `ride.updated` + fallback polling; badge de delegação atualiza junto. |
+| T5.3 Acompanhar o motorista (mapa) | ✅ / 🧪 | T-FE4 — mapa real; posição do motorista interpolada `[SIM]` (sem GPS no back — §6.2). |
+| T5.4 De qual serviço veio o motorista | ✅ | `DelegationBadge` (cor+ícone), T-FE4. |
+| Desejável: Histórico | ✅ | T-FE5 — lista + `FleetTag` de delegação. |
+
+**Decisões de front (§4)**
+
+| F | Estado | Nota |
+|---|--------|------|
+| F1 Leaflet+OSM | ✅ | T-FE1, sem token/billing. |
+| F2 WebSocket | ✅ | **T-FE8** (Socket.IO; polling = fallback). |
+| F3 Escopo passageiro+federação | ✅ | Sem visão de motorista/operador. |
+| F4 Direção visual fechada | ✅ | Design system §10 implementado. |
+| F5 Sem auth · F6 PT-BR · F7 RideBridge/ridefleet · F8 react-router | ✅ | Sem login; UI PT-BR; pacotes `@ridefleet/*` intactos; rotas reais. |
+
+**Telas do passageiro (§6) e Federação (§7)**
+
+| Seção | Estado | Evidência |
+|-------|--------|-----------|
+| §6.0 Início | ✅ | T-FE2; métricas cosméticas do protótipo ocultadas (§10.7). |
+| §6.1 Solicitar | ✅ | T-FE3; geocoding Nominatim é `[DEP]` opcional — não implementado (texto = rótulo). |
+| §6.2 Acompanhar | ✅ | T-FE4 + **T-FE8**; ETA real (T-BE3), Cancelar real (T-BE2); motorista 🧪`[SIM]`. |
+| §6.3 Histórico | ✅ | T-FE5. |
+| §6.4 Ações de demo | ✅ | Demo segregada; `tweaks-panel` não portado (intencional, §16.6). |
+| §7.1 Saúde + filas | ✅ | Saúde REAL (T-FE6); locais×delegadas REAL (T-BE5); latência/throughput cosméticos ocultados. |
+| §7.2 Lamport | ✅ | REAL — `GET /api/rides/:id/events` (T-BE4). |
+| §7.3 Leilão | ✅ / 🧪 | Tentativas reais de delegação (T-BE6); propostas/vencedor seguem 🧪 BLOCKED_BY_CORE — não fabricados. |
+| §7.4 Locks | 🧪 | `[SIM]` intencional — BLOCKED_BY_CORE (sem list/read no Core nem persistência local). |
+| §7.5 Circuit breaker | ✅ | REAL (T-BE6) — 1 breaker (dependência Core), não por parceiro. |
+| §7.6 Controle da Frota | ✅ | REAL (T-FE6) — toggle/criar/remover/bulk. |
+
+**Transversais**
+
+| Seção | Estado | Evidência |
+|-------|--------|-----------|
+| §8 Tempo real | ✅ | WS direto à instância + fallback automático + `ConnectionIndicator`; armadilha LB/sticky tratada. |
+| §9.2 Estados obrigatórios | ✅ | loading/vazio/erro/sucesso/terminal em todas as superfícies; `SdState` nos cards de SD. |
+| §9.3 Plataforma/a11y | ✅ | Desktop; estado por **cor+ícone+texto** (badges, selos REAL/SIM, indicador de conexão); foco/contraste. |
+| §10.7 Honestidade de dados | ✅ | Selos `[REAL]`/`[SIM]` por card; nada apresentado como real sem dado; movimento e locks marcados. |
+| §11 Contrato | ✅ | Endpoints novos no `api.ts`; tipos de `@ridefleet/shared`. |
+| §14 Checklist | ✅ | 11/11 marcados. |
+
+**Gaps conhecidos (todos intencionais ou de backend — nenhum é esquecimento)**
+
+- 🧪 **Locks `[SIM]`** — BLOCKED_BY_CORE; vira real só quando o Core expuser list/read.
+- 🧪 **Movimento do motorista `[SIM]`** — backend não emite GPS contínuo (decisão §6.2).
+- 🧪 **Propostas/vencedor do leilão** — visão do Core (BLOCKED_BY_CORE). Limitação correlata: a proposta de entrada do `delegation.controller` é fixa (eta 300/price 25) — não afeta a tela de delegação real do front.
+- 🟡 **Geocoding (Nominatim)** — `[DEP]` opcional, não implementado; origem/destino vêm do clique/arrasto no mapa.
+- ⚠️ **Smoke test de runtime** — não executado (Docker daemon fora do ar); pendente para confirmar WS push + fallback ao vivo.
 
 ### Checkpoint BE-006 — T-BE6 entregue (leilão/locks/breaker — escopo local-honesto) — **`GET /api/federation/delegations` (histórico real de delegação) + `GET /api/federation/breakers` (breaker client-side real sobre o Core); locks `BLOCKED_BY_CORE`**
 

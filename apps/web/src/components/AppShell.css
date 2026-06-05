@@ -99,6 +99,43 @@
   color: var(--muted);
 }
 
+/* ---- Connection indicator (§8 / T-FE8) — WS vs polling vs offline ---- */
+.conn-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--conn-color, var(--muted)) 38%, var(--border));
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--conn-color, var(--muted)) 9%, var(--surface));
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--conn-color, var(--muted)) 72%, var(--ink));
+  white-space: nowrap;
+}
+.conn-indicator__icon {
+  flex: none;
+  color: var(--conn-color, var(--muted));
+}
+/* Pulso suave só no modo tempo real (WS ativo). */
+.conn-indicator__icon.is-live {
+  animation: conn-live-pulse 1.8s var(--ease) infinite;
+}
+@keyframes conn-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conn-indicator__icon.is-live {
+    animation: none;
+  }
+}
+
 /* ---- Main content ---- */
 .app-main {
   flex: 1;

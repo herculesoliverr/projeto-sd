@@ -59,7 +59,7 @@ const DRIVER_VISIBLE_STATUSES: readonly RideStatus[] = [
 export function Track() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { activeRide, drivers, loading, upsertRide } = useRide();
+  const { activeRide, drivers, loading, upsertRide, connection } = useRide();
   const reducedMotion = usePrefersReducedMotion();
 
   const [pending, setPending] = useState<DemoAction | null>(null);
@@ -71,10 +71,13 @@ export function Track() {
   const status = activeRide?.status;
   const terminal = status ? isTerminal(status) : false;
 
-  // --- Polling de fallback (~2,5s) enquanto a corrida não for terminal (§6.2).
-  // Mesma lógica do App.tsx antigo; WebSocket é T-FE8. Para no estado terminal.
+  // --- Polling de FALLBACK (~2,5s) enquanto a corrida não for terminal (§6.2/§8).
+  // Só corre quando o WebSocket (T-FE8) NÃO está ativo — com WS, os updates são
+  // empurrados pelo RideContext e duplicar com polling seria redundante (armadilha §8).
+  // Reativa sozinho se o socket cair (connection → 'polling'). Para no estado terminal.
   useEffect(() => {
     if (!rideId || !status || isTerminal(status)) return;
+    if (connection === 'websocket') return;
     let cancelled = false;
     const interval = window.setInterval(() => {
       api
@@ -90,7 +93,7 @@ export function Track() {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [rideId, status, upsertRide]);
+  }, [rideId, status, upsertRide, connection]);
 
   // --- Interpolação [SIM] do motorista. NÃO é GPS real — o backend não emite
   // posição contínua (§6.2 / decisão F1). Sob prefers-reduced-motion fica estático.
@@ -149,14 +152,24 @@ export function Track() {
     if (!rideId) return;
     setPending(action);
     try {
-      const call =
-        action === 'confirm' ? api.confirmRide : action === 'start' ? api.startRide : api.completeRide;
-      const updated = await call(rideId);
+      // Chamadas diretas (não união de funções) — `cancelRide` tem assinatura própria.
+      const updated =
+        action === 'confirm'
+          ? await api.confirmRide(rideId)
+          : action === 'start'
+            ? await api.startRide(rideId)
+            : action === 'complete'
+              ? await api.completeRide(rideId)
+              : await api.cancelRide(rideId);
       upsertRide(updated);
-      const done = { confirm: 'Corrida confirmada.', start: 'Viagem iniciada.', complete: 'Corrida concluída!' }[
-        action
-      ];
-      toast.push(done, action === 'complete' ? 'success' : 'info');
+      const done = {
+        confirm: 'Corrida confirmada.',
+        start: 'Viagem iniciada.',
+        complete: 'Corrida concluída!',
+        cancel: 'Corrida cancelada.',
+      }[action];
+      const tone = action === 'complete' ? 'success' : action === 'cancel' ? 'warning' : 'info';
+      toast.push(done, tone);
     } catch (err) {
       const message = err instanceof Error && err.message ? err.message : 'Não foi possível avançar a corrida.';
       toast.push(message, 'danger');
@@ -190,7 +203,9 @@ export function Track() {
     );
   }
 
-  const eta = activeRide.etaMinutes ?? 8; // [DEP] T-BE3 — fallback claro (§6.2).
+  // ETA real estimado no match (T-BE3). Fallback 8 só quando nulo — corridas
+  // delegadas não passam por `tryMatchRide` e seguem sem ETA local (§6.2).
+  const eta = activeRide.etaMinutes ?? 8;
   // Pré-visualização [SIM] do cenário de delegação de saída (sem backend).
   const simInfo = delegationInfo({ delegatedToService: 'parceiro-demo' });
 

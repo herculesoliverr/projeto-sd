@@ -9,8 +9,9 @@ import {
 } from 'react';
 import type { Driver, HealthResponse, Ride } from '@ridefleet/shared';
 import { api } from '../api';
+import { getSocket, subscribeToRide, unsubscribeFromRide } from '../lib/socket';
 
-/** Forma da conexão de tempo real. WS é ligado em T-FE8; hoje é sempre polling. */
+/** Forma da conexão de tempo real — derivada do socket + saúde da API (§8). */
 export type ConnectionMode = 'polling' | 'websocket' | 'offline';
 
 type RideContextValue = {
@@ -18,6 +19,7 @@ type RideContextValue = {
   rides: Ride[];
   drivers: Driver[];
   health: HealthResponse | null;
+  /** WS quando o socket está conectado; senão polling se a API responde; senão offline. */
   connection: ConnectionMode;
   loading: boolean;
 
@@ -25,7 +27,6 @@ type RideContextValue = {
   /** Insere/atualiza uma corrida em `rides` e, se for a ativa, em `activeRide`. */
   upsertRide: (ride: Ride) => void;
   setDrivers: (drivers: Driver[]) => void;
-  setConnection: (mode: ConnectionMode) => void;
   /** Recarrega corridas, motoristas e saúde da API. */
   refresh: () => Promise<void>;
 };
@@ -37,8 +38,10 @@ export function RideProvider({ children }: { children: ReactNode }) {
   const [rides, setRides] = useState<Ride[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [connection, setConnection] = useState<ConnectionMode>('polling');
   const [loading, setLoading] = useState(true);
+  // Reachability da API REST (último /health) e do socket — combinados em `connection`.
+  const [apiReachable, setApiReachable] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
 
   const upsertRide = useCallback((ride: Ride) => {
     setRides((current) => {
@@ -62,9 +65,9 @@ export function RideProvider({ children }: { children: ReactNode }) {
       if (driverList.status === 'fulfilled') setDrivers(driverList.value);
       if (healthResult.status === 'fulfilled') {
         setHealth(healthResult.value);
-        setConnection('polling');
+        setApiReachable(true);
       } else {
-        setConnection('offline');
+        setApiReachable(false);
       }
     } finally {
       setLoading(false);
@@ -74,6 +77,46 @@ export function RideProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // --- WebSocket (T-FE8): eventos empurrados com fallback automático ao polling.
+  // Conecta direto à instância (socket.ts); `socketConnected` alimenta `connection`;
+  // `ride.updated` traz o `Ride` completo (mesma forma do GET /api/rides/:id, T-BE1).
+  useEffect(() => {
+    const socket = getSocket();
+    const onConnect = () => setSocketConnected(true);
+    const onDisconnect = () => setSocketConnected(false);
+    const onRideUpdated = (ride: Ride) => {
+      if (ride && typeof ride.id === 'string') upsertRide(ride);
+    };
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('connect_error', onDisconnect);
+    socket.on('ride.updated', onRideUpdated);
+    // Estado inicial caso o socket já esteja conectado quando o efeito monta.
+    setSocketConnected(socket.connected);
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('connect_error', onDisconnect);
+      socket.off('ride.updated', onRideUpdated);
+    };
+  }, [upsertRide]);
+
+  // --- Sala da corrida ativa: emite `ride.subscribe {rideId}` ao conectar/trocar de
+  // corrida e `ride.unsubscribe` na saída. Re-assina ao reconectar (socketConnected).
+  const activeRideId = activeRide?.id;
+  useEffect(() => {
+    if (!activeRideId || !socketConnected) return;
+    subscribeToRide(activeRideId);
+    return () => unsubscribeFromRide(activeRideId);
+  }, [activeRideId, socketConnected]);
+
+  // Conexão efetiva (§8): WS conectado → tempo real; senão API no ar → polling; senão offline.
+  const connection: ConnectionMode = socketConnected
+    ? 'websocket'
+    : apiReachable
+      ? 'polling'
+      : 'offline';
 
   const value = useMemo<RideContextValue>(
     () => ({
@@ -86,7 +129,6 @@ export function RideProvider({ children }: { children: ReactNode }) {
       setActiveRide,
       upsertRide,
       setDrivers,
-      setConnection,
       refresh,
     }),
     [activeRide, rides, drivers, health, connection, loading, upsertRide, refresh],

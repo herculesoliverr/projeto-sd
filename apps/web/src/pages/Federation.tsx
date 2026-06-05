@@ -136,8 +136,8 @@ export function Federation() {
       />
 
       {/* Mecanismos de SD (§7.2–7.5 + filas §7.1) — seção full-width.
-          Tudo [SIM] hoje (dados isolados em src/lib/sim-data.ts), cada bloco com
-          selo "dado de exemplo · [SIM]". Troca por real no passe de fiação (§15.3). */}
+          Lamport, filas, delegação e breaker agora são [REAL] (T-BE4/5/6, fiação §15.3);
+          só Locks (§7.4) segue [SIM] (BLOCKED_BY_CORE). Cada card mostra o próprio selo. */}
       <section className="federation__sd" aria-label="Mecanismos de Sistemas Distribuídos">
         <header className="federation__sd-head">
           <span className="federation__sd-icon" aria-hidden="true">
@@ -146,9 +146,10 @@ export function Federation() {
           <div>
             <h2>Mecanismos de Sistemas Distribuídos</h2>
             <p>
-              Lamport, leilão, locks e circuit breaker. Cada bloco mostra{' '}
-              <strong>dados de exemplo (<code>[SIM]</code>)</strong> até o backend expor o estado
-              real (T-BE4/5/6).
+              Linha de Lamport, delegação ao Core, filas e circuit breaker já vêm do backend{' '}
+              (<strong>[REAL]</strong>). Só os <strong>locks</strong> (§7.4) seguem como{' '}
+              <strong>dado de exemplo (<code>[SIM]</code>)</strong> — o Core ainda não expõe o
+              estado dos locks.
             </p>
           </div>
         </header>
