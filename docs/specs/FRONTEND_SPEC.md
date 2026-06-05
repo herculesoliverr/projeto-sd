@@ -394,7 +394,14 @@ Base da API: `VITE_API_BASE_URL` (no `.env` aponta para `http://localhost:8080`,
 | POST | `/api/rides/:id/confirm` | Avançar saga (demo) | ✅ `confirmRide` | idem |
 | POST | `/api/rides/:id/start` | Avançar saga (demo) | ✅ `startRide` | idem |
 | POST | `/api/rides/:id/complete` | Avançar saga (demo) | ✅ `completeRide` | idem |
+| POST | `/api/rides/:id/cancel` | Cancelar corrida (§6.2) — body opcional `{ reason? }` | ❌ adicionar (T-FE4) | `rides.controller.ts` (T-BE2) |
+| GET | `/api/rides/:id/events` | Timeline de Lamport (§7.2) — `RideEvent[]` ordenado por `logicalTimestamp` (fallback `createdAt`) | ❌ adicionar (T-FE7) | `rides.controller.ts` (T-BE4) |
+| GET | `/api/rides/stats` | KPIs locais vs delegadas in/out (§7.1) — `RideFlowStats { local, delegatedOut, delegatedIn }`, agregado do banco | ❌ adicionar (passe de fiação §15.3) | `rides.controller.ts` (T-BE5) |
+| GET | `/api/federation/delegations` | Histórico **real** de tentativas de delegação (§7.3) — `DelegationAttemptView[]` (PENDING/SUBMITTED/FAILED + `targetService`/`failureReason`/`rideStatus`), mais recente primeiro | ❌ adicionar (passe de fiação §15.3) | `federation.controller.ts` (T-BE6) |
+| GET | `/api/federation/breakers` | Estado **real** do circuit breaker client-side sobre o Core (§7.5/REQ 4) — `CircuitBreakerSnapshot[]` (1 entrada: a dependência Core) | ❌ adicionar (passe de fiação §15.3) | `federation.controller.ts` (T-BE6) |
 | GET | `/health` | Painel SD §7.1 / Início §6.0 | ❌ adicionar | `health.controller.ts` |
+
+> **Locks (§7.4) seguem `BLOCKED_BY_CORE`:** não há endpoint de federação para locks — o Core não expõe list/read e não persistimos os locks que adquirimos. `LocksTable` permanece `[SIM]` (ver §12 / T-BE6).
 
 ### Tipos principais (`@ridefleet/shared`)
 - `RideStatus`: `REQUESTED | MATCHED | CONFIRMED | IN_TRANSIT | COMPLETED | CANCELLED | DELEGATED_OUT | FAILED`.
@@ -404,6 +411,9 @@ Base da API: `VITE_API_BASE_URL` (no `.env` aponta para `http://localhost:8080`,
 - `Driver`: `{ id, name, vehiclePlate, availability, createdAt, updatedAt }`.
 - `RideEvent`: `{ id, rideId, event, previousStatus?, nextStatus?, serviceOrigin, logicalTimestamp?, createdAt }` — base da timeline de Lamport (§7.2).
 - `HealthResponse`: `{ status, availableDrivers, inboundQueueSize, outboundQueueSize, pendingRideQueueSize, recentAverageLatencyMs }`.
+- `RideFlowStats`: `{ local, delegatedOut, delegatedIn }` — repartição de domínio (locais vs delegadas in/out) de `GET /api/rides/stats` (§7.1, M4/T-BE5). Mesma forma do `SimFlowCounts` do front.
+- `CircuitBreakerSnapshot`: `{ serviceId, serviceName, state: 'closed'|'open'|'half-open', failureCount, failureThreshold, cooldownSeconds?, history: CircuitBreakerTransition[] }` — estado do breaker client-side sobre o Core (§7.5/REQ 4, T-BE6). **Mesma forma do `SimBreaker`** do front (passe de fiação troca a fonte). `CircuitBreakerTransition`: `{ at, from, to }`.
+- `DelegationAttemptView`: `{ id, rideId, status, targetService?, failureReason?, rideStatus?, createdAt, updatedAt }` — histórico real de tentativas de delegação de `GET /api/federation/delegations` (§7.3, T-BE6).
 - DTOs: `CreatePassengerDto {name, phone?}`, `CreateDriverDto {name, vehiclePlate}`, `UpdateDriverDto (Partial<CreateDriverDto> & {availability?})`, `CreateRideDto {passengerId, origin, destination}`.
 
 ### Mapeamento `RideStatus` → rótulo PT-BR
@@ -417,12 +427,12 @@ O front pode ser construído com o que existe hoje, usando `[SIM]` onde necessá
 
 | ID | Necessidade | Por que o front precisa | Status backend | Task |
 |----|-------------|--------------------------|----------------|------|
-| M1 | **Conectar `RideStatusGateway`**: injetar em `RidesService`, emitir `ride.updated` a cada transição **e adicionar handler de subscribe** (entrar na sala `ride:{id}`) | Tempo real (§8) | Gateway **órfão e sem subscribe** | T-BE1 |
-| M8 | **Endpoint de cancelamento** + transição `*→CANCELLED` no controller | Botão "Cancelar" (§6.2) | State machine suporta `CANCELLED`; falta rota | T-BE2 |
-| M9 | **Popular `etaMinutes`** na corrida | ETA real (§6.2) | Nunca populado | T-BE3 |
-| — | **`GET /api/rides/:id/events`** (log causal) | Timeline de Lamport (§7.2) | `RideEvent` persistido; falta expor | T-BE4 |
-| M4 | **Counters de domínio** (local vs delegada in/out) | KPIs §7.1, números reais na §6.0 | Pendente Semana 5 | T-BE5 |
-| — | **Estado de leilão/locks/circuit breaker** legível | Sub-telas §7.3–7.5 | Lógica parcial; leitura não exposta | T-BE6 |
+| M1 | **Conectar `RideStatusGateway`**: injetar em `RidesService`, emitir `ride.updated` a cada transição **e adicionar handler de subscribe** (entrar na sala `ride:{id}`) | Tempo real (§8) | ✅ **DONE (T-BE1):** gateway injetado, `ride.subscribe`/`ride.unsubscribe` + broadcast por transição | T-BE1 |
+| M8 | **Endpoint de cancelamento** + transição `*→CANCELLED` no controller | Botão "Cancelar" (§6.2) | ✅ **DONE (T-BE2):** `POST /api/rides/:id/cancel` + `IN_TRANSIT→CANCELLED` (não-terminais locais); falta só o passe de fiação no front (T-FE4) | T-BE2 |
+| M9 | **Popular `etaMinutes`** na corrida | ETA real (§6.2) | ✅ **DONE (T-BE3):** estimado no match local via haversine ÷ velocidade média urbana (30 km/h), default 8 min sem coords; persistido no `Ride` e exposto em `GET /api/rides/:id`. Falta só remover o fallback fixo do front (passe de fiação T-FE4) | T-BE3 |
+| — | **`GET /api/rides/:id/events`** (log causal) | Timeline de Lamport (§7.2) | ✅ **DONE (T-BE4):** `GET /api/rides/:id/events` retorna `RideEvent[]` ordenado por `logicalTimestamp` (fallback `createdAt`); falta só o passe de fiação no front (T-FE7) | T-BE4 |
+| M4 | **Counters de domínio** (local vs delegada in/out) | KPIs §7.1, números reais na §6.0 | ✅ **DONE (T-BE5):** 3 Counters Prometheus (`ridefleet_rides_total{type=local\|delegated_out}` + `ridefleet_rides_delegated_in_total`) no `/metrics` + agregado JSON `RideFlowStats` derivado do banco em `GET /api/rides/stats`; falta só o passe de fiação no front (§15.3, troca `simFlowCounts` por fetch) | T-BE5 |
+| — | **Estado de leilão/locks/circuit breaker** legível | Sub-telas §7.3–7.5 | 🟡 **PARCIAL (T-BE6):** **leilão (§7.3)** → `GET /api/federation/delegations` expõe o histórico **real** de `DelegationAttempt` (propostas de parceiro/vencedor seguem `BLOCKED_BY_CORE`); **breaker (§7.5/REQ 4)** → breaker client-side **real** sobre o Core em `GET /api/federation/breakers` (+ métricas Prometheus); **locks (§7.4)** → `BLOCKED_BY_CORE` (sem list/read no Core nem persistência local — `LocksTable` segue `[SIM]`). Falta o passe de fiação no front (§15.3) | T-BE6 |
 | — | **Geocoding/autocomplete** (opcional) | Busca textual §6.1 | Não existe; pode ser client-side via Nominatim | (opcional, no T-FE3) |
 
 > Prioridade: **T-BE1 (WebSocket)**, **T-BE2 (cancelar)** e **T-BE4 (eventos/Lamport)** — destravam tempo real, uma ação avaliada do passageiro e o mecanismo de SD mais "fotogênico".
@@ -599,43 +609,106 @@ FASE 3 — Integração e troca de [SIM] por real
 > Fora de `apps/web`, em `apps/api`. Coordenar com responsáveis de backend (`IMPLEMENTATION_SPEC §14`). Podem rodar em paralelo entre si e em paralelo à Fase 1.
 
 #### T-BE1 — (M1) Conectar o WebSocket gateway
-- **Status:** `PENDING` · **Tamanho:** Médio · **Depende de:** — · **Prioridade:** Alta
+- **Status:** `DONE` (Checkpoint BE-001) · **Tamanho:** Médio · **Depende de:** — · **Prioridade:** Alta
 - **Arquivos:** `src/modules/realtime/ride-status.gateway.ts`, `src/modules/realtime/realtime.module.ts`, `src/modules/rides/rides.service.ts`, `src/modules/rides/rides.module.ts`.
 - **Entrega:** (1) adicionar `@SubscribeMessage('ride.subscribe')` no gateway para o cliente entrar na sala `ride:${rideId}` (e opcional `ride.unsubscribe`); (2) importar `RealtimeModule` em `RidesModule` e injetar `RideStatusGateway` em `RidesService`; (3) chamar `emitRideUpdated(rideId, ride)` **após cada transição** (request/match/confirm/start/complete/delegate/compensate/cancel).
 - **Aceite:** cliente que entra na sala recebe `ride.updated` a cada transição; instalar `socket.io` no servidor se necessário (`@nestjs/platform-socket.io` já é a base — confirmar no `app.module`).
 - **Armadilhas:** LB Nginx sem sticky session (ver §8) — para a demo, conectar direto à instância (`:3000`) ou configurar `ip_hash`; emitir o objeto `Ride` completo (mesma forma do `GET /api/rides/:id`).
+- **Evidência:**
+  - **Gateway** (`ride-status.gateway.ts`): handlers `@SubscribeMessage('ride.subscribe')` e `('ride.unsubscribe')` fazem `client.join/leave('ride:${rideId}')` (aceitam `{ rideId }` ou string nua) e retornam ACK; `emitRideUpdated` inalterado. **Sem import de `'socket.io'`** — tipos estruturais para `server`/cliente (socket.io é só dep transitiva via `@nestjs/platform-socket.io`; importar quebraria sob pnpm estrito).
+  - **Fiação** (`rides.module.ts`): `RealtimeModule` adicionado a `imports`. (`rides.service.ts`): `RideStatusGateway` injetado no construtor.
+  - **Broadcast por transição:** helper privado `broadcastRideUpdate(id)` busca o `Ride` completo via `findById` (mesma forma do `GET /api/rides/:id`, com relações + eventos) e chama `gateway.emitRideUpdated`. Invocado no chokepoint `transitionRide` (cobre `match/confirm/start/complete`) e em `markForDelegation` (delegated_out), `compensateDelegationFailure` (compensate) e `receiveDelegatedRide` (delegated_in). `request` é coberto transitivamente (sempre flui para match ou delegate). Broadcast é defensivo (try/catch + `logger.warn`): falha de emit nunca quebra a transição HTTP. `cancel` chegará via `transitionRide` quando T-BE2 entrar.
+  - **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (5/5, `ride-state.spec.ts`).
 
 #### T-BE2 — (M8) Endpoint de cancelamento
-- **Status:** `PENDING` · **Tamanho:** Baixo · **Depende de:** — · **Prioridade:** Alta
-- **Arquivos:** `src/modules/rides/ride-state.ts` (+ `.spec.ts`), `src/modules/rides/rides.service.ts`, `src/modules/rides/rides.controller.ts`.
+- **Status:** `DONE` (Checkpoint BE-002) · **Tamanho:** Baixo · **Depende de:** — · **Prioridade:** Alta
+- **Arquivos:** `src/modules/rides/ride-state.ts` (+ `.spec.ts`), `src/modules/rides/rides.service.ts`, `src/modules/rides/rides.controller.ts`, `src/common/swagger/api-models.ts`.
 - **Entrega:** transição `*→CANCELLED` (de estados não-terminais) na state machine; `RidesService.cancelRide(id, reason?)` registrando `RideEvent`; `POST /api/rides/:id/cancel`. Liberar motorista atribuído (voltar `AVAILABLE`) se houver.
 - **Aceite:** cancelar corrida não-terminal retorna `Ride` em `CANCELLED`; teste na `ride-state.spec.ts`; (depois) habilita o botão em T-FE4.
+- **Decisões tomadas (registradas):**
+  - **State machine — quais não-terminais cancelar:** adicionado `IN_TRANSIT → CANCELLED`; com isso `CANCELLED` passa a ser alcançável de **todos os estados não-terminais de posse local** (`REQUESTED/MATCHED/CONFIRMED/IN_TRANSIT`). `DELEGATED_OUT → CANCELLED` foi **deixado de fora de propósito**: a corrida está sob custódia do Core e cancelá-la exigiria compensação/notificação coordenada (território de T-BE6 / contrato do Core). Estados terminais (`COMPLETED/CANCELLED/FAILED`) seguem não-canceláveis. Racional registrado em comentário no próprio `ride-state.ts` (fonte da verdade).
+  - **`reason`:** apenas **logado** (campo `motivo`, que já existia em `RideLogFields`), **sem migration** e **sem estender** `RideEvent`. Threaded por `transitionRide`→`recordRideEvent`, aparecendo na mesma linha de log do evento `ride_cancelled`.
+  - **Sem broadcast WS separado:** `cancelRide` roteia por `transitionRide`, herdando o `RideEvent` persistido **e** o broadcast `ride.updated` instalado em T-BE1.
+  - **Notificação ao Core:** corrida **delegada-in** (`delegatedFromService`) notifica o Core com `'cancel'`, espelhando `completeRide` (boundary `CoreClientService`, defensivo: no-op se não registrado).
+- **Evidência:**
+  - **State machine** (`ride-state.ts`): `IN_TRANSIT` agora lista `CANCELLED` (além de `COMPLETED/FAILED`); comentário documenta por que `DELEGATED_OUT` **não** inclui `CANCELLED`.
+  - **Service** (`rides.service.ts`): `cancelRide(id, reason?)` → `transitionRide(id, CANCELLED, 'ride_cancelled', {}, reason)`; libera `assignedDriverId` via `drivers.markAvailable` e notifica Core (`'cancel'`) se delegada-in — mesma forma do `completeRide`. `transitionRide`/`recordRideEvent` ganharam param opcional `reason` (log-only).
+  - **Controller** (`rides.controller.ts`): `POST :id/cancel` com `@ApiOperation/@ApiParam/@ApiBody(required:false)/@ApiCreatedResponse/@ApiBadRequestResponse/@ApiNotFoundResponse` no padrão das outras rotas; body opcional `CancelRideRequest { reason? }` novo em `api-models.ts`.
+  - **Testes** (`ride-state.spec.ts`): +3 casos — cancela de todo não-terminal local; **rejeita** `DELEGATED_OUT→CANCELLED`; rejeita de terminais.
+  - **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**8/8**, `ride-state.spec.ts`).
+- **Pendente (front, §15.3):** habilitar o botão "Cancelar" em **T-FE4** e ligar a `POST /api/rides/:id/cancel` (remover o tooltip "em breve (T-BE2)").
 
 #### T-BE3 — (M9) Popular `etaMinutes`
-- **Status:** `PENDING` · **Tamanho:** Baixo · **Depende de:** —
+- **Status:** `DONE` (Checkpoint BE-004) · **Tamanho:** Baixo · **Depende de:** —
 - **Arquivos:** `src/modules/rides/rides.service.ts`.
-- **Entrega:** estimar `etaMinutes` ao criar/matchear (heurística simples server-side; se houver `lat/lng`, distância haversine ÷ velocidade média; senão valor default). Persistir no `Ride`.
+- **Entrega:** estimar `etaMinutes` ao matchear (heurística simples server-side; se houver `lat/lng`, distância haversine ÷ velocidade média; senão valor default). Persistir no `Ride`.
 - **Aceite:** `GET /api/rides/:id` retorna `etaMinutes` não-nulo; T-FE4 passa a exibir ETA real.
+- **Decisões tomadas (registradas):**
+  - **Ponto de injeção = `tryMatchRide`:** o ETA é populado **só no match local** passando `{ assignedDriverId, etaMinutes }` no `transitionRide` já existente (espalha `extraData` no `ride.update`). **Sem migration, sem endpoint novo, sem broadcast novo, sem mexer na state machine nem em `recordRideEvent`.** `etaMinutes Int?` já existia no model `Ride` e em `RideResponse`.
+  - **Heurística haversine ÷ velocidade média:** distância em linha reta entre `origin`/`destination` (`GeoPoint`) ÷ **30 km/h** (urbana, constante nomeada `AVERAGE_URBAN_SPEED_KMH`) × 60 → minutos inteiros. Registrada em `docs/decisions.md` (seção *ETA Estimation (M9)*).
+  - **Default = 8 min sem coords:** `lat/lng` são opcionais e as colunas Json são tipadas frouxamente (`as any`); endereços da demo podem vir só com `label`. `haversineKm` valida contra `undefined`/`NaN` e retorna `null`; distância degenerada (`0`/`NaN`) também cai no default. O `8` **espelha o fallback do front** (`Track.tsx`), que permanece como rede de segurança.
+  - **Corridas delegadas continuam com ETA nulo:** `delegated_in`/`delegated_out` não passam por `tryMatchRide` (aceitável — o aceite só exige corrida local matcheada não-nula); fluxos de delegação intactos. *(Obs.: uma corrida delegada de entrada que é **matcheada localmente** via `processInboundRide` → `tryMatchRide` também ganha ETA.)*
+  - **Consulta enxuta e tolerante:** `estimateRideEta(id)` faz `findUnique({ select: { origin, destination } })` e nunca lança — ride ausente cai no default, para não atrapalhar o match.
+- **Evidência:**
+  - **Service** (`rides.service.ts`): constantes `AVERAGE_URBAN_SPEED_KMH=30`/`DEFAULT_ETA_MINUTES=8`/`EARTH_RADIUS_KM=6371`; helpers puros `haversineKm`/`estimateEtaMinutes`; `tryMatchRide` calcula `etaMinutes` via `estimateRideEta(id)` e o passa no `transitionRide(... { assignedDriverId, etaMinutes })`.
+  - **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**8/8** em `ride-state.spec.ts` — state machine intacta, sem testes novos).
+- **Pendente (front, §15.3):** remover o `?? 8` de `Track.tsx:193` onde o valor real já vier do back (passe de fiação do ETA, junto de T-FE4).
 
 #### T-BE4 — `GET /api/rides/:id/events` (auditoria Lamport)
-- **Status:** `PENDING` · **Tamanho:** Baixo-Médio · **Depende de:** — · **Prioridade:** Alta
-- **Arquivos:** `src/modules/rides/rides.controller.ts`, `rides.service.ts` (e Swagger em `common/swagger/api-models.ts`).
+- **Status:** `DONE` (Checkpoint BE-003) · **Tamanho:** Baixo-Médio · **Depende de:** — · **Prioridade:** Alta
+- **Arquivos:** `src/modules/rides/rides.controller.ts`, `rides.service.ts` (Swagger em `common/swagger/api-models.ts`).
 - **Entrega:** endpoint retornando `RideEvent[]` da corrida, ordenado por `logicalTimestamp` (fallback `createdAt`).
 - **Aceite:** retorna eventos com `serviceOrigin`/`logicalTimestamp`; alimenta `LamportTimeline` (T-FE7).
 - **Armadilhas:** `logicalTimestamp` é string e pode estar `null` em eventos antigos — ordenar com cuidado.
+- **Decisões tomadas (registradas):**
+  - **Ordenação numérica, não lexicográfica:** `logicalTimestamp` é coluna `String` mas numérica por dentro → ordenar por string quebraria (`"10" < "2"`). `getRideEvents` faz `findMany` dedicado e ordena em JS por `Number(logicalTimestamp)`; eventos **com** relógio vêm antes dos **sem** relógio (`null`), que caem para `createdAt`. Critério **idêntico** ao `sortByLamport` de `apps/web/src/lib/sim-data.ts` — o passe de fiação (§15.3) troca a fonte sem surpresa.
+  - **Consulta dedicada (não o include de `findById`):** `findById` só ordena `events` por `createdAt`; a task pede Lamport, então `getRideEvents` consulta `rideEvent.findMany({ where: { rideId } })` e ordena por conta própria.
+  - **Read-only:** nenhum broadcast WS novo e nenhuma mudança na state machine — é endpoint de **leitura**. 404 (`NotFoundException`) quando a corrida não existe, espelhando `findById`.
+  - **Model Swagger reaproveitado:** `RideEventResponse` (já existia em `api-models.ts`) via `@ApiOkResponse({ type: [RideEventResponse] })` — nada recriado.
+- **Evidência:**
+  - **Service** (`rides.service.ts`): `getRideEvents(id)` — valida existência da corrida (404 se ausente), consulta `rideEvent.findMany({ where: { rideId } })` e ordena numericamente por `logicalTimestamp` com fallback `createdAt` (mesmo critério de `sortByLamport`). Comentário documenta o porquê da ordenação dedicada.
+  - **Controller** (`rides.controller.ts`): `@Get(':id/events')` logo após `@Get(':id')` (segmentos distintos → sem conflito de rota), com `@ApiOperation/@ApiParam/@ApiOkResponse({ type: [RideEventResponse] })/@ApiNotFoundResponse` no padrão dos irmãos.
+  - **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**8/8** em `ride-state.spec.ts`).
+- **Pendente (front, §15.3):** ligar `LamportTimeline` (T-FE7) a `GET /api/rides/:id/events`, trocando `simLamportEvents`/`sortByLamport` (`[SIM]`) pela fonte real.
 
 #### T-BE5 — (M4) Counters de domínio
-- **Status:** `PENDING` · **Tamanho:** Médio · **Depende de:** —
-- **Arquivos:** `src/modules/observability/metrics.service.ts`, pontos de transição em `rides.service.ts`; possivelmente expor agregados via `/health` ou endpoint próprio.
+- **Status:** `DONE` (Checkpoint BE-005) · **Tamanho:** Médio · **Depende de:** —
+- **Arquivos:** `src/modules/observability/metrics.service.ts` (counters), `src/modules/rides/rides.service.ts` (instrumentação + agregado), `src/modules/rides/rides.controller.ts` (`GET /api/rides/stats`), `src/common/swagger/api-models.ts` (`RideFlowStatsResponse`), `packages/shared/src/index.ts` (`RideFlowStats`).
 - **Entrega:** counters `ridefleet_rides_total{type=local|delegated_out}`, `ridefleet_rides_delegated_in_total`; expor números ao front (Início §6.0 / KPIs §7.1).
 - **Aceite:** KPIs de locais/delegadas mostram dados reais; remove o `[SIM]` correspondente.
+- **Decisões tomadas (registradas em `docs/decisions.md` → *Domain Flow Counters (M4)*):**
+  - **Fonte híbrida (dupla, por consumidor):** os **3 Counters Prometheus** (entrega literal da task) são incrementados nos 3 pontos de transição e saem no `/metrics` (texto Prometheus, para Grafana) — cumulativos desde o start. O **JSON do front** (`RideFlowStats`) é **derivado do banco** via `prisma.ride.count` — robusto a restart e **naturalmente deduplicado** (o `upsert` de `receiveDelegatedRide` não cria linhas novas em re-entrega, então um `count` por `delegatedFromService` não dobra). As duas fontes respondem perguntas diferentes (fluxo cumulativo vs distribuição atual) de propósito.
+  - **Endpoint próprio `GET /api/rides/stats`** (não estender `/health`): o dado é de **domínio de corridas**, então mora no módulo `rides` e mantém `/health` enxuto (pressão de fila/saúde). Declarado **antes** de `@Get(':id')` para o segmento literal `stats` não ser capturado como id (Express casa rotas na ordem de declaração). **§11 muda** (linha nova `[REAL]` + tipo `RideFlowStats`); não toca `HealthResponse`.
+  - **`delegated_in` conta só na criação genuína:** `receiveDelegatedRide` é `upsert`; um `findUnique` prévio detecta existência e o **counter** só incrementa quando a corrida não existia (re-entregas da MESMA delegação não somam 2×). O JSON (count no banco) já é imune por construção.
+  - **Buckets mutuamente exclusivos (prioridade in→out→local):** `delegatedFromService != null` → **in**; senão `delegatedToService != null` → **out**; senão `assignedDriverId != null` → **local**. Corridas `REQUESTED` ainda não matcheadas/delegadas ficam fora de qualquer bucket de propósito.
+  - **Instrumentação isolada (não quebra o fluxo):** os increments rodam num helper `safeMetric` (try/catch + log `metric_failed`), espelhando a postura defensiva de `broadcastRideUpdate`. **Sem tocar na state machine** nem em `recordRideEvent` — counters são side-effect de instrumentação, não uma transição nova.
+  - **Limitação documentada:** os Counters Prometheus são em memória e **zeram no restart** (semântica padrão de Counter); por isso o front lê o agregado do banco, não `counter.get()`.
+- **Evidência:**
+  - **Métricas** (`metrics.service.ts`): `ridesTotal` (`Counter` com label `type`) + `ridesDelegatedInTotal` (`Counter`), registrados no `Registry`; `onModuleInit` pré-inicializa `type=local|delegated_out` em 0 (para aparecerem no `/metrics` antes da 1ª corrida); métodos `incrementLocalRide()/incrementDelegatedOutRide()/incrementDelegatedInRide()`.
+  - **Service** (`rides.service.ts`): `incrementLocalRide` em `tryMatchRide` (pós-match), `incrementDelegatedOutRide` em `markForDelegation` (pós-transição), `incrementDelegatedInRide` em `receiveDelegatedRide` (só no create, via `findUnique` prévio) — todos via `safeMetric`. `getRideFlowStats()` faz 3 `prisma.ride.count` mutuamente exclusivos e devolve `RideFlowStats`.
+  - **Controller** (`rides.controller.ts`): `@Get('stats')` entre `findAll` e `@Get(':id')`, com `@ApiOperation/@ApiOkResponse({ type: RideFlowStatsResponse })` no padrão dos irmãos.
+  - **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**8/8** em `ride-state.spec.ts` — state machine intacta).
+- **Pendente (front, §15.3):** trocar `simFlowCounts` (`[SIM]`) por um fetch de `GET /api/rides/stats` em `QueuesCard` (passe de fiação dos KPIs); adicionar `getRideFlowStats()` em `api.ts`.
 
 #### T-BE6 — Estado legível de leilão/locks/circuit breaker
-- **Status:** `PENDING` · **Tamanho:** Médio-Alto · **Depende de:** Core · **Prioridade:** Baixa
-- **Arquivos:** `src/modules/delegation/*`, `src/modules/core-client/*`, novo controller de leitura.
-- **Entrega:** endpoint(s) ou eventos WS expondo propostas/locks/estado do breaker para §7.3–7.5.
-- **Aceite:** sub-telas trocam `[SIM]` por real onde o Core permitir.
-- **Armadilhas:** boa parte depende do contrato do Core (`BLOCKED_BY_CORE`); fazer o que for local primeiro.
+- **Status:** `DONE` (Checkpoint BE-006) · **Tamanho:** Médio-Alto · **Depende de:** Core (parcial) · **Prioridade:** Baixa
+- **Arquivos:** `src/modules/federation/{federation.module,federation.controller,federation.service}.ts` (novos), `src/modules/core-client/{circuit-breaker.ts,circuit-breaker.spec.ts}` (novos) + `core-client.service.ts` (integra breaker), `src/modules/observability/metrics.service.ts` (métricas do breaker), `src/common/swagger/api-models.ts` (`CircuitBreakerSnapshotResponse`/`CircuitBreakerTransitionModel`/`DelegationAttemptResponse`), `src/app.module.ts` (registra `FederationModule`), `packages/shared/src/index.ts` (`CircuitBreakerState`/`CircuitBreakerTransition`/`CircuitBreakerSnapshot`/`DelegationAttemptView`).
+- **Entrega:** novo controller de leitura `GET /api/federation/delegations` e `GET /api/federation/breakers` (locks **não** expostos — `BLOCKED_BY_CORE`).
+- **Aceite:** as sub-telas trocam `[SIM]` por real **onde o Core permitir** — leilão→delegações reais, breaker→breaker real; locks ficam `[SIM]`. (A troca em si é o passe de fiação §15.3, front, não esta task.)
+- **Decisões tomadas (escopo local-honesto — confirmadas no início da sessão; registradas em `docs/decisions.md` → *Federation Read Surface + Client-side Circuit Breaker (T-BE6)*):**
+  - **Por mecanismo, o que é local-honesto:** o front (`sim-data.ts`) modela §7.3–7.5 como a **visão global do Core/parceiros** — que este nó (um *spoke*) não tem. Então T-BE6 expõe a **fatia que é genuinamente nossa**, sem fabricar a visão do Core (§10.7):
+    - **Leilão (§7.3) → REAL via `DelegationAttempt`:** `GET /api/federation/delegations` devolve `DelegationAttemptView[]` (nossas tentativas reais: PENDING/SUBMITTED/FAILED, `targetService`, `failureReason`, `rideStatus` da corrida) — mais recente primeiro. As **propostas de parceiro e o vencedor** são do Core (`BLOCKED_BY_CORE`); a proposta de **entrada** segue fixa (300/25), não confundir com leilão calculado.
+    - **Breaker (§7.5/REQ 4 «se for do cliente») → REAL client-side:** `CircuitBreaker` hand-rolled (sem nova dependência), em volta de **todos** os `fetch` ao Core no `CoreClientService` (`registerGroup`/`requestAuction`/`acquireLock`/`notifyStatus`). **1 breaker por dependência** (o Core), não por parceiro — os por-parceiro são do Core. Exposto em `GET /api/federation/breakers` (forma idêntica ao `SimBreaker`).
+    - **Locks (§7.4) → `BLOCKED_BY_CORE`:** `acquireLock` descarta a resposta do Core e não há list/read nem persistência local → **nada honesto a expor**. **Sem migration** (decisão confirmada). `LocksTable` segue `[SIM]`.
+  - **Superfície = novo controller** `FederationController` (`@Controller('federation')`), não eventos WS — leitura sob demanda, no padrão dos irmãos. **§11 mudou** (2 linhas `[REAL]` + nota de locks `BLOCKED_BY_CORE` + 2 tipos novos).
+  - **Breaker hand-rolled (não `opossum`):** isolado e defensivo (CLOSED/OPEN/HALF-OPEN, `failureThreshold=5`, `cooldownSeconds=30`, `historyLimit=10`); `execute<T>` adiciona só fast-fail + bookkeeping, **re-lança o erro original** para o `try/catch` existente continuar degradando para `null`/`undefined` (um short-circuit é indistinguível de uma chamada falha — o fluxo da corrida nunca quebra). `onTransition` é defensivo (try/catch).
+  - **Instrumentação Prometheus (bônus, combina com observabilidade):** Gauge `ridefleet_core_breaker_state` (0/1/2) + Counter `ridefleet_core_breaker_transitions_total{to}`, atualizados via hook defensivo (`MetricsService` é `@Global`, sem ciclo).
+- **Evidência:**
+  - **Breaker** (`circuit-breaker.ts`): classe pura `CircuitBreaker` + `CircuitOpenError`. `snapshot()` devolve `CircuitBreakerSnapshot`. **Testado** (`circuit-breaker.spec.ts`, 8 casos: abre no limiar, short-circuita sem chamar `fn`, half-open→closed no sucesso, re-abre no trial falho, reset no sucesso, histórico/hook, hook que lança não quebra o breaker).
+  - **Core client** (`core-client.service.ts`): breaker `{serviceId:'core', serviceName:'Core Mediator'}` envolve os 4 fetches; `getBreakerState()` → `[snapshot]`; `onBreakerTransition` reporta métricas defensivamente.
+  - **Federation** (`federation.service.ts`/`.controller.ts`): `getDelegationAttempts()` (`findMany` ordenado desc, `take 100`, `include ride.status`) e `getBreakers()` (delega ao core client). Controller com 2 `@Get` Swagger-documentados + comentário explicando a ausência de locks.
+  - **Validação:** `pnpm --filter @ridefleet/shared build` ✅ · `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**16/16** — 8 novos do breaker + 8 da state machine).
+- **Pendente (front, §15.3):** ligar `AuctionPanel`→`GET /api/federation/delegations` e `CircuitBreakerPanel`→`GET /api/federation/breakers` (trocando `simAuction`/`simBreakers`); `LocksTable` permanece `[SIM]` (`BLOCKED_BY_CORE`).
 
 ---
 
@@ -676,6 +749,91 @@ Registro do que mudou ao unificar, e divergências resolvidas:
 ## 17. Checkpoint atual
 
 > Bloco de retomada no estilo do [`IMPLEMENTATION_SPEC §5`](IMPLEMENTATION_SPEC.md). Atualizar a cada entrega de task (§15).
+
+### Checkpoint BE-006 — T-BE6 entregue (leilão/locks/breaker — escopo local-honesto) — **`GET /api/federation/delegations` (histórico real de delegação) + `GET /api/federation/breakers` (breaker client-side real sobre o Core); locks `BLOCKED_BY_CORE`**
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **Decisão de escopo (confirmada no início da sessão):** o front (`sim-data.ts`) modela §7.3–7.5 como a **visão global do Core/parceiros**, que um *spoke* não possui. T-BE6 então expõe **a fatia genuinamente local**, sem fabricar a visão do Core (§10.7). Por mecanismo:
+  - **Leilão (§7.3) → REAL:** novo `GET /api/federation/delegations` devolve `DelegationAttemptView[]` (nossas tentativas reais: PENDING/SUBMITTED/FAILED + `targetService`/`failureReason`/`rideStatus`). Propostas de parceiro e vencedor seguem `BLOCKED_BY_CORE`.
+  - **Breaker (§7.5/REQ 4 «se for do cliente») → REAL:** `CircuitBreaker` hand-rolled (sem nova dependência) em volta de **todos** os `fetch` ao Core no `CoreClientService`; **1 breaker** sobre a dependência Core (não por parceiro). Exposto em `GET /api/federation/breakers` (forma idêntica ao `SimBreaker`) + métricas Prometheus (`ridefleet_core_breaker_state` Gauge, `ridefleet_core_breaker_transitions_total{to}` Counter).
+  - **Locks (§7.4) → `BLOCKED_BY_CORE`:** sem list/read no Core nem persistência local (`acquireLock` descarta a resposta) → nada honesto a expor; **sem migration**. `LocksTable` segue `[SIM]`.
+- **O que entrou:** novo módulo `FederationModule` (controller de leitura + service) — `PrismaService`/`MetricsService` são `@Global`, então só importa `CoreClientModule`. Breaker isolado/defensivo: `execute<T>` adiciona só fast-fail + bookkeeping e **re-lança o erro original**, então um short-circuit é indistinguível de uma chamada falha e o fluxo da corrida nunca quebra (padrão `safeMetric`/`broadcastRideUpdate`). 4 tipos novos em `@ridefleet/shared` (`CircuitBreakerState`/`CircuitBreakerTransition`/`CircuitBreakerSnapshot`/`DelegationAttemptView`) — as formas que o passe de fiação (§15.3) vai consumir.
+- **Validação:** `pnpm --filter @ridefleet/shared build` ✅ · `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**16/16** — 8 novos do breaker em `circuit-breaker.spec.ts` + 8 da state machine intacta).
+- **Docs sincronizados:** `FRONTEND_SPEC` §15.2/T-BE6 → `DONE` com evidência + decisões; §12 → 🟡 PARCIAL (leilão/breaker real, locks `BLOCKED_BY_CORE`); §11 (2 endpoints `[REAL]` + nota de locks + tipos `CircuitBreakerSnapshot`/`DelegationAttemptView`). `docs/decisions.md` → nova seção *Federation Read Surface + Client-side Circuit Breaker (T-BE6)*. `IMPLEMENTATION_SPEC` §7.5/§7.6/§9 + Semana 6.
+- **Próxima frente:** **T-FE8** (WebSocket no front, desbloqueado por T-BE1) e os **passes de fiação §15.3** (Cancelar→T-BE2, ETA→T-BE3, Lamport→T-BE4, KPIs→T-BE5, leilão/breaker→T-BE6). Locks ficam `[SIM]` até o Core expor list/read.
+
+### Checkpoint BE-005 — T-BE5 entregue (M4 · counters de domínio) — **locais vs delegadas (in/out) com dados reais: 3 Counters no `/metrics` + JSON do banco em `GET /api/rides/stats`**
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** os KPIs de domínio (locais vs delegadas in/out), antes só `[SIM]` no front (`simFlowCounts` 42/9/5), agora têm fonte real **dupla por consumidor**. (1) **3 Counters Prometheus** em `MetricsService` — `ridefleet_rides_total{type=local|delegated_out}` e `ridefleet_rides_delegated_in_total` — incrementados nos 3 pontos de transição de `RidesService` (`tryMatchRide`→local, `markForDelegation`→delegated_out, `receiveDelegatedRide`→delegated_in **só no create**) e expostos no `/metrics` para o Grafana; cumulativos desde o start. (2) **`GET /api/rides/stats`** devolve `RideFlowStats { local, delegatedOut, delegatedIn }` **derivado do banco** (`prisma.ride.count`) — robusto a restart e deduplicado — para a UI ao vivo.
+- **Decisões registradas:**
+  - **Híbrido (Counters p/ `/metrics`, JSON do banco p/ a UI):** entrega os nomes literais de counter da task **e** dá ao front um número honesto que sobrevive a restart e não dobra em re-entrega. As fontes respondem perguntas diferentes (fluxo cumulativo × distribuição atual) — documentado.
+  - **Endpoint próprio (não `/health`):** dado de domínio mora em `rides`; `/health` segue enxuto. `@Get('stats')` **antes** de `@Get(':id')` para não ser capturado como id. **§11 mudou** (linha `[REAL]` + tipo `RideFlowStats`); `HealthResponse` intacto.
+  - **`delegated_in` idempotente:** `findUnique` prévio ao `upsert` garante incremento só na criação genuína; o `count` do banco já é imune por construção.
+  - **Buckets mutuamente exclusivos (in→out→local)** e **instrumentação isolada** (`safeMetric`, try/catch) — um increment/agregado que falhe **não quebra o fluxo da corrida**. **Sem tocar na state machine** nem em `recordRideEvent`.
+- **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**8/8** em `ride-state.spec.ts` — state machine intacta, sem testes novos).
+- **Docs sincronizados:** `FRONTEND_SPEC` §15.2/T-BE5 → `DONE` com evidência + decisões; §12/M4 → DONE; §11 (nova linha `GET /api/rides/stats` + tipo `RideFlowStats`). `docs/decisions.md` → nova seção *Domain Flow Counters (M4)*. `IMPLEMENTATION_SPEC` §7.1 (rides — endpoint de stats + instrumentação), §7.7 (observability — counters de domínio entregues) e Semana 5 (métricas de corridas locais/delegadas → `DONE`).
+- **Próxima frente:** **T-BE6** (leilão/locks/circuit breaker) → **T-FE8** (WebSocket no front). No front, passe de fiação dos KPIs (§15.3): trocar `simFlowCounts` por fetch de `GET /api/rides/stats` em `QueuesCard` e adicionar `getRideFlowStats()` em `api.ts`.
+
+### Checkpoint BE-004 — T-BE3 entregue (M9 · `etaMinutes`) — **ETA real estimado no match e exposto em `GET /api/rides/:id`**
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** `etaMinutes` (campo `Int?` que **já existia** no model `Ride` e em `RideResponse`, mas nunca era populado) passa a ser **estimado server-side no match local** e persistido. (1) Em `RidesService.tryMatchRide`, após achar motorista, `estimateRideEta(id)` calcula o ETA e ele entra no `transitionRide(... { assignedDriverId, etaMinutes })` — **espalhado no `ride.update` da transição existente**. (2) Heurística pura: `haversineKm(origin, destination)` (distância em linha reta) ÷ `AVERAGE_URBAN_SPEED_KMH` (30 km/h) × 60, arredondado; **default 8 min** quando faltam `lat/lng` (colunas Json frouxas, coords opcionais) ou a distância degenera.
+- **Decisões registradas:**
+  - **Só popular um campo numa transição existente:** sem migration (campo já existia), sem endpoint novo, sem broadcast novo, **sem tocar na state machine** nem em `recordRideEvent`. §11 não muda — `etaMinutes` é campo de `GET /api/rides/:id`.
+  - **Velocidade média urbana = 30 km/h:** constante nomeada `AVERAGE_URBAN_SPEED_KMH`, documentada em `docs/decisions.md` (seção *ETA Estimation (M9)*). Sem serviço de roteamento, haversine + velocidade média é a heurística mais simples que entrega valor real.
+  - **Default 8 min = espelho do fallback do front:** `Track.tsx` usa `etaMinutes ?? 8`; alinhar o default do back evita "saltos" visuais e mantém o `?? 8` como rede de segurança. `estimateRideEta` é tolerante (nunca lança, ride ausente → default).
+  - **Corridas delegadas seguem com ETA nulo:** `delegated_in`/`delegated_out` não passam por `tryMatchRide` — aceitável (o aceite só exige corrida local matcheada não-nula); fluxos de delegação intactos.
+- **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**8/8** em `ride-state.spec.ts` — state machine intacta, sem testes novos).
+- **Docs sincronizados:** `FRONTEND_SPEC` §15.2/T-BE3 → `DONE` com evidência + decisões; §12/M9 → DONE. `docs/decisions.md` → nova seção *ETA Estimation (M9)*. `IMPLEMENTATION_SPEC` §7.1 (rides — pendência de `etaMinutes`/T-BE3 removida do "o que ainda falta") e §15.2/M9 → resolvido. §11 inalterada (não é endpoint novo).
+- **Próxima frente:** **T-BE5** (counters de domínio) → **T-BE6** (leilão/locks/breaker) → **T-FE8** (WebSocket no front). No front, passe de fiação do ETA: remover o `?? 8` de `Track.tsx:193` onde o valor real já vier do back (junto de T-FE4).
+
+### Checkpoint BE-003 — T-BE4 entregue (`GET /api/rides/:id/events`) — **log causal de Lamport exposto para auditoria/timeline**
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** o `RideEvent` persistido (com `serviceOrigin`/`logicalTimestamp`), antes só gravado, agora é **legível** via `GET /api/rides/:id/events`. (1) `RidesService.getRideEvents(id)` valida a existência da corrida (404 se ausente, espelhando `findById`), faz uma **consulta dedicada** `rideEvent.findMany({ where: { rideId } })` e ordena pelo **relógio de Lamport**. (2) `@Get(':id/events')` no controller logo após `@Get(':id')`, com Swagger no padrão dos irmãos e `@ApiOkResponse({ type: [RideEventResponse] })` (model **já existia** em `api-models.ts` — nada recriado).
+- **Decisões registradas:**
+  - **Ordenação numérica com fallback:** `logicalTimestamp` é coluna `String` mas numérica por dentro — uma ordenação lexicográfica quebra (`"10" < "2"`). Ordenamos por `Number(logicalTimestamp)`; eventos **com** relógio vêm antes dos **sem** (`null`), que caem para `createdAt`. Critério **idêntico** ao `sortByLamport` de `apps/web/src/lib/sim-data.ts` (que tem um evento `logicalTimestamp: null` de propósito) — o front troca a fonte `[SIM]` pela real sem surpresa.
+  - **Consulta dedicada, não o include de `findById`:** o include de `findById` só ordena `events` por `createdAt`; a task pede Lamport, então `getRideEvents` consulta e ordena por conta própria.
+  - **Read-only:** nenhum broadcast WS novo, nenhuma mudança na state machine — é endpoint de leitura. A rota `:id/events` convive com `:id` (segmentos distintos → sem conflito de roteamento NestJS/Express).
+- **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**8/8** em `ride-state.spec.ts`).
+- **Docs sincronizados:** `FRONTEND_SPEC` §15.2/T-BE4 → `DONE` com evidência + decisões; §11 (endpoint agora `[REAL]`); §12 (linha do log causal → DONE/T-BE4). `IMPLEMENTATION_SPEC` §7.1 (rides — "o que já faz" inclui o endpoint; pendência de T-BE4 removida do "o que ainda falta").
+- **Próxima frente:** **T-BE3** (popular `etaMinutes`, prioridade Baixa) → **T-BE5** (counters) → **T-BE6** (leilão/locks/breaker). No front, o passe de fiação da Federação (§15.3) liga o `LamportTimeline` (T-FE7) a este endpoint, removendo `simLamportEvents`/`sortByLamport` de `sim-data.ts`.
+
+### Checkpoint BE-002 — T-BE2 entregue (endpoint de cancelamento) — **`*→CANCELLED` exposto + ação do passageiro destravada**
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** corrida agora pode ser **cancelada** via `POST /api/rides/:id/cancel`. (1) **State machine:** `IN_TRANSIT → CANCELLED` adicionado — `CANCELLED` passa a ser alcançável de **todos os estados não-terminais de posse local** (`REQUESTED/MATCHED/CONFIRMED/IN_TRANSIT`). (2) `RidesService.cancelRide(id, reason?)` roteia pelo chokepoint `transitionRide`, herdando **de graça** o `RideEvent` persistido (`ride_cancelled`) e o broadcast WS `ride.updated` que T-BE1 instalou. (3) Libera o motorista atribuído (`drivers.markAvailable`) e notifica o Core (`'cancel'`) se a corrida for delegada-in — **espelhando `completeRide`**. (4) `POST :id/cancel` no controller com as anotações Swagger no padrão dos irmãos (body opcional `CancelRideRequest { reason? }`).
+- **Decisões registradas:**
+  - **Quais não-terminais cancelar:** incluído `IN_TRANSIT` (leitura literal de "não-terminais"); **`DELEGATED_OUT` deixado de fora de propósito** — a corrida está sob custódia do Core e cancelá-la exige compensação/notificação coordenada (território de T-BE6 / contrato do Core). O racional está em comentário no próprio `ride-state.ts` (fonte da verdade) e nos testes.
+  - **`reason` só logado:** aparece como `motivo` (campo que **já existia** em `RideLogFields`) na linha de log do `ride_cancelled`, threaded por `transitionRide`→`recordRideEvent`. **Sem migration** e **sem estender** `RideEvent` (que não tem coluna de motivo).
+  - **Sem broadcast WS separado:** a regra "só passar por `transitionRide`" do checkpoint BE-001 se confirmou — o `cancel` herdou o broadcast sem nenhuma linha extra.
+- **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo) · `pnpm --filter @ridefleet/api test` ✅ (**8/8** em `ride-state.spec.ts`; eram 5, +3 de cancelamento).
+- **Docs sincronizados:** `FRONTEND_SPEC` §15.2/T-BE2 → `DONE` com evidência + decisões; §12/M8 → DONE. `IMPLEMENTATION_SPEC` §7.1 (rides), §15.2/M8 (pendência resolvida no backend; resta o passe de fiação no front).
+- **Próxima frente:** **T-BE4** (eventos/Lamport — alta prioridade, ordem §15.0). No front, o passe de fiação de cancelamento (§15.3) entra junto de **T-FE4**: habilitar o botão "Cancelar" e ligar a `POST /api/rides/:id/cancel` (remover o tooltip "em breve (T-BE2)").
+
+### Checkpoint BE-001 — T-BE1 entregue (WebSocket gateway conectado) — **tempo real habilitado no backend**
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** o `RideStatusGateway`, antes **órfão e sem subscribe**, agora está **vivo e fiado ao domínio**. (1) Gateway ganhou `@SubscribeMessage('ride.subscribe')` e `('ride.unsubscribe')` — o cliente entra/sai da sala `ride:${rideId}` (aceita `{ rideId }` ou string nua, devolve ACK). (2) `RealtimeModule` importado em `RidesModule` e `RideStatusGateway` injetado em `RidesService`. (3) Após **cada transição de estado** a service faz broadcast do `Ride` completo (mesma forma do `GET /api/rides/:id`) na sala da corrida via `ride.updated`.
+- **Onde o broadcast dispara:** helper privado `broadcastRideUpdate(id)` no `RidesService`, chamado no chokepoint central `transitionRide` (cobre `match/confirm/start/complete`) + nos pontos que mexem no status fora dele: `markForDelegation` (`DELEGATED_OUT`), `compensateDelegationFailure` (volta a `REQUESTED`) e `receiveDelegatedRide` (delegated-in). `request` é coberto transitivamente (sempre desemboca em match ou delegate). `cancel` entrará de graça por `transitionRide` quando T-BE2 chegar. O broadcast é **defensivo** (try/catch + `logger.warn` com `evento: ride_broadcast_failed`): uma falha de emissão **nunca** quebra a transição HTTP.
+- **Decisão de tipagem (registrada):** `socket.io` é dependência **apenas transitiva** (via `@nestjs/platform-socket.io`); sob o pnpm estrito, `import … from 'socket.io'` não resolveria. Mantido o padrão do gateway original: **tipos estruturais** para `server` e para o cliente (`{ join, leave }`). NestJS injeta o `Socket` real em runtime, que satisfaz a forma. Nenhuma dependência nova no `package.json`.
+- **Infra / armadilha de demo:** LB Nginx é round-robin **sem sticky session** (`VITE_API_BASE_URL=:8080`). Para WS na demo, **T-FE8** deve conectar direto à instância (`:3000`) ou configurar `ip_hash` no Nginx. Registrado em `IMPLEMENTATION_SPEC` §7.9, §8, D5 e M1.
+- **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo, sem erros de tipo) · `pnpm --filter @ridefleet/api test` ✅ (5/5 em `ride-state.spec.ts`).
+- **Docs sincronizados:** `FRONTEND_SPEC` §15.2/T-BE1 → `DONE` com evidência; `IMPLEMENTATION_SPEC` §7.9 (realtime), §8 (status front: WS pronto / Polling vs. WS = `DECIDED`), D5 (sticky) e M1 (pendência resolvida no backend).
+- **Próxima frente:** **T-BE2** (cancelar — alta prioridade, ordem §15.0) e **T-BE4** (eventos/Lamport — alta). O consumo no front (**T-FE8**) só depois de T-BE1 (agora destravado): ao ter `activeRide`, emitir `ride.subscribe {rideId}`, tratar `ride.updated` e cair para polling se o socket não conectar.
 
 ### Checkpoint FE-008 — T-FE7 entregue (Federação: mecanismos de SD `[DEP/SIM]`) — **Fase 1 do front FECHADA**
 

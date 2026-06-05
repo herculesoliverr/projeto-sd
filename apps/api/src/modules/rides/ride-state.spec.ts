@@ -28,6 +28,36 @@ describe('ride state machine', () => {
       assertRideTransition(RideStatus.COMPLETED, RideStatus.IN_TRANSIT),
     ).toThrow(DomainError);
   });
+
+  it('allows cancellation from every locally-owned non-terminal state', () => {
+    for (const from of [
+      RideStatus.REQUESTED,
+      RideStatus.MATCHED,
+      RideStatus.CONFIRMED,
+      RideStatus.IN_TRANSIT,
+    ]) {
+      expect(canTransitionRide(from, RideStatus.CANCELLED)).toBe(true);
+    }
+  });
+
+  it('does not allow cancellation from DELEGATED_OUT (needs Core compensation)', () => {
+    expect(canTransitionRide(RideStatus.DELEGATED_OUT, RideStatus.CANCELLED)).toBe(
+      false,
+    );
+    expect(() =>
+      assertRideTransition(RideStatus.DELEGATED_OUT, RideStatus.CANCELLED),
+    ).toThrow(DomainError);
+  });
+
+  it('does not allow cancellation from terminal states', () => {
+    for (const from of [
+      RideStatus.COMPLETED,
+      RideStatus.CANCELLED,
+      RideStatus.FAILED,
+    ]) {
+      expect(canTransitionRide(from, RideStatus.CANCELLED)).toBe(false);
+    }
+  });
 });
 
 describe('overflow policy', () => {

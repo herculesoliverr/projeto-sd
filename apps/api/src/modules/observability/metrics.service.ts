@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { collectDefaultMetrics, Gauge, Registry } from 'prom-client';
+import { type CircuitBreakerState } from '@ridefleet/shared';
+import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
 
 @Injectable()
 export class MetricsService implements OnModuleInit {
@@ -28,8 +29,74 @@ export class MetricsService implements OnModuleInit {
     registers: [this.registry],
   });
 
+  /**
+   * Domain counters (M4 / T-BE5). Cumulative since process start — Prometheus
+   * Counter semantics — so they reset on restart and are not idempotent across
+   * retries; the live UI reads a DB-derived aggregate instead (see
+   * `RidesService.getRideFlowStats`). `delegated_in` is incremented only on a
+   * genuine create in `receiveDelegatedRide` (an `upsert`), never on re-delivery.
+   */
+  readonly ridesTotal = new Counter({
+    name: 'ridefleet_rides_total',
+    help: 'Total rides handled, labelled by fulfilment type',
+    labelNames: ['type'] as const,
+    registers: [this.registry],
+  });
+  readonly ridesDelegatedInTotal = new Counter({
+    name: 'ridefleet_rides_delegated_in_total',
+    help: 'Total rides received from partner services via delegation',
+    registers: [this.registry],
+  });
+
+  /**
+   * Client-side circuit breaker over the Core dependency (§7.5 / REQ 4 / T-BE6).
+   * The current state is a Gauge (so Grafana can alert on "Core breaker open");
+   * the transition counter tracks how often it flips, by target state. These
+   * mirror the readable state exposed at `GET /api/federation/breakers`.
+   */
+  readonly coreBreakerState = new Gauge({
+    name: 'ridefleet_core_breaker_state',
+    help: 'Client-side circuit breaker over the Core: 0 closed, 1 half-open, 2 open',
+    registers: [this.registry],
+  });
+  readonly coreBreakerTransitionsTotal = new Counter({
+    name: 'ridefleet_core_breaker_transitions_total',
+    help: 'Circuit breaker transitions over the Core dependency, by target state',
+    labelNames: ['to'] as const,
+    registers: [this.registry],
+  });
+
   onModuleInit() {
     collectDefaultMetrics({ register: this.registry, prefix: 'ridefleet_' });
+    // Pre-initialise the labelled series so both types appear at 0 in /metrics
+    // before the first ride flows (labelled counters are otherwise absent).
+    this.ridesTotal.inc({ type: 'local' }, 0);
+    this.ridesTotal.inc({ type: 'delegated_out' }, 0);
+    // The breaker boots closed.
+    this.coreBreakerState.set(0);
+  }
+
+  incrementLocalRide() {
+    this.ridesTotal.inc({ type: 'local' });
+  }
+
+  incrementDelegatedOutRide() {
+    this.ridesTotal.inc({ type: 'delegated_out' });
+  }
+
+  incrementDelegatedInRide() {
+    this.ridesDelegatedInTotal.inc();
+  }
+
+  /** Reflects the current Core breaker state as a numeric gauge. */
+  setCoreBreakerState(state: CircuitBreakerState) {
+    const value = state === 'open' ? 2 : state === 'half-open' ? 1 : 0;
+    this.coreBreakerState.set(value);
+  }
+
+  /** Counts a Core breaker transition by the state it moved into. */
+  incrementCoreBreakerTransition(to: CircuitBreakerState) {
+    this.coreBreakerTransitionsTotal.inc({ to });
   }
 
   recordRequestLatency(latencyMs: number) {
