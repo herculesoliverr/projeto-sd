@@ -1,0 +1,844 @@
+# FRONTEND_SPEC — RideBridge Web (apps/web)
+
+> Especificação **funcional, visual e de implementação** do front-end.
+> Esta versão **unifica** a spec funcional original com a **prototipação aprovada** (Claude Design, bundle `RideFleet-handoff`) e com a **realidade do código** (`apps/api`, `@ridefleet/shared`).
+> É a **fonte única** para a integração do front em `apps/web`. As tasks da §15 são o backlog vivo do front — atualizar status conforme entregamos, no mesmo espírito do [`IMPLEMENTATION_SPEC.md`](IMPLEMENTATION_SPEC.md).
+> Contrato oficial da disciplina: [`PROJECT_SPEC.md`](PROJECT_SPEC.md) §7 (T5).
+
+> **Para retomar numa nova sessão:** leia a **§17 (Checkpoint atual)** para o estado, depois vá direto à **§15 (Tasks)** e implemente a próxima task `PENDING` na ordem da §15.0. Cada task é um briefing autossuficiente (arquivos, contratos, aceite, armadilhas). Não invente endpoints fora da §11.
+
+---
+
+## 0. Como ler este documento
+
+- **§1–4**: contexto (produto, personas, requisito T5, decisões de front).
+- **§5–9**: arquitetura de informação, telas, componentes, estados e tempo real — o coração funcional.
+- **§10**: **design system concreto** (tokens, marca, tipografia) — agora **fechado** a partir do protótipo aprovado.
+- **§11**: contrato de dados (endpoints e tipos reais).
+- **§12**: dependências de backend para sair do mock.
+- **§13**: fora de escopo.
+- **§14**: critérios de aceite verificáveis.
+- **§15**: **tasks de implementação** em 3 fases (backlog do front, cada uma um briefing para sessão).
+- **§16**: log de reconciliação protótipo × spec × código.
+- **§17**: **checkpoint atual** (snapshot de estado para retomada).
+
+Convenção de marcação nas telas:
+
+| Marca | Significado |
+|-------|-------------|
+| `[REAL]` | Dado/ação já suportado por endpoint existente (ver §11) |
+| `[DEP]` | Depende de algo que o backend ainda precisa expor (ver §12) |
+| `[SIM]` | Simulado no front para fins de demo (ex.: movimento do motorista no mapa) |
+
+Convenção de status das tasks (§15), herdada do `IMPLEMENTATION_SPEC`:
+
+| Status | Significado |
+|--------|-------------|
+| `DONE` | Implementado, testado, evidência no repo |
+| `PARTIAL` | Esqueleto/parte existe, falta complemento |
+| `PENDING` | Ainda não começou |
+| `BLOCKED_BY_BE` | Depende de uma task de backend desta mesma spec |
+| `BLOCKED_BY_CORE` | Depende de entrega/decisão do Core |
+
+---
+
+## 1. Propósito e visão do produto
+
+O **RideBridge** é um **serviço de transporte por aplicativo** (estilo Uber/99/Lyft) que faz parte de uma **federação** de serviços de grupos diferentes. Quando o nosso serviço está congestionado ou sem motoristas, ele **delega** a corrida para outro serviço da federação, através de um leilão mediado pelo **Core**.
+
+> **Nota de marca:** o produto chama-se **RideBridge** na UI (marca aprovada na prototipação, com a logo "ponte"/`BridgeMark`). O **nome técnico do projeto e dos pacotes permanece `ridefleet`** (`@ridefleet/shared`, `SERVICE_ID = 'ridefleet-client'`, repositório `projeto-sd`). Não renomear pacotes/serviços; trocar apenas a marca textual e o logo exibidos. Ver decisão F7 (§4) e §16.
+
+O front-end tem **dois objetivos que coexistem**:
+
+1. **Ser um app de transporte crível** para o passageiro: pedir corrida, ver o motorista chegando no mapa, acompanhar status em tempo real e saber **de qual serviço** o motorista veio.
+2. **Tornar visíveis os mecanismos de Sistemas Distribuídos** normalmente escondidos no backend: delegação/leilão, locks, saga (máquina de estados), circuit breaker e relógios lógicos de Lamport. É o diferencial na **apresentação** e na **arguição individual**.
+
+> Frase-guia: *"Um app de corrida bonito por fora, com uma 'sala de controle' da federação distribuída por dentro."*
+
+---
+
+## 2. Personas e contexto de uso
+
+| Persona | Quem é | O que precisa | Onde aparece |
+|---------|--------|---------------|--------------|
+| **Passageiro** | Usuário final pedindo corrida | Pedir corrida, acompanhar no mapa, saber ETA e origem do motorista, cancelar | App do passageiro (§6) |
+| **Avaliador / Professor** | Arquiteto sênior que injeta falhas e faz stress | Ver delegação, leilão, locks, circuit breaker e ordenação causal **ao vivo** | Painel da Federação (§7) |
+| **Equipe na demo** | Nós, apresentando | Disparar cenários (corrida feliz, delegação, falha) de forma controlada | Modo demo / Controle da Frota (§6.4, §7.6) |
+
+> **Contexto de exibição:** apresentação em projetor/tela grande, possivelmente ao lado de dashboards do Grafana. Legível à distância, conta uma história clara em poucos segundos.
+
+> **Não há autenticação** neste escopo. Não projetar telas de login/cadastro.
+
+---
+
+## 3. Requisito oficial que o front precisa cumprir (T5 — 4,0 pts)
+
+De [`PROJECT_SPEC.md`](PROJECT_SPEC.md) §7, item T5 — avaliado por **funcionalidade E qualidade visual/UX**:
+
+1. **Solicitar corrida** informando **origem e destino**.
+2. **Status em tempo real**, inclusive quando a corrida foi **delegada** a outro serviço.
+3. **Acompanhar o motorista** — mapa **ou** progresso. → *Decisão: **mapa** (Leaflet + OpenStreetMap).*
+4. **Indicar de qual serviço veio o motorista** (transparência da delegação).
+
+Desejável (Semana 4): **histórico de corridas**.
+
+Tudo acima é **obrigatório** e coberto pelas telas da §6. O painel de SD (§7) é o diferencial e reforça T1 (Observabilidade) e a Apresentação.
+
+---
+
+## 4. Decisões de front (entrada para a implementação)
+
+| # | Decisão | Implicação |
+|---|---------|------------|
+| F1 | **Mapa: Leaflet + OpenStreetMap** | Mapa **real**, sem token/billing. Tiles do OSM. Marcadores customizados para origem/destino/motorista. A prototipação desenhou um mapa **vetorial estilizado** (SVG, sem tiles); a versão de produção porta **o estilo dos marcadores e da rota** para cima do Leaflet. Ver T-FE1 (§15) e §16. |
+| F2 | **Tempo real: WebSocket** (Socket.IO) | App reage a eventos empurrados (`ride.updated`), não a polling. Polling é **fallback** silencioso. Ver §8. |
+| F3 | **Escopo: App do passageiro + Painel da Federação** | Duas áreas no mesmo app. Sem visão de motorista nem dashboard de operador. |
+| F4 | **Direção visual: FECHADA** | A prototipação aprovada define a identidade. §10 agora é concreta (tokens, marca, componentes). |
+| F5 | **Sem autenticação** | Nenhuma tela de login. |
+| F6 | **i18n: PT-BR** | Toda a UI em português do Brasil. |
+| F7 | **Marca de exibição: RideBridge; nome técnico: ridefleet** | UI usa "RideBridge" + `BridgeMark`. Pacotes/serviço/repo permanecem `ridefleet`. |
+| F8 | **Roteamento: react-router** | A prototipação alterna telas por `useState('screen')`. Em produção usar `react-router-dom` para URLs reais (`/`, `/solicitar`, `/acompanhar`, `/historico`, `/federacao`), mantendo **estado da corrida ativa em contexto global** ao trocar de rota (§5). |
+
+**Stack técnica** (base do repo): React 19 + Vite 6 + TypeScript. Ícones via `lucide-react`. Tipos via `@ridefleet/shared`.
+**Dependências a adicionar:** `react-router-dom`, `leaflet` + `react-leaflet`, `socket.io-client` (e `@types/leaflet` em dev).
+
+---
+
+## 5. Arquitetura de informação
+
+App abre numa **tela de início**, com **duas áreas de trabalho** alternáveis por navegação persistente no header:
+
+```txt
+RideBridge Web
+├── 🏁 Início                        ← abre primeiro (§6.0)            rota /
+├── 🚗 Corrida (App do passageiro)
+│   ├── Solicitar corrida            (§6.1)                           rota /solicitar
+│   ├── Acompanhar corrida ativa     (§6.2)                           rota /acompanhar
+│   └── Histórico                    (§6.3)                           rota /historico
+└── 🛰️ Federação (Painel SD + operação)  (§7)                         rota /federacao
+    ├── Visão geral / saúde          (§7.1)
+    ├── Linha causal (Lamport)       (§7.2)
+    ├── Leilão & propostas           (§7.3)
+    ├── Locks                        (§7.4)
+    ├── Circuit breaker              (§7.5)
+    └── Controle da Frota            (§7.6)
+```
+
+- Navegação do header (protótipo `Shell.jsx`): **Início · Solicitar · Acompanhar · Histórico · Federação** + **health-pill** clicável (status + nº livres) que leva à Federação.
+- Trocar de área **não pode perder** o estado da corrida ativa → **contexto global** (`RideContext`) guardando `activeRide`, `rides`, `drivers`, status de conexão.
+- Uso em **notebook/desktop**; aproveitar largura para layouts lado a lado.
+
+---
+
+## 6. App do passageiro
+
+### 6.0 Início `[REAL]` — protótipo: `Home.jsx`
+
+**Objetivo:** cartão de visita e ponto de entrada. Pensada para **impressionar nos primeiros segundos** da demo.
+
+**Conteúdo e comportamento:**
+- **Hero** com a marca RideBridge e frase curta: *transporte por aplicativo em federação distribuída — quando a frota local lota, a corrida é delegada a um parceiro.*
+- **Animação ambiente** (`MapCanvas ambient` no protótipo): mapa de fundo com **pacotes de delegação** percorrendo arcos entre hubs de frota (CSS `offset-path` + `@keyframes flow`). Em produção, recriar como camada animada (sobre o Leaflet ou como SVG decorativo). Loop suave, leve.
+- **Estado da federação num relance** `[REAL]`: status (UP/DEGRADED/DOWN de `/health`) + motoristas disponíveis + corridas locais/delegadas. (No protótipo, locais/delegadas usam um *offset* cosmético `60 +`/`10 +` — em produção usar números reais ou ocultar enquanto não houver counters; ver M4/§12.)
+- **Dois atalhos**: **"Pedir corrida"** (→ §6.1) e **"Painel da Federação"** (→ §7).
+- Se houver **corrida ativa**, oferecer atalho para "Acompanhar" (§6.2).
+
+**Restrições:** animação respeita `prefers-reduced-motion` (degrada para estático — a prototipação já zera animações via media query). Sem marketing falso. Carregamento leve.
+
+### 6.1 Solicitar corrida `[REAL]` — protótipo: `Request.jsx`
+
+**Objetivo:** definir origem e destino e pedir a corrida.
+
+**Layout (protótipo):** mapa em tela cheia (`mapstage`) com um **painel flutuante** (`floatpanel`) sobreposto no canto superior esquerdo.
+
+**Conteúdo e comportamento:**
+- **Mapa Leaflet/OSM** como protagonista (F1).
+- **Origem** e **destino**:
+  - Por **clique no mapa** (1º = origem, 2º = destino), marcadores **A/B arrastáveis** para ajuste.
+  - E/ou por **campo de texto com autocomplete** (`AddressField` no protótipo: dropdown com sugestões, navegação por teclado ↑/↓/Enter/Esc, opções especiais "Usar minha localização" e "Definir no mapa"). Geocoding real é **opcional** `[DEP]` (Nominatim/OSM client-side); sem ele, o texto vira rótulo e o pin vem do clique.
+- Campo **Passageiro** (nome, obrigatório) e **Telefone** (opcional). *(No protótipo isso aparece simplificado como pills "Para mim/Para outra pessoa" + "Embarcar agora/Agendar"; em produção manter os campos reais que alimentam `POST /api/passengers`.)*
+- **Contador de motoristas disponíveis** `[REAL]` (chip "N livres").
+- Botão primário **Solicitar corrida** (com estado de loading).
+- **Pré-aviso de delegação** `[DEP/SIM]`: se `availableDrivers === 0` ou serviço `DEGRADED`, exibir aviso âmbar (`warn`): *"Sem motoristas livres na frota local agora. Sua corrida pode ser delegada a um parceiro."*
+
+**Estados:** vazio (sem pins) · preenchendo · enviando (loading) · erro (mensagem clara) · sucesso (transição automática para "Acompanhar").
+
+**Dados/contrato:** cria passageiro (`POST /api/passengers`) e depois a corrida (`POST /api/rides` com `origin`/`destination` como `GeoPoint { label, lat?, lng? }`). Enviar `lat`/`lng` vindos do mapa.
+
+### 6.2 Acompanhar corrida ativa `[REAL + DEP]` — protótipo: `Track.jsx`
+
+**Objetivo:** ver o que acontece com a corrida, em tempo real, no mapa. Tela mais importante para a nota visual **e** para a transparência da delegação.
+
+**Conteúdo:**
+- **Mapa** com:
+  - Pins de origem e destino. `[REAL]`
+  - **Marcador do motorista** se movendo pela rota. `[SIM]` — interpolação no front (o protótipo usa `getPointAtLength` ao longo do path; em Leaflet, interpolar entre coordenadas). Backend não emite GPS contínuo; deixar claro no código que é demonstrativo.
+  - **Linha do trajeto** origem → destino, com pulso animado. `[SIM]`
+- **Stepper de status — a saga** (`Saga` no protótipo): `Solicitada → Motorista encontrado → Confirmada → Em trânsito → Concluída`, cada passo com subtítulo. Estados terminais `Cancelada`/`Falhou` encerram a saga; `Delegada` tem tratamento próprio (ver badge). `[REAL]`
+- **ETA** (pill "N min · ETA"): `[DEP]` — backend não popula `etaMinutes` hoje (fallback 8 min). Assume-se M9 (§12). Enquanto não vier, mostrar fallback claramente ou ocultar.
+- **Badge de delegação (transparência)** `[REAL]` — destaque visual (`DelegationBadge`), nunca cor sozinha (ícone + texto):
+  - Vinda de parceiro → **"Motorista da Frota {delegatedFromService}"** (badge azul/`in`).
+  - Indo para fora → **"Procurando parceiro via {delegatedToService}"** (badge âmbar/`out`, com aviso "buscando parceiro através do Core").
+  - Local → **"Frota local RideBridge"** (badge laranja/`local`).
+- **Cartão do motorista**: iniciais (avatar), nome, placa, veículo e frota de origem (só quando há motorista atribuído / não está delegando para fora).
+- **Resumo da rota**: origem e destino legíveis (`routebox`).
+- **Ações:**
+  - **Cancelar corrida** em estados não-terminais. `[DEP]` (M8/§12).
+  - **Modo demo** (seção visualmente segregada `demobox`): Confirmar / Iniciar / Concluir avançam a state machine; **Simular delegação** força o cenário de overflow. `[REAL]`
+
+**Tempo real:** assinante dos eventos WebSocket (§8). Ao receber `ride.updated`, atualiza status, ETA, badge e posição sem recarregar. Transições **animadas**, nunca "pulo" brusco.
+
+**Momento-chave da demo:** corrida vai de "Solicitada" → "Delegada" → aparece **"Motorista da Frota X"** — a tela comunica que **outro serviço da federação assumiu**.
+
+### 6.3 Histórico `[REAL]` — protótipo: `History.jsx`
+
+**Objetivo:** lista das corridas, com transparência de origem.
+
+**Conteúdo:**
+- **Tabela/lista** com: origem → destino (conector visual), status (rótulo PT-BR + cor + dot), horário (dia + hora), e **Serviço/Frota** (`FleetTag`: "Frota local RideBridge" vs "Delegada · {serviço}").
+- **Filtros (segmented tabs)**: Todas | Locais | Delegadas. + "Carregar mais" (paginação client-side).
+- **Sidebar de resumo**: tiles de Concluídas / Em trânsito / Canceladas / Total; mini-mapa de atividade; cartão de "transparência" linkando à Federação.
+- Linha de corrida cancelada mostra **motivo** quando houver.
+- Clicar em um item seleciona como corrida ativa e leva a §6.2.
+- Estado vazio amigável por categoria.
+
+**Dados/contrato:** `GET /api/rides`. Campos `delegatedFromService`/`delegatedToService` determinam o `FleetTag`. (Resolve a pendência de marca de delegação no histórico.)
+
+### 6.4 Ações de demonstração (transversal)
+
+Disparar e observar cenários sem Postman:
+- Avançar a saga manualmente (Confirmar/Iniciar/Concluir) — §6.2.
+- **Simular delegação** — §6.2 (`onSimulate`).
+- **Controle da Frota** (§7.6) é a alavanca principal: zerar motoristas → próxima corrida delega.
+- *(Protótipo extra, não-produção)* o `tweaks-panel.jsx` é um painel do **Claude Design** ("Frota completa/sobrecarregada", "Auto-avançar", "Animação"). **Não portar** — é ferramenta de prototipação. As capacidades úteis (forçar overflow, auto-avançar para demo hands-free) podem virar, se desejado, atalhos discretos no Controle da Frota. Ver §16.
+
+Manter ações de demo visualmente segregadas da UX do passageiro.
+
+---
+
+## 7. Painel da Federação (observabilidade dos mecanismos de SD) — protótipo: `Federation.jsx`
+
+Torna **verificáveis** os mecanismos de SD. **Boa parte depende de endpoints que o backend ainda precisa expor (§12)** — onde não houver dado real, usar dados de exemplo **claramente marcados** como `[SIM]`. Honestidade de dados é critério avaliado (§10.5/7).
+
+Layout: grade de cards (`fed-grid`, spans tipo bootstrap) com KPIs no topo.
+
+### 7.1 Visão geral / Saúde `[REAL]`
+- KPIs de `/health`: **status** (UP/DEGRADED/DOWN), **motoristas livres**, **latência média (ms)**, throughput. Semáforo por status.
+- Cards de **filas** (inbound/outbound/pendentes) e **locais vs delegadas (in/out)**. `[DEP]` para os counters de domínio (M4/§12) — no protótipo, valores fixos `[SIM]`.
+- Link para Grafana (`:3001`) e Prometheus (`:9090`) para a banca.
+
+### 7.2 Linha causal — Relógios de Lamport (REQ 5) `[DEP]`
+- Para uma corrida, **timeline de eventos** ordenada pelo `logicalTimestamp` (relógio lógico), mostrando evento, estado anterior → novo, serviço de origem e o número de Lamport em destaque (protótipo: `lamport`/`LAMPORT_SEED`).
+- Permite reconstruir `happened-before`, inclusive para eventos de **outros serviços**.
+- **Depende** de `GET /api/rides/:id/events` (§12). `RideEvent` já tem `serviceOrigin` e `logicalTimestamp`.
+
+### 7.3 Leilão & propostas (REQ 3) `[DEP]`
+- Tabela de propostas por parceiro (serviço, **ETA**, **preço**), critério e **vencedor** (protótipo: `proptable`/`PROPOSALS`). Indicar timeout/propostas parciais.
+- Backend envia/recebe propostas (ETA/preço fixos no `DelegationController`); expor ao front depende de endpoint/evento (§12).
+
+### 7.4 Locks (REQ 1) `[DEP]`
+- Lista de **locks por corrida**: em posse / aguardando / expirado (lease/TTL) (protótipo: `locklist`/`LOCKS`).
+- Depende de o backend expor estado de locks (`CoreClientService.acquireLock` existe; falta leitura).
+
+### 7.5 Circuit breaker (REQ 4) `[DEP]`
+- Estado por parceiro: **CLOSED / OPEN / HALF-OPEN**, com contador de falhas e timer (protótipo: `cblist`/`BREAKERS`). Histórico de transições.
+- Depende de o backend/Core expor o estado do breaker.
+
+### 7.6 Controle da Frota `[REAL]` — protótipo: `FleetControl`
+
+**Objetivo:** gerenciar motoristas e **controlar o cenário da demo pela própria UI** — sem Postman/`psql`. O gatilho overflow → delegação depende de `availableDrivers === 0`; alternar disponibilidade aqui **encena a história central ao vivo**.
+
+**Conteúdo e comportamento `[REAL]`:**
+- **Tabela de motoristas**: nome (avatar de iniciais), veículo (placa · modelo), localização, disponibilidade (`AVAILABLE`/`BUSY`/`OFFLINE` com LED de status).
+- **Toggle de disponibilidade** por motorista (a ação mais usada na demo). Desabilitar toggle quando `BUSY`.
+- Atalhos de demo: **Tornar todos indisponíveis** e **Restaurar frota**.
+- **Criar motorista** (nome + placa) e **remover** (com confirmação).
+- Indicador agregado "N/M disponíveis" + aviso visual ao chegar a **0** ("frota esgotada — próximas corridas serão delegadas").
+- Refletir mudanças em tempo real nos contadores das outras telas (header, §6.1, §7.1) — via `RideContext`.
+
+**Estados:** loading/vazio/erro/sucesso (§9.2). Confirmar antes de remover.
+
+**Dados/contrato — TUDO `[REAL]`, sem backend novo:** `GET /api/drivers`, `POST /api/drivers`, `PATCH /api/drivers/:id`, `PATCH /api/drivers/:id/availability`, `DELETE /api/drivers/:id`. **Confirmado no código** (`drivers.controller.ts`).
+
+> **Honestidade do protótipo:** marcar no design o que é dado real vs. exemplo. Na arguição, dado real vale pontos; "maquiar" é risco. Localização do motorista é `[SIM]` (não há GPS).
+
+---
+
+## 8. Tempo real (WebSocket)
+
+**Decisão F2.** Front conecta ao gateway Socket.IO do backend (`RideStatusGateway`).
+
+**Estado real do gateway (confirmado em `ride-status.gateway.ts`):**
+- `emitRideUpdated(rideId, payload)` emite `ride.updated` **para a sala `ride:${rideId}`**.
+- **Problema 1:** o gateway é **órfão** — nenhum serviço o injeta/chama nas transições.
+- **Problema 2:** **não há handler de subscribe** — o cliente não tem como entrar na sala `ride:${rideId}`.
+- → Ambos resolvidos em **T-BE1** (§15). Sem isso, o front fica em polling.
+
+**Contrato esperado:**
+- Conexão Socket.IO ao mesmo host da API.
+- Cliente **entra na sala** da corrida ativa (ex.: emite `ride.subscribe` com `rideId`).
+- Evento principal **`ride.updated`** com payload de `Ride` (ou `{ rideId, status, ... }`). Front atualiza corrida ativa + item no histórico.
+- (Desejável) eventos de domínio para o painel SD: `ride.delegated`, `auction.proposal`, `lock.acquired`, `breaker.changed` (§12).
+- **Fallback:** se o socket não conectar, cair para **polling** de `GET /api/rides/:id` (~2,5s) sem quebrar a UX. (É o que `App.tsx` já faz hoje.)
+
+**Princípios de UX:** transições **animadas**; indicar discretamente conexão ativa vs. fallback (`ConnectionIndicator`).
+
+> **Nota de infra:** o LB Nginx é round-robin **sem sticky sessions** e `VITE_API_BASE_URL` aponta para o LB (`:8080`). WebSocket através do LB exigirá sticky/`ip_hash` ou conexão direta à instância (`:3000`). Registrado como risco em D5 do `IMPLEMENTATION_SPEC` e tratado em T-FE8/T-BE1.
+
+---
+
+## 9. Componentes, estados e responsividade
+
+### 9.1 Inventário de componentes (protótipo → produção)
+
+| Produção (`apps/web`) | Origem no protótipo | Observações |
+|-----------------------|---------------------|-------------|
+| `AppShell` / `AppHeader` (nav + health-pill) | `Shell.jsx` | Trocar `useState('screen')` por react-router (F8) |
+| `RideContext` (estado global) | estado em `App` do `Shell.jsx` | `activeRide`, `rides`, `drivers`, conexão |
+| `HomeHero` + `AmbientLayer` | `Home.jsx`, `Map.jsx` (`AmbientLayer`) | Respeita `prefers-reduced-motion` |
+| `RideMap` (Leaflet) | `Map.jsx` (`MapCanvas`) | **Port para Leaflet** (F1): pins origem/destino/motorista, rota, clique/drag |
+| `AddressField` (autocomplete) | `Request.jsx` (`AddressField`) | Teclado ↑/↓/Enter/Esc; geocoding `[DEP]` opcional |
+| `RideRequestForm` | `Request.jsx` (`Request`) | Campos reais passageiro/telefone alimentam `POST /api/passengers` |
+| `RideStatusStepper` (saga) | `Track.jsx` (`Saga`) | Mapeia `RideStatus` → rótulos/subtítulos PT-BR |
+| `DelegationBadge` | `Track.jsx` (`DelegationBadge`) + `lib.jsx` (`delegationInfo`) | local / vinda de X / indo para Y |
+| `EtaPill` | `Track.jsx` (`statline`) | `[DEP]` M9 |
+| `DriverCard` | `Track.jsx` (`driver-card`) | avatar de iniciais |
+| `DemoActions` | `Track.jsx` (`demobox`) | Confirmar/Iniciar/Concluir/Simular; + Cancelar `[DEP]` |
+| `RideHistoryTable` + `FleetTag` + `SegTabs` | `History.jsx` | filtros Todas/Locais/Delegadas |
+| `HealthCards` / KPIs / `Queue` | `Federation.jsx` (`KPI`, `Queue`) | `[REAL]` saúde + `[DEP]` counters |
+| `LamportTimeline` | `Federation.jsx` (`lamport`) | `[DEP]` |
+| `AuctionPanel` | `Federation.jsx` (`proptable`) | `[DEP]` |
+| `LocksTable` | `Federation.jsx` (`locklist`) | `[DEP]` |
+| `CircuitBreakerPanel` | `Federation.jsx` (`cblist`) | `[DEP]` |
+| `FleetTable` + `DriverRow` (toggle) + `CreateDriverForm` | `Federation.jsx` (`FleetControl`) | **`[REAL]`** |
+| `ConnectionIndicator` | — (novo) | WS vs polling |
+| Primitivos: `Button`, `Card`, `Badge`, `Toast`, `Skeleton`, `EmptyState`, `PillSelect` | `app.css` + `lib.jsx` | ver §10 |
+| `BridgeMark` (logo SVG) | `lib.jsx` (`BridgeMark`) | marca RideBridge |
+| `Icon` wrapper | `lib.jsx` (`Icon`, via lucide CDN) | **substituir** por `lucide-react` (já é dep) |
+
+> **Não portar:** `tweaks-panel.jsx` (ferramenta do Claude Design) e o carregamento via Babel/CDN do `RideFleet Web.html` (artefato de prototipação).
+
+### 9.2 Estados obrigatórios em cada superfície
+Todo componente que busca dados cobre: **loading** (skeleton, não tela em branco), **vazio** (mensagem orientadora), **erro** (mensagem clara + retry quando fizer sentido), **sucesso**. Estados **terminais** (Concluída/Cancelada/Falhou) encerram animações e desabilitam ações.
+
+### 9.3 Plataforma alvo e acessibilidade (obrigatório — conta em T5)
+- **Desktop/web primeiro.** Otimizar para **telas largas** (incl. projetor): densidade, layouts lado a lado, leitura à distância. Adaptar com elegância de ~1280px a telas grandes; sem breakpoints de celular obrigatórios. *(O protótipo tem um `navmobile` select como cortesia; manter é opcional.)*
+- Mapa usável com mouse/trackpad (pins arrastáveis, zoom scroll/botões).
+- Contraste WCAG AA, foco visível (`:focus-visible` já no protótipo), navegação por teclado nas ações.
+- **Nunca comunicar estado só por cor** — sempre cor + ícone/rótulo (badge de delegação, saúde, LEDs de motorista).
+- Textos PT-BR, claros e curtos.
+
+---
+
+## 10. Design system (FECHADO — extraído da prototipação)
+
+Tokens reais em `app.css`/`screens.css` do protótipo. Portar para `apps/web` (CSS vars globais + folha base; opcionalmente Tailwind mapeando estes tokens — não obrigatório).
+
+### 10.1 Marca
+- Nome de exibição: **RideBridge**. Logo: `BridgeMark` (SVG "ponte suspensa", `lib.jsx`) + wordmark "RideBridge" (Inter 700, `letter-spacing:-.01em`).
+- Há PNGs de logo no bundle (`uploads/RideBridge - Logo *.png`) — usar como referência; o `BridgeMark` SVG é a fonte de verdade no app.
+
+### 10.2 Paleta (CSS custom properties)
+```
+--bridge-orange / --primary  #F04E23   (primária; hover #D9431E; press #C03A1A)
+--graphite / --secondary     #1F2328   (tinta/ink, botão secundário)
+--urban-teal                 #17AFA5   (sotaque; pacotes de delegação na animação)
+--delegated                  #7C3AED   (roxo — corridas delegadas no histórico)
+--amber / --warning          #D1972E   (aviso/overflow/outbound)
+--info                       #2563EB   (azul — delegação de entrada)
+--success                    #15803D
+--danger                     #B42318
+--canvas #FAF8F5  --surface #ffffff  --tint #fdede9  --track #e8e5e0
+--border #DDE1E6  --ink #1F2328  --muted #5e656d
+--progress  linear-gradient(90deg,#17AFA5,#F04E23)   (barra de progresso)
+```
+Mapeamento semântico-chave: **local = laranja**, **delegada (genérica) = roxo**, **entrada = azul**, **saída/overflow = âmbar**. Consistente entre badge (§6.2), `FleetTag` (§6.3) e KPIs (§7.1).
+
+### 10.3 Tipografia
+- Família: **Inter** (400/500/600/700), fallback system-ui. `--font` em `app.css`.
+- Números tabulares: classe `.tnum` (`font-variant-numeric: tabular-nums`) para contadores/ETA/Lamport.
+
+### 10.4 Forma, sombra, movimento
+- Raios: `--r-ctrl 6px`, `--r-card 8px`, painéis flutuantes 14–16px, `--r-pill 999px`.
+- Sombras: `--sh-1` (sutil), `--sh-2` (card elevado), `--sh-pop` (dropdown/painel flutuante).
+- Easing padrão: `--ease cubic-bezier(.22,.61,.36,1)`. Transições de status/progresso animadas; `spin`/`flow` keyframes.
+- **`@media (prefers-reduced-motion: reduce)` zera animações/transições** — manter na produção.
+
+### 10.5 Princípios visuais
+1. **Clareza acima de decoração** — estado e origem do motorista entendidos em < 3s.
+2. **Demonstrável à distância** — legível em projetor; hierarquia forte; números grandes.
+3. **Duas linguagens coerentes** — passageiro acolhedor; Federação "painel de controle". Mesmo produto.
+4. **Transparência da delegação é protagonista** — destaque, não detalhe.
+5. **Movimento com propósito** — animar transições e motorista; nada gratuito.
+6. **Acessível por padrão** — contraste, foco, estado por cor+ícone (§9.3).
+7. **Honestidade de dados** — distinguir visualmente dado real de `[SIM]` no painel SD.
+
+---
+
+## 11. Contrato de dados (endpoints e tipos reais)
+
+Base da API: `VITE_API_BASE_URL` (no `.env` aponta para `http://localhost:8080`, o LB Nginx; `api.ts` tem fallback `http://localhost:3000`). Tipos em `@ridefleet/shared`. Cliente HTTP atual: `apps/web/src/api.ts`.
+
+### Endpoints existentes `[REAL]` (confirmados no código)
+| Método | Rota | Uso no front | Já em `api.ts`? | Evidência |
+|--------|------|--------------|------------------|-----------|
+| POST | `/api/passengers` | Cria passageiro antes da corrida | ✅ `createPassenger` | `passengers.controller.ts` |
+| GET | `/api/drivers` | Contador + Controle da Frota | ✅ `listDrivers` | `drivers.controller.ts` |
+| POST | `/api/drivers` | Criar motorista (§7.6) | ❌ adicionar | idem |
+| PATCH | `/api/drivers/:id` | Editar motorista (§7.6) | ❌ adicionar | idem |
+| PATCH | `/api/drivers/:id/availability` | **Toggle de disponibilidade (§7.6)** | ❌ adicionar | `drivers.controller.ts:81` |
+| DELETE | `/api/drivers/:id` | Remover motorista (§7.6) | ❌ adicionar | idem |
+| POST | `/api/rides` | Solicitar corrida (`CreateRideDto`) | ✅ `requestRide` | `rides.controller.ts` |
+| GET | `/api/rides` | Histórico | ✅ `listRides` | idem |
+| GET | `/api/rides/:id` | Detalhe / polling de fallback | ✅ `getRide` | idem |
+| POST | `/api/rides/:id/confirm` | Avançar saga (demo) | ✅ `confirmRide` | idem |
+| POST | `/api/rides/:id/start` | Avançar saga (demo) | ✅ `startRide` | idem |
+| POST | `/api/rides/:id/complete` | Avançar saga (demo) | ✅ `completeRide` | idem |
+| GET | `/health` | Painel SD §7.1 / Início §6.0 | ❌ adicionar | `health.controller.ts` |
+
+### Tipos principais (`@ridefleet/shared`)
+- `RideStatus`: `REQUESTED | MATCHED | CONFIRMED | IN_TRANSIT | COMPLETED | CANCELLED | DELEGATED_OUT | FAILED`.
+- `DriverAvailability`: `AVAILABLE | BUSY | OFFLINE`. `ServiceHealthStatus`: `UP | DEGRADED | DOWN`.
+- `GeoPoint`: `{ label: string; lat?: number; lng?: number }`.
+- `Ride`: `id, passengerId, origin, destination, status, assignedDriverId?, `**`delegatedToService?`**`, `**`delegatedFromService?`**`, `**`etaMinutes?`**`, priceCents?, createdAt, updatedAt`.
+- `Driver`: `{ id, name, vehiclePlate, availability, createdAt, updatedAt }`.
+- `RideEvent`: `{ id, rideId, event, previousStatus?, nextStatus?, serviceOrigin, logicalTimestamp?, createdAt }` — base da timeline de Lamport (§7.2).
+- `HealthResponse`: `{ status, availableDrivers, inboundQueueSize, outboundQueueSize, pendingRideQueueSize, recentAverageLatencyMs }`.
+- DTOs: `CreatePassengerDto {name, phone?}`, `CreateDriverDto {name, vehiclePlate}`, `UpdateDriverDto (Partial<CreateDriverDto> & {availability?})`, `CreateRideDto {passengerId, origin, destination}`.
+
+### Mapeamento `RideStatus` → rótulo PT-BR
+`REQUESTED`→Solicitada · `MATCHED`→Motorista encontrado · `CONFIRMED`→Confirmada · `IN_TRANSIT`→Em trânsito · `COMPLETED`→Concluída · `CANCELLED`→Cancelada · `DELEGATED_OUT`→Delegada · `FAILED`→Falhou.
+
+---
+
+## 12. Dependências de backend (para sair do mock)
+
+O front pode ser construído com o que existe hoje, usando `[SIM]` onde necessário. Para chegar ao alvo:
+
+| ID | Necessidade | Por que o front precisa | Status backend | Task |
+|----|-------------|--------------------------|----------------|------|
+| M1 | **Conectar `RideStatusGateway`**: injetar em `RidesService`, emitir `ride.updated` a cada transição **e adicionar handler de subscribe** (entrar na sala `ride:{id}`) | Tempo real (§8) | Gateway **órfão e sem subscribe** | T-BE1 |
+| M8 | **Endpoint de cancelamento** + transição `*→CANCELLED` no controller | Botão "Cancelar" (§6.2) | State machine suporta `CANCELLED`; falta rota | T-BE2 |
+| M9 | **Popular `etaMinutes`** na corrida | ETA real (§6.2) | Nunca populado | T-BE3 |
+| — | **`GET /api/rides/:id/events`** (log causal) | Timeline de Lamport (§7.2) | `RideEvent` persistido; falta expor | T-BE4 |
+| M4 | **Counters de domínio** (local vs delegada in/out) | KPIs §7.1, números reais na §6.0 | Pendente Semana 5 | T-BE5 |
+| — | **Estado de leilão/locks/circuit breaker** legível | Sub-telas §7.3–7.5 | Lógica parcial; leitura não exposta | T-BE6 |
+| — | **Geocoding/autocomplete** (opcional) | Busca textual §6.1 | Não existe; pode ser client-side via Nominatim | (opcional, no T-FE3) |
+
+> Prioridade: **T-BE1 (WebSocket)**, **T-BE2 (cancelar)** e **T-BE4 (eventos/Lamport)** — destravam tempo real, uma ação avaliada do passageiro e o mecanismo de SD mais "fotogênico".
+
+---
+
+## 13. Fora de escopo (neste ciclo)
+
+- Autenticação / cadastro.
+- Visão do motorista (app do motorista) e dashboard de operador.
+- Pagamento real.
+- Mapas com roteamento real/tráfego (Mapbox/Google) — descartado por F1.
+- GPS contínuo real (movimento é `[SIM]`).
+- `tweaks-panel.jsx` e o runtime Babel/CDN do protótipo.
+
+---
+
+## 14. Critérios de aceite do front (resumo verificável)
+
+- [ ] **Início** com animação de abertura (degrada em `prefers-reduced-motion`) e atalhos para Corrida e Federação (§6.0).
+- [ ] Passageiro **solicita corrida** definindo origem/destino no **mapa Leaflet** (T5.1).
+- [ ] Status atualiza **em tempo real** via WebSocket, com fallback de polling (T5.2 / F2).
+- [ ] Motorista **acompanhado no mapa** (T5.3 / F1).
+- [ ] **De qual serviço veio o motorista** com destaque visual (T5.4).
+- [ ] **Histórico** lista corridas com marca de delegação.
+- [ ] **Painel da Federação** com saúde real e as sub-telas dos 5 mecanismos (algumas `[SIM]` enquanto o backend não expõe).
+- [ ] **Controle da Frota** alterna disponibilidade para encenar overflow ao vivo (§7.6).
+- [ ] Todos os fluxos cobrem **loading/vazio/erro/sucesso** e estados **terminais**.
+- [ ] **Desktop/web** (notebook + projetor) e **acessível** (contraste, foco, cor+ícone).
+- [ ] UI em **PT-BR** e marca **RideBridge**.
+
+---
+
+## 15. Tasks de implementação do front-end (backlog vivo)
+
+> Cada task = uma unidade entregável (idealmente um PR revisável) e um **briefing autossuficiente para uma sessão de Claude**: arquivos, contratos, aceite e armadilhas. Front em `apps/web`; backend em `apps/api`. Atualizar `Status` ao concluir.
+
+### 15.0 Ordem de execução e dependências (responde "front antes do back?")
+
+**Sim — pode fazer quase todo o front primeiro.** Todo o front roda contra a API de hoje (polling + dados `[SIM]`), **exceto T-FE8 (WebSocket), que é a única com dependência rígida de backend (T-BE1)**. As demais dependências front→back são *soft*: o front funciona com fallback e o backend só **melhora** o resultado.
+
+```txt
+FASE 1 — Front contra a API atual (polling + [SIM])      ← faça primeiro, 1 task/sessão
+  T-FE0 (fundação) ──► T-FE1 (mapa) ──► T-FE3 (solicitar) ─► T-FE4 (acompanhar)
+        │                  └─────────────────────────────────┘
+        ├──► T-FE2 (início)
+        ├──► T-FE5 (histórico)
+        ├──► T-FE6 (federação REAL: saúde + frota)
+        └──► T-FE7 (federação [SIM]: lamport/leilão/locks/breaker)
+
+FASE 2 — Backend habilitadoras (independentes entre si, podem ser em paralelo)
+  T-BE1 (WebSocket)   T-BE2 (cancelar)   T-BE3 (ETA)
+  T-BE4 (eventos)     T-BE5 (counters)   T-BE6 (leilão/locks/breaker)
+
+FASE 3 — Integração e troca de [SIM] por real
+  T-FE8 (WebSocket no front)            ⟵ requer T-BE1
+  + "fiação": Cancelar(T-FE4⟵T-BE2) · ETA(T-FE4⟵T-BE3) · Federação(T-FE7⟵T-BE4/5/6)
+```
+
+**Dependências rígidas (bloqueiam):**
+- `T-FE0` antes de tudo (é a fundação).
+- `T-FE1` antes de `T-FE3` e `T-FE4` (ambas usam o mapa).
+- `T-FE8` **só depois de T-BE1**.
+
+**Dependências soft (não bloqueiam — front entrega com fallback):**
+- Botão Cancelar (T-FE4) fica **desabilitado** até T-BE2.
+- ETA (T-FE4) usa **fallback 8 min** até T-BE3.
+- Federação SD (T-FE7) usa **dados `[SIM]` marcados** até T-BE4/5/6.
+
+**Ordem recomendada, uma task por sessão:**
+`T-FE0 → T-FE1 → T-FE2 → T-FE3 → T-FE4 → T-FE5 → T-FE6 → T-FE7` → (backend) `T-BE1 → T-BE2 → T-BE3 → T-BE4 → T-BE5 → T-BE6` → `T-FE8` → passes de fiação.
+
+> Após **T-FE6** o app já cobre **T5 inteiro com polling** (solicitar, acompanhar no mapa, transparência de delegação, histórico) + Controle da Frota para a demo. Bom ponto de "demo-ready".
+
+---
+
+### 15.1 FASE 1 — Tasks de front-end (contra a API atual)
+
+#### T-FE0 — Fundação: design system + shell + roteamento + estado global
+- **Status:** `DONE` · **Tamanho:** Alto · **Depende de:** — · **Roda hoje?** Sim
+- **Evidência:** `apps/web/src/styles/{tokens,base}.css`, `components/{AppShell,AppHeader,BridgeMark}.tsx` + `AppShell.css`, `components/ui/*` (Button/Card/Badge/Toast/Skeleton/EmptyState/PillSelect), `context/RideContext.tsx`, `lib/labels.ts`, `routes.tsx` (placeholders), `main.tsx`/`App.tsx`/`styles.css` reescritos, `api.ts` (+`getHealth`), Inter via Google Fonts no `index.html`. `typecheck`, `lint` e `build` passam.
+- **Objetivo:** trocar o `App.tsx` de tela única por um shell roteado com o design system RideBridge e estado global, base de todas as telas.
+- **Instalar:** `pnpm --filter @ridefleet/web add react-router-dom`
+- **Arquivos a criar:**
+  - `src/styles/tokens.css` (paleta/raios/sombras/easing da §10.2–10.4) e `src/styles/base.css` (reset + tipografia Inter + `prefers-reduced-motion`). Importar Inter (link Google Fonts no `index.html` **ou** `@fontsource/inter`).
+  - `src/components/AppShell.tsx`, `src/components/AppHeader.tsx` (nav §5 + health-pill).
+  - `src/components/BridgeMark.tsx` (port do SVG de `lib.jsx`).
+  - `src/context/RideContext.tsx` (provider com `activeRide`, `rides`, `drivers`, `connection`, e setters; carrega `rides`/`drivers` no mount).
+  - `src/lib/labels.ts` (mapa `RideStatus`→PT-BR da §11; `delegationInfo` de `lib.jsx`).
+  - `src/components/ui/` — primitivos `Button`, `Card`, `Badge`, `Toast`, `Skeleton`, `EmptyState`, `PillSelect` (port das classes de `app.css`).
+  - `src/routes.tsx` (rotas da §5) com páginas placeholder.
+- **Arquivos a editar:** `src/main.tsx` (envolver com `<BrowserRouter>` + `<RideProvider>`), `src/App.tsx` (vira o `AppShell` com `<Outlet/>`), `src/styles.css` (substituir pelo novo design system).
+- **Contrato:** nenhum novo (telas reais vêm depois). `RideContext` pode já chamar `api.listRides()` / `api.listDrivers()`.
+- **Aceite:** navega entre `/`, `/solicitar`, `/acompanhar`, `/historico`, `/federacao` por URL; `activeRide` sobrevive à troca de rota; header mostra status de saúde e nº de motoristas; `prefers-reduced-motion` respeitado; PT-BR; `pnpm --filter @ridefleet/web typecheck` e `lint` passam.
+- **NÃO fazer / armadilhas:** não renomear pacotes `@ridefleet/*`; marca textual = "RideBridge" mas package fica `@ridefleet/web`; não criar endpoints novos; não trazer `tweaks-panel.jsx` nem o runtime Babel/CDN; ícones via `lucide-react` (já instalado), **não** via CDN como no protótipo.
+
+#### T-FE1 — `RideMap` (Leaflet + OpenStreetMap)
+- **Status:** `DONE` · **Tamanho:** Médio-Alto · **Depende de:** T-FE0 · **Roda hoje?** Sim
+- **Evidência:** `apps/web/src/components/map/{RideMap.tsx, markers.ts, RideMap.css}`; deps `leaflet@^1.9.4` + `react-leaflet@^5` (compat. React 19) e `@types/leaflet` (dev) em `apps/web/package.json`. Tiles OSM + attribution "© OpenStreetMap contributors"; props `origin/destination/driver` (GeoPoint), `mode: 'request'|'track'`, callbacks `onPick(point)`/`onDrag(role, point)`; pinos A/B arrastáveis devolvendo `{lat,lng}`; clique no mapa reporta a coordenada (a página chamadora decide origem/destino); `Polyline` origem→destino (pulso no `track`) e marcador de motorista com pulso; `scrollWheelZoom` + controles de zoom; `AutoFit` reenquadra (1 ponto → recentra; 2+ → `fitBounds`). Centro/zoom default = **Patos de Minas/MG** (`DEMO_CENTER`/`DEMO_ZOOM`, §16.8). Armadilhas resolvidas: `import 'leaflet/dist/leaflet.css'` presente; ícones via `L.divIcon` HTML/CSS (sem assets — evita o bug do Vite); cor da rota como hex (`#f04e23`, pois `stroke` SVG não resolve CSS var); `prefers-reduced-motion` zera os pulsos. `[SIM]` do movimento do motorista documentado em `markers.ts`/`RideMap.tsx`. `typecheck`, `lint` e `build` passam (bundle 1658 módulos, Leaflet incluído).
+- **Objetivo:** componente de mapa real reutilizável por Solicitar (§6.1) e Acompanhar (§6.2).
+- **Instalar:** `pnpm --filter @ridefleet/web add leaflet react-leaflet` e `pnpm --filter @ridefleet/web add -D @types/leaflet`
+- **Arquivos a criar:** `src/components/map/RideMap.tsx`, `src/components/map/markers.ts` (ícones), `src/components/map/RideMap.css`.
+- **Comportamento:** tiles OSM (`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`, com `attribution` "© OpenStreetMap contributors"); props `origin?/destination?/driver?` (GeoPoint), `mode: 'request'|'track'`, callbacks `onPick(point)` e `onDrag(role, point)`; marcadores **A/B arrastáveis**; **clique** define 1º origem, 2º destino (modo request); **linha de rota** (Polyline) e marcador de motorista com pulso (modo track); zoom por scroll/botões. Centro inicial e zoom configuráveis (alinhar cidade da demo — ver §16.8).
+- **Aceite:** mapa interativo, pins arrastáveis devolvem `lat/lng`, sem token/billing, estilo coerente com §10 (laranja `#F04E23`).
+- **NÃO fazer / armadilhas:** **importar `import 'leaflet/dist/leaflet.css'`** ou o mapa quebra; os ícones default do Leaflet **quebram sob Vite** — usar `L.divIcon`/ícone custom ou corrigir `L.Icon.Default` (`iconRetinaUrl/iconUrl/shadowUrl`); não usar Mapbox/Google (F1); movimento do motorista é `[SIM]`, deixar claro no código.
+
+#### T-FE2 — Início (Home)
+- **Status:** `DONE` · **Tamanho:** Médio · **Depende de:** T-FE0 · **Roda hoje?** Sim
+- **Evidência:** `apps/web/src/pages/{Home.tsx,Home.css}` e `apps/web/src/components/home/{AmbientLayer.tsx,AmbientLayer.css}`; `routes.tsx` monta `<Home/>` na rota index (placeholder removido). Hero com `BridgeMark` + wordmark "RideBridge" + frase da §6.0. `AmbientLayer`: SVG decorativo (`aria-hidden`) com hubs de frota (central grafite + 5 parceiros laranja) e pacotes de delegação em `--urban-teal` percorrendo arcos quadráticos via CSS `offset-path` + `@keyframes ambient-flow` (sentidos saída/volta, durações/atrasos desencontrados). Saúde `[REAL]` lida de `useRide().health` (já carregado no mount): cards de **Status do serviço** (`Badge` com `healthStatusColor`/`healthStatusLabels`) e **Motoristas disponíveis** (`availableDrivers`, `.tnum`). Atalhos "Pedir corrida" (→ `/solicitar`) e "Painel da Federação" (→ `/federacao`); "Acompanhar corrida" aparece só com `activeRide`. Estados §9.2 cobertos: loading → `Skeleton`; saúde indisponível (`!health` ou `connection==='offline'`) → cartão âmbar com retry (`refresh`). `getHealth()` já existia em `api.ts` (T-FE0) — **não** foi necessário editar `api.ts`. `typecheck`, `lint` e `build` passam (1662 módulos).
+- **Armadilhas tratadas:** `prefers-reduced-motion` zera a animação — hook `usePrefersReducedMotion` não renderiza os pacotes animados (degradam para dots estáticos no arco), com media query em `AmbientLayer.css` como backstop (sem animação infinita rodando). **Nenhuma métrica fabricada**: locais/delegadas, latência cosmética e throughput foram **ocultados** (sem os offsets `60+`/`10+` nem "148 ms"/"34 req/s" do protótipo — §10.7/§16.7). Marca textual = "RideBridge"; pacote permanece `@ridefleet/web`. Ícones via `lucide-react`. `tweaks-panel.jsx` não portado; nenhum endpoint novo.
+- **Objetivo:** §6.0 — hero + animação ambiente + saúde `[REAL]` + atalhos.
+- **Arquivos a criar:** `src/pages/Home.tsx`, `src/components/home/AmbientLayer.tsx` (port de `Map.jsx`).
+- **Arquivos a editar:** `src/api.ts` (adicionar `getHealth(): Promise<HealthResponse>` → `GET /health`).
+- **Contrato:** `GET /health` → `HealthResponse`.
+- **Comportamento:** hero RideBridge + frase (§6.0); animação de pacotes de delegação (degradável); cartões de status (UP/DEGRADED/DOWN), motoristas livres, locais/delegadas (usar reais quando houver — senão ocultar; **não** usar os offsets cosméticos `60+`/`10+` do protótipo); atalhos "Pedir corrida" e "Painel da Federação"; atalho "Acompanhar" se `activeRide` existir.
+- **Aceite:** §6.0; animação para em `prefers-reduced-motion`; saúde reflete `/health` real.
+- **NÃO fazer / armadilhas:** não inventar métricas; números sem dado real → ocultar, não fabricar (§10.7).
+
+#### T-FE3 — Solicitar corrida
+- **Status:** `DONE` · **Tamanho:** Médio · **Depende de:** T-FE0, T-FE1 · **Roda hoje?** Sim
+- **Evidência:** `apps/web/src/pages/{Request.tsx,Request.css}` e `apps/web/src/components/request/{AddressField.tsx,AddressField.css}`; `routes.tsx` monta `<Request/>` na rota `/solicitar` (placeholder removido). Layout do protótipo: `RideMap` (`mode='request'`) em tela cheia (`.request__map`, altura `calc(100vh - 136px)`) com **painel flutuante** (`.request__panel`) sobreposto no canto superior esquerdo (blur + `--sh-pop`). Origem/destino por **clique no mapa** (1º=origem, 2º=destino via `pickRole`) e marcadores A/B **arrastáveis** (`onDrag` preserva o rótulo); `AddressField` com dropdown de ações especiais **"Usar minha localização"** (`navigator.geolocation`) e **"Definir no mapa"**, navegação por teclado ↑/↓/Enter/Esc (Esc fecha; `role=combobox`/`listbox`, `aria-activedescendant`). **Sem geocoding** (Nominatim opcional, [DEP]): o texto digitado vira `GeoPoint.label` e o `lat/lng` vêm do clique/arrasto (fallback de rótulo = coordenada). Campos **reais** de passageiro: **Nome (obrigatório)** + **Telefone (opcional)** — alimentam `POST /api/passengers` (pills cosméticas do protótipo **não** portadas). Contador **[REAL]** "N livres" de `health.availableDrivers` (fallback: `drivers` `AVAILABLE`). **Pré-aviso de delegação** âmbar quando `availableDrivers===0` ou `DEGRADED`. Botão "Solicitar corrida" com loading (`Loader2`/`request-spin`). Fluxo crítico respeitado: **createPassenger → requestRide** (`lat/lng` do mapa nos GeoPoints) → `setActiveRide` + `upsertRide` → `navigate('/acompanhar')`. Estados §9.2 cobertos: vazio (hint de clique) · preenchendo · enviando (loading) · erro (`role=alert` + toast) · sucesso (toast + transição). `api.ts` **não** editado (`createPassenger`/`requestRide` já existiam). `typecheck`, `lint` e `build` passam (1713 módulos).
+- **Objetivo:** §6.1 — form + mapa + criar passageiro e corrida.
+- **Arquivos a criar:** `src/pages/Request.tsx`, `src/components/request/AddressField.tsx` (port com teclado ↑/↓/Enter/Esc).
+- **Contrato:** `POST /api/passengers` (`CreatePassengerDto {name, phone?}`) → depois `POST /api/rides` (`CreateRideDto {passengerId, origin, destination}`), enviando `lat/lng` do mapa. Contador de motoristas do `RideContext`/`GET /api/drivers`.
+- **Comportamento:** `RideMap` em `mode='request'`; `AddressField` para origem/destino (geocoding Nominatim **opcional** — sem ele, texto = rótulo e pin vem do clique); campos passageiro (obrigatório)/telefone (opcional); aviso de pré-delegação quando `availableDrivers===0` ou `DEGRADED`; ao sucesso, setar `activeRide` e navegar para `/acompanhar`.
+- **Aceite:** T5.1; estados vazio/preenchendo/enviando/erro/sucesso; corrida criada aparece em Acompanhar.
+- **NÃO fazer / armadilhas:** sempre criar passageiro **antes** da corrida; não assumir que geocoding existe; manter campos reais de passageiro (não só as pills cosméticas do protótipo).
+
+#### T-FE4 — Acompanhar corrida ativa
+- **Status:** `DONE` · **Tamanho:** Alto · **Depende de:** T-FE0, T-FE1 · **Roda hoje?** Sim (polling)
+- **Evidência:** `apps/web/src/pages/{Track.tsx,Track.css}` e `apps/web/src/components/track/{RideStatusStepper,DelegationBadge,EtaPill,DriverCard,DemoActions}.tsx`; `routes.tsx` monta `<Track/>` na rota `/acompanhar` (o `TrackPlaceholder` foi removido; a função `Placeholder` segue servindo `/historico` e `/federacao`). Layout em grade (mapa protagonista `minmax(0,1fr)` + painel `400px`, `height: calc(100vh - 136px)`). **Mapa** `RideMap` (`mode='track'`) com pins origem/destino [REAL] + linha de rota com pulso [SIM] + **marcador do motorista interpolado [SIM]**: a página calcula a posição por `lerp(origin, destination, fraction)` num timer (`setInterval` 140ms, ramp até 0.92 em `IN_TRANSIT`), degradando para fração **estática** sob `prefers-reduced-motion` (hook `usePrefersReducedMotion` local); o timer **só corre em `IN_TRANSIT`** e nunca em estado terminal. Marcado claramente como demonstrativo no código + nota flutuante "Posição do motorista simulada (demo — sem GPS real)". **Stepper da saga** (`RideStatusStepper`): 5 passos lineares (Solicitada→Motorista encontrado→Confirmada→Em trânsito→Concluída) com subtítulos PT-BR e estados done/current/idle (conector vertical, pulso no atual); `CANCELLED`/`FAILED` mostram banner de encerramento (steps esmaecidos); `DELEGATED_OUT` tem banner próprio remetendo ao badge. **ETA** via `EtaPill` "N min · ETA" usando `ride.etaMinutes ?? 8` ([DEP] T-BE3), oculto em estado terminal. **DelegationBadge** [REAL] (cor+ÍCONE, nunca cor sozinha) de `delegationInfo(ride)`: `in`→azul "Motorista da Frota {delegatedFromService}", `out`→âmbar "Procurando parceiro via {delegatedToService}" + aviso "Buscando parceiro através do Core", `local`→laranja "Frota local RideBridge". **DriverCard** (avatar de iniciais, nome, placa, frota por `delegationInfo`, localização [SIM]) só quando há `assignedDriverId` resolvido em `drivers` e a corrida não está delegando para fora. **routebox** com origem→destino legíveis (pinos A/B). **Modo demo** (`DemoActions`, `demobox` segregado, borda tracejada): Confirmar/Iniciar/Concluir habilitados conforme a state machine real (`MATCHED`/`CONFIRMED`/`IN_TRANSIT` → endpoints `confirm`/`start`/`complete`), spinner por ação; **Cancelar desabilitado** com tooltip "em breve (T-BE2)"; **Simular delegação** como toggle [SIM] que renderiza uma **pré-visualização segregada** (card âmbar tracejado, `DelegationBadge sim`) explicando que não há chamada ao backend e que a delegação real vem do overflow no Controle da Frota — **sem fabricar dado real** na transparência do passageiro (§10.7). **Polling** `getRide(id)` a ~2,5s enquanto não-terminal via `upsertRide` (mesma lógica do `App.tsx` antigo), parando em terminal; transições de status/stepper/motorista animadas (sem "pulo"). **Estados §9.2:** vazio (sem `activeRide` → `EmptyState` com atalho "Pedir corrida" → `/solicitar`) · carregando (`Skeleton`) · sucesso (acompanhando) · terminal (encerra animações + desabilita demo). `api.ts` **não** editado (endpoints já existiam). `typecheck`, `lint` e `build` passam (1720 módulos).
+- **Objetivo:** §6.2 — mapa + saga + delegação + modo demo + ETA.
+- **Arquivos a criar:** `src/pages/Track.tsx`, `src/components/track/{RideStatusStepper,DelegationBadge,EtaPill,DriverCard,DemoActions}.tsx`.
+- **Contrato:** `GET /api/rides/:id` (polling ~2,5s enquanto não-terminal — mesma lógica do `App.tsx:74-93`); `POST /api/rides/:id/{confirm,start,complete}`. Cancelar → `[DEP]` T-BE2 (botão **desabilitado** com tooltip "em breve" até lá). ETA usa `ride.etaMinutes ?? 8` até T-BE3.
+- **Comportamento:** stepper da saga (rótulos §11) com estados done/current/idle e terminais; `DelegationBadge` (local/in/out, cor+ícone); marcador de motorista interpolando `[SIM]`; cartão do motorista; `demobox` segregada com Confirmar/Iniciar/Concluir (habilitar conforme status) + Simular delegação.
+- **Aceite:** T5.2 (parcial, polling)/T5.3/T5.4; transições animadas; estado terminal encerra animação e desabilita ações; vazio quando não há corrida.
+- **NÃO fazer / armadilhas:** `etaMinutes` pode ser `null` — sempre usar fallback; não apresentar o movimento do motorista como GPS real; Cancelar não chama endpoint inexistente.
+
+#### T-FE5 — Histórico
+- **Status:** `DONE` · **Tamanho:** Médio · **Depende de:** T-FE0 · **Roda hoje?** Sim
+- **Evidência:** `apps/web/src/pages/{History.tsx,History.css}` e `apps/web/src/components/history/{FleetTag,SegTabs}.tsx`; `routes.tsx` monta `<History/>` em `/historico` (placeholder removido; `Placeholder` mantida para `/federacao`). Layout em grade (lista `minmax(0,1fr)` + sidebar `320px`, empilha sob 980px). **Lista** lendo `useRide().rides` (carregado no mount): por corrida, **origem → destino** com conector visual (pinos A/B + seta), **status** via `Badge color={rideStatusColor} dot` + `rideStatusLabels` (PT-BR), **horário** a partir do `createdAt` **REAL** (`Intl.DateTimeFormat('pt-BR')` — dia `2-digit`/mês curto + hora `2-digit:2-digit`; **não** usa os `day/at` mock do protótipo), e **`FleetTag`** decidido por `delegationInfo(ride)` (cor + ícone + texto): `local` laranja "Frota local RideBridge", `in` azul/`out` âmbar "Delegada · {serviço}". **Filtros (`SegTabs` próprio)** Todas/Locais/Delegadas (delegada = `delegatedFromService` OU `delegatedToService`) com **chips de contagem real**; **"Carregar mais"** com paginação client-side (page size 10, reinicia ao trocar de filtro). **Sidebar de resumo**: tiles Concluídas/Em trânsito/Canceladas/Total com **contagens REAIS** derivadas de `rides` (batem com os dados, §10.7) + cartão de **transparência** linkando a `/federacao`. **Clicar** num item → `setActiveRide(ride)` + `navigate('/acompanhar')` (linha como `role=button`, foco visível, Enter/Espaço). **Estados §9.2:** loading (`Skeleton` enquanto `loading` e sem `rides`) · erro (`connection==='offline'` e lista vazia → cartão âmbar + retry `refresh`) · vazio **por categoria** (EmptyState: "Nenhuma corrida ainda" / "Nenhuma corrida local ainda" / "Nenhuma corrida delegada ainda") · sucesso. **Sem "motivo de cancelamento"** (não existe no tipo `Ride` — não fabricado; [DEP]). Mini-mapa de atividade decorativo **não** incluído (opcional [SIM]). Marca "RideBridge"; pacote `@ridefleet/web`; ícones `lucide-react`; **`api.ts` intacto** (`listRides` já existia). `typecheck`, `lint` e `build` passam (1724 módulos).
+- **Objetivo:** §6.3 — lista + filtros + marca de delegação + resumo.
+- **Arquivos a criar:** `src/pages/History.tsx`, `src/components/history/{FleetTag,SegTabs}.tsx`.
+- **Contrato:** `GET /api/rides`.
+- **Comportamento:** tabela origem→destino, status (cor+dot+rótulo PT-BR), horário, `FleetTag` (local vs delegada por `delegatedFromService`/`delegatedToService`); filtros Todas/Locais/Delegadas; "carregar mais"; sidebar de resumo (contagens reais); clicar seleciona `activeRide` → `/acompanhar`.
+- **Aceite:** marca de delegação por item; estado vazio por categoria; contagens batem com os dados.
+- **NÃO fazer / armadilhas:** datas/horários a partir de `createdAt` real (não os `day/at` mock do protótipo).
+
+#### T-FE6 — Federação: Saúde + Controle da Frota `[REAL]`
+- **Status:** `DONE` · **Tamanho:** Médio · **Depende de:** T-FE0 · **Roda hoje?** Sim
+- **Evidência:** `apps/web/src/pages/{Federation.tsx,Federation.css}` (placeholder de `/federacao` removido em `routes.tsx`; função `Placeholder` apagada — nenhuma outra rota a usava; `NotFound` mantida) + `apps/web/src/components/federation/{HealthCards,FleetTable,DriverRow,CreateDriverForm}.tsx`. `api.ts` ganhou **`createDriver`/`updateDriver`/`updateDriverAvailability`/`deleteDriver`** (seguindo o helper `request<T>`; `deleteDriver` trata 204/corpo vazio sem `response.json()`; `getHealth` já existia, não duplicado). **HealthCards [REAL]** lê `/health` via `useRide().health`: status com **semáforo (cor + ÍCONE**, §9.3, `healthStatusColor`/`healthStatusLabels`), motoristas livres, latência média (`recentAverageLatencyMs`) e filas (inbound/outbound/pendentes). Counters "locais vs delegadas" (M4/T-BE5) **omitidos** — não fabricados (§10.7). **FleetTable (§7.6)**: avatar de iniciais, placa, **localização marcada `[SIM]`** (sem GPS), LED de status por disponibilidade + rótulo (`driverAvailabilityLabels`); **toggle** de disponibilidade alternando AVAILABLE↔OFFLINE (`updateDriverAvailability`), **desabilitado quando `BUSY`** (3 estados, não booleano); **criar** (nome + placa → `createDriver`) e **remover** com **confirmação inline**; atalhos **"Tornar todos indisponíveis"/"Restaurar frota"** (loop só nos não-BUSY); **indicador agregado N/M** com **aviso de overflow ao chegar a 0** ("frota esgotada — próximas corridas serão delegadas"). Cada mutação faz `setDrivers(...)` otimista + `refresh()` para o header (`/health`) refletir em tempo real → zerar a frota muda o contador no header e dispara o pré-aviso de delegação em Solicitar. Estrutura de grade pronta com **slots dos mecanismos de SD (§7.2–7.5)** marcados "em breve · T-FE7" (não implementados — `[DEP/SIM]`). Estados §9.2: loading (`Skeleton`) · vazio (`EmptyState` "Nenhum motorista cadastrado" + form de criar) · erro (`connection==='offline'` → cartão âmbar + retry `refresh`) · sucesso. Marca "RideBridge"; pacote `@ridefleet/web`; ícones `lucide-react`; nenhum endpoint novo no backend. `typecheck`, `lint` e `build` passam (1730 módulos).
+- **Objetivo:** §7.1 (parte real) + §7.6 inteiro — a parte 100% real da Federação. **Marca o "demo-ready".**
+- **Arquivos a criar:** `src/pages/Federation.tsx` (estrutura de grade), `src/components/federation/{HealthCards,FleetTable,DriverRow,CreateDriverForm}.tsx`.
+- **Arquivos a editar:** `src/api.ts` — adicionar `createDriver`, `updateDriver`, `updateDriverAvailability`, `deleteDriver`, e (se ainda não) `getHealth`.
+- **Contrato:** `GET /api/drivers`, `POST /api/drivers` (`CreateDriverDto`), `PATCH /api/drivers/:id` (`UpdateDriverDto`), `PATCH /api/drivers/:id/availability` (`{availability}`), `DELETE /api/drivers/:id`, `GET /health`.
+- **Comportamento:** KPIs de `/health`; tabela de motoristas com toggle de disponibilidade (desabilitado se `BUSY`), criar/remover (confirmar antes), "tornar todos indisponíveis"/"restaurar"; agregado N/M + aviso ao chegar a 0; mudanças refletem no `RideContext` (header/§6.1).
+- **Aceite:** §7.6 com dados reais; zerar frota muda o contador no header e dispara o aviso de overflow no Solicitar.
+- **NÃO fazer / armadilhas:** localização do motorista é `[SIM]` (não há GPS) — marcar; não confundir `availability` (`AVAILABLE/BUSY/OFFLINE`) com booleano.
+
+#### T-FE7 — Federação: mecanismos de SD `[DEP/SIM]`
+- **Status:** `DONE` · **Tamanho:** Médio · **Depende de:** T-FE0 (dados reais ⟵ T-BE4/5/6) · **Roda hoje?** Sim (com `[SIM]`)
+- **Evidência:** `apps/web/src/lib/sim-data.ts` (dados de exemplo ISOLADOS e tipados: `simLamportEvents` + `sortByLamport`, `simAuction`, `simLocks`, `simBreakers`, `simFlowCounts` — cada bloco com comentário do endpoint que o substitui em T-BE4/5/6) + `apps/web/src/components/federation/{SdCard,LamportTimeline,AuctionPanel,LocksTable,CircuitBreakerPanel,QueuesCard}.tsx`; `pages/{Federation.tsx,Federation.css}` editados. **`SdCard`** é a moldura comum: header (ícone + título + REQ) e **selo de honestidade "dado de exemplo · `[SIM]`"** (âmbar tracejado, `FlaskConical`, sempre visível) + rodapé "Vira dado real com **T-BEx**" — o critério central da task (§10.7) é resolvido num único ponto reutilizado por todos os 5 cards. **`LamportTimeline`** (§7.2/REQ 5) ordena `RideEvent` por `logicalTimestamp` via `sortByLamport` (fallback `createdAt`; um evento de exemplo tem `logicalTimestamp: null` para exercitar o fallback), com número de Lamport em destaque (`L{n}`, `.tnum`), `evento`, `anterior → novo` (rótulos PT-BR) e `serviceOrigin` (inclui eventos de **outros serviços**: `core-mediator`/`partner-comfortcar`/`partner-citygo`); usa `activeRide?.id` como corrida de referência e marca o **ponto de troca** para `GET /api/rides/:id/events` em comentário. **`AuctionPanel`** (§7.3/REQ 3): tabela serviço/ETA/preço (BRL via `Intl.NumberFormat`), critério e **vencedor** com troféu + realce de linha; `partial`/`timeout` sinalizados (cor + ícone). **`LocksTable`** (§7.4/REQ 1): locks por corrida `em posse`/`aguardando`/`expirado` (cor + ícone, §9.3), lease/TTL + barra de tempo restante (`role=progressbar`). **`CircuitBreakerPanel`** (§7.5/REQ 4): `CLOSED`/`OPEN`/`HALF-OPEN` (cor + ícone `ShieldCheck`/`ShieldAlert`/`ShieldQuestion`), contador `falhas n/limite`, timer de cooldown quando OPEN e última transição do histórico. **`QueuesCard`** (§7.1 [DEP]): visão "locais vs delegadas (in/out)" com barra empilhada + lista — **não duplica** as filas REAIS (entrada/saída/pendentes já estão nos KPIs de `HealthCards`, T-FE6) e deixa explícito que os counters de domínio chegam na **T-BE5**. **Layout:** os 4 slots "em breve · T-FE7" da sidebar `320px` foram **removidos**; a grade virou `FleetTable` full-width + **seção full-width** `.federation__sd` com `.fed-grid` (2 colunas; Queues/Lamport/Auction `wide`, Locks + CircuitBreaker lado a lado; coluna única < 980px). **Armadilhas tratadas:** honestidade visual em todo bloco (selo `[SIM]` + rodapé de dependência); **nada apresentado como real** (§10.7); dados 100% em `sim-data.ts` (nenhum mock inline); HealthCards/Controle da Frota (T-FE6 `[REAL]`) **intactos** e filas reais **não** rebaixadas; cor + ícone sempre (§9.3); PT-BR; marca "RideBridge", pacote `@ridefleet/web`, ícones `lucide-react`; **`api.ts` não editado** (tudo `[SIM]`); nenhum endpoint novo no backend. `typecheck`, `lint` e `build` passam (1737 módulos).
+- **Objetivo:** §7.2–7.5 — Lamport, Leilão, Locks, Circuit breaker + cards de filas/locais-vs-delegadas.
+- **Arquivos a criar:** `src/components/federation/{LamportTimeline,AuctionPanel,LocksTable,CircuitBreakerPanel,QueuesCard}.tsx`, `src/lib/sim-data.ts` (dados de exemplo isolados e marcados).
+- **Contrato:** nenhum hoje (tudo `[SIM]`). Quando T-BE4 entregar: `GET /api/rides/:id/events` para a timeline.
+- **Comportamento:** portar `lamport`/`proptable`/`locklist`/`cblist` do protótipo; cada bloco com **selo visual "dado de exemplo"** enquanto `[SIM]`.
+- **Aceite:** sub-telas presentes; honestidade visual (§10.7) — nada apresentado como real sem dado.
+- **NÃO fazer / armadilhas:** não esconder que é `[SIM]`; manter os dados de exemplo em `sim-data.ts` (fácil de trocar por fetch real depois).
+
+---
+
+### 15.2 FASE 2 — Tasks de backend habilitadoras (independentes)
+
+> Fora de `apps/web`, em `apps/api`. Coordenar com responsáveis de backend (`IMPLEMENTATION_SPEC §14`). Podem rodar em paralelo entre si e em paralelo à Fase 1.
+
+#### T-BE1 — (M1) Conectar o WebSocket gateway
+- **Status:** `PENDING` · **Tamanho:** Médio · **Depende de:** — · **Prioridade:** Alta
+- **Arquivos:** `src/modules/realtime/ride-status.gateway.ts`, `src/modules/realtime/realtime.module.ts`, `src/modules/rides/rides.service.ts`, `src/modules/rides/rides.module.ts`.
+- **Entrega:** (1) adicionar `@SubscribeMessage('ride.subscribe')` no gateway para o cliente entrar na sala `ride:${rideId}` (e opcional `ride.unsubscribe`); (2) importar `RealtimeModule` em `RidesModule` e injetar `RideStatusGateway` em `RidesService`; (3) chamar `emitRideUpdated(rideId, ride)` **após cada transição** (request/match/confirm/start/complete/delegate/compensate/cancel).
+- **Aceite:** cliente que entra na sala recebe `ride.updated` a cada transição; instalar `socket.io` no servidor se necessário (`@nestjs/platform-socket.io` já é a base — confirmar no `app.module`).
+- **Armadilhas:** LB Nginx sem sticky session (ver §8) — para a demo, conectar direto à instância (`:3000`) ou configurar `ip_hash`; emitir o objeto `Ride` completo (mesma forma do `GET /api/rides/:id`).
+
+#### T-BE2 — (M8) Endpoint de cancelamento
+- **Status:** `PENDING` · **Tamanho:** Baixo · **Depende de:** — · **Prioridade:** Alta
+- **Arquivos:** `src/modules/rides/ride-state.ts` (+ `.spec.ts`), `src/modules/rides/rides.service.ts`, `src/modules/rides/rides.controller.ts`.
+- **Entrega:** transição `*→CANCELLED` (de estados não-terminais) na state machine; `RidesService.cancelRide(id, reason?)` registrando `RideEvent`; `POST /api/rides/:id/cancel`. Liberar motorista atribuído (voltar `AVAILABLE`) se houver.
+- **Aceite:** cancelar corrida não-terminal retorna `Ride` em `CANCELLED`; teste na `ride-state.spec.ts`; (depois) habilita o botão em T-FE4.
+
+#### T-BE3 — (M9) Popular `etaMinutes`
+- **Status:** `PENDING` · **Tamanho:** Baixo · **Depende de:** —
+- **Arquivos:** `src/modules/rides/rides.service.ts`.
+- **Entrega:** estimar `etaMinutes` ao criar/matchear (heurística simples server-side; se houver `lat/lng`, distância haversine ÷ velocidade média; senão valor default). Persistir no `Ride`.
+- **Aceite:** `GET /api/rides/:id` retorna `etaMinutes` não-nulo; T-FE4 passa a exibir ETA real.
+
+#### T-BE4 — `GET /api/rides/:id/events` (auditoria Lamport)
+- **Status:** `PENDING` · **Tamanho:** Baixo-Médio · **Depende de:** — · **Prioridade:** Alta
+- **Arquivos:** `src/modules/rides/rides.controller.ts`, `rides.service.ts` (e Swagger em `common/swagger/api-models.ts`).
+- **Entrega:** endpoint retornando `RideEvent[]` da corrida, ordenado por `logicalTimestamp` (fallback `createdAt`).
+- **Aceite:** retorna eventos com `serviceOrigin`/`logicalTimestamp`; alimenta `LamportTimeline` (T-FE7).
+- **Armadilhas:** `logicalTimestamp` é string e pode estar `null` em eventos antigos — ordenar com cuidado.
+
+#### T-BE5 — (M4) Counters de domínio
+- **Status:** `PENDING` · **Tamanho:** Médio · **Depende de:** —
+- **Arquivos:** `src/modules/observability/metrics.service.ts`, pontos de transição em `rides.service.ts`; possivelmente expor agregados via `/health` ou endpoint próprio.
+- **Entrega:** counters `ridefleet_rides_total{type=local|delegated_out}`, `ridefleet_rides_delegated_in_total`; expor números ao front (Início §6.0 / KPIs §7.1).
+- **Aceite:** KPIs de locais/delegadas mostram dados reais; remove o `[SIM]` correspondente.
+
+#### T-BE6 — Estado legível de leilão/locks/circuit breaker
+- **Status:** `PENDING` · **Tamanho:** Médio-Alto · **Depende de:** Core · **Prioridade:** Baixa
+- **Arquivos:** `src/modules/delegation/*`, `src/modules/core-client/*`, novo controller de leitura.
+- **Entrega:** endpoint(s) ou eventos WS expondo propostas/locks/estado do breaker para §7.3–7.5.
+- **Aceite:** sub-telas trocam `[SIM]` por real onde o Core permitir.
+- **Armadilhas:** boa parte depende do contrato do Core (`BLOCKED_BY_CORE`); fazer o que for local primeiro.
+
+---
+
+### 15.3 FASE 3 — Integração e troca de [SIM] por real
+
+#### T-FE8 — Tempo real (WebSocket) no front
+- **Status:** `PENDING` · **Tamanho:** Médio · **Depende de:** **T-BE1** (`BLOCKED_BY_BE` até lá) · **Roda hoje?** Não
+- **Objetivo:** §8 — substituir polling por eventos empurrados, com fallback.
+- **Instalar:** `pnpm --filter @ridefleet/web add socket.io-client`
+- **Arquivos a criar:** `src/lib/socket.ts`, `src/components/ConnectionIndicator.tsx`; editar `src/context/RideContext.tsx` e `src/pages/Track.tsx`.
+- **Comportamento:** conectar ao host da API; ao ter `activeRide`, emitir `ride.subscribe {rideId}`; handler de `ride.updated` atualiza `activeRide` + item no histórico; se o socket não conectar/cair, **fallback automático para o polling** existente; `ConnectionIndicator` mostra WS vs polling.
+- **Aceite:** T5.2 completo; status muda sem recarregar; derrubar o socket não quebra a UX (cai para polling).
+- **Armadilhas:** ver nota de LB/sticky (§8) — apontar o socket para a instância correta; não duplicar updates (desligar polling quando WS ativo).
+
+#### Passes de fiação (pequenos, após as BE correspondentes)
+- **Cancelar:** habilitar o botão em T-FE4 e ligar a `POST /api/rides/:id/cancel` (após T-BE2).
+- **ETA:** remover o fallback fixo onde já vier real (após T-BE3).
+- **Federação real:** ligar `LamportTimeline` a `GET /api/rides/:id/events` (T-BE4), KPIs aos counters (T-BE5), e leilão/locks/breaker (T-BE6) — removendo os `[SIM]` correspondentes em `sim-data.ts`.
+
+---
+
+## 16. Reconciliação protótipo × spec × código
+
+Registro do que mudou ao unificar, e divergências resolvidas:
+
+1. **Marca RideFleet → RideBridge** (F7). UI usa RideBridge + logo ponte; pacotes/serviço/repo permanecem `ridefleet` (não renomear `@ridefleet/shared`, `ridefleet-client`).
+2. **Mapa** (F1). Spec sempre pediu Leaflet+OSM; o protótipo desenhou um **mapa vetorial estilizado** (SVG sem tiles). Produção **porta o estilo** (marcadores, rota, pulso do motorista, animação ambiente) para cima do **Leaflet real**. T-FE1.
+3. **Controle da Frota é `[REAL]`** — confirmado: todos os endpoints de driver existem (`drivers.controller.ts`, incl. `PATCH /:id/availability`). O `IMPLEMENTATION_SPEC §7.2` ("falta endpoint OFFLINE/AVAILABLE") está **desatualizado**; atualizar lá quando T-FE6 entrar.
+4. **WebSocket** — o gateway não está só "órfão": também **não tem handler de subscribe** para o cliente entrar na sala `ride:{id}`. T-BE1 cobre os dois pontos.
+5. **Roteamento** (F8). Protótipo usa `useState('screen')`; produção usa `react-router` + `RideContext` para não perder a corrida ativa ao navegar (§5).
+6. **Painel de tweaks** (`tweaks-panel.jsx`) é ferramenta do Claude Design — **não vai para produção**. Capacidades úteis (forçar overflow, auto-avançar a saga) podem virar atalhos discretos no Controle da Frota, se desejado.
+7. **Números cosméticos** na Home/Federação (offsets `60+`/`10+`, latência "148 ms", throughput "34 req/s") são `[SIM]`. Substituir por reais (T-BE5) ou ocultar; nunca apresentar como real sem dado (§10.7).
+8. **Localidades**: protótipo usa endereços de **Patos de Minas/MG** nas sugestões; a spec original citava Viçosa/UFV. Com Leaflet real, centro inicial e sugestões são configuráveis — alinhar com a cidade da demo.
+9. **Campos do passageiro**: o protótipo simplificou para pills "Para mim/Agendar"; produção mantém **nome (obrigatório) + telefone (opcional)** reais, pois alimentam `POST /api/passengers`.
+
+---
+
+## 17. Checkpoint atual
+
+> Bloco de retomada no estilo do [`IMPLEMENTATION_SPEC §5`](IMPLEMENTATION_SPEC.md). Atualizar a cada entrega de task (§15).
+
+### Checkpoint FE-008 — T-FE7 entregue (Federação: mecanismos de SD `[DEP/SIM]`) — **Fase 1 do front FECHADA**
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** os 4 slots "em breve · T-FE7" da sidebar da Federação deram lugar às **sub-telas reais dos mecanismos de SD** (§7.2–7.5) + o card de filas locais-vs-delegadas (§7.1 `[DEP]`). Com isso a **Fase 1 do front fecha**: o Painel da Federação agora tem saúde + frota `[REAL]` (T-FE6) **e** a "sala de controle" da federação distribuída visível, com toda a parte ainda não exposta pelo backend honestamente marcada como `[SIM]`.
+- **Dados de exemplo isolados:** `apps/web/src/lib/sim-data.ts` — tudo tipado e marcado, **nada inline nos componentes**: `simLamportEvents` (+ `sortByLamport`, fallback `createdAt`; um evento com `logicalTimestamp: null` de propósito), `simAuction`, `simLocks`, `simBreakers`, `simFlowCounts`. Cada bloco traz o comentário do endpoint que o substitui (T-BE4 `GET /api/rides/:id/events`, T-BE5 counters, T-BE6 leilão/locks/breaker) — o passe de fiação (§15.3) é só trocar a fonte.
+- **Componentes em `apps/web/src/components/federation/`:**
+  - **`SdCard`** — moldura comum: ícone + título + tag REQ, **selo de honestidade "dado de exemplo · `[SIM]`"** (chip âmbar tracejado com `FlaskConical`, sempre visível) e rodapé "Vira dado real com **T-BEx**". Centraliza o critério-chave da task (§10.7) num só lugar reutilizado pelos 5 cards.
+  - **`LamportTimeline`** (§7.2 / REQ 5) — timeline ordenada por relógio de Lamport (`sortByLamport`, fallback `createdAt`), número `L{n}` em destaque (`.tnum`), `evento`, `anterior → novo` (rótulos PT-BR) e `serviceOrigin`; inclui eventos de **outros serviços** (`core-mediator`, `partner-comfortcar`, `partner-citygo`) — é o ponto do `happened-before`. Usa `activeRide?.id` como corrida de referência e marca em comentário o **ponto de troca** para `GET /api/rides/:id/events` (T-BE4).
+  - **`AuctionPanel`** (§7.3 / REQ 3) — tabela serviço/ETA/preço (BRL via `Intl.NumberFormat`), critério e **vencedor** (troféu + realce de linha); `partial`/`timeout` por cor + ícone.
+  - **`LocksTable`** (§7.4 / REQ 1) — locks por corrida `em posse`/`aguardando`/`expirado` (cor + ícone, §9.3), lease/TTL + barra de tempo restante (`role=progressbar`).
+  - **`CircuitBreakerPanel`** (§7.5 / REQ 4) — `CLOSED`/`OPEN`/`HALF-OPEN` (cor + ícone `ShieldCheck`/`ShieldAlert`/`ShieldQuestion`), contador `falhas n/limite`, timer de cooldown (OPEN) e última transição.
+  - **`QueuesCard`** (§7.1 `[DEP]`) — "locais vs delegadas (in/out)" com barra empilhada + lista. **Não duplica** as filas REAIS (entrada/saída/pendentes já estão nos KPIs de `HealthCards` — T-FE6) e deixa explícito que os counters de domínio chegam na **T-BE5**.
+- **Layout (decisão de grade):** seguindo a recomendação da task, os mecanismos saíram da sidebar de `320px` para uma **seção full-width** abaixo do bloco (Saúde + Frota). `FleetTable` agora ocupa a largura toda; `.federation__sd` tem header próprio + `.fed-grid` de 2 colunas — Queues/Lamport/Auction `wide` (1 / -1), Locks + CircuitBreaker lado a lado; coluna única sob 980px. HealthCards e Controle da Frota permanecem onde estavam.
+- **Honestidade (§10.7 / §7 / §16.7):** todo bloco `[SIM]` carrega selo visual + rodapé de dependência; **nada apresentado como real sem dado**; dados de exemplo 100% em `sim-data.ts`; o que T-FE6 entregou de `[REAL]` (HealthCards / Controle da Frota) ficou **intacto** e as filas reais **não** foram rebaixadas para `[SIM]`.
+- **Armadilhas tratadas:** cor + ícone/rótulo sempre (§9.3); PT-BR; marca "RideBridge", pacote `@ridefleet/web`, ícones `lucide-react`; **`api.ts` não editado** (tudo `[SIM]` hoje) e **nenhum endpoint novo no backend**; ponto de troca de `LamportTimeline` para `GET /api/rides/:id/events` deixado óbvio (comentário + `sortByLamport` reutilizável).
+- **Validação:** `pnpm --filter @ridefleet/web typecheck`, `lint` e `build` passam (1737 módulos).
+- **Próxima frente:** a Fase 1 do front está completa. As próximas tasks são as **backend habilitadoras** (§15.2) — `T-BE1` (WebSocket), `T-BE2` (cancelar), `T-BE4` (eventos/Lamport), `T-BE5` (counters), `T-BE6` (leilão/locks/breaker) — e depois **T-FE8** (WebSocket no front) + os **passes de fiação** (§15.3): ligar `LamportTimeline` a `GET /api/rides/:id/events`, KPIs aos counters e leilão/locks/breaker ao Core, removendo os `[SIM]` correspondentes de `sim-data.ts`.
+
+### Checkpoint FE-007 — T-FE6 entregue (Federação: Saúde + Controle da Frota `[REAL]`)
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** a rota `/federacao` deixou de ser `Placeholder` e passou a ser o **Painel da Federação** real — §7.1 (parte `[REAL]`) + §7.6 inteiro. É a **parte 100% real da Federação** e marca o ponto **"demo-ready"** (após T-FE6 o app cobre T5 inteiro com polling + Controle da Frota para encenar overflow ao vivo). `apps/web/src/pages/{Federation.tsx,Federation.css}` em grade: KPIs de saúde no topo (full-width), **Controle da Frota** à esquerda (`minmax(0,1fr)`) e **slots dos mecanismos de SD** à direita (`320px`, empilha sob 980px). A função `Placeholder` foi **removida** de `routes.tsx` (nenhuma outra rota a usava; `NotFound` mantida). Componentes em `apps/web/src/components/federation/`:
+  - **`HealthCards`** (§7.1 `[REAL]`) — lê `/health` de `useRide().health`: **Status do serviço** com **semáforo cor + ÍCONE** (§9.3: `CheckCircle2`/`AlertTriangle`/`XCircle` + `healthStatusColor`/`healthStatusLabels`), **Motoristas livres**, **Latência média** (`recentAverageLatencyMs`, ms) e **filas** (entrada/saída/pendentes). Counters de domínio "locais vs delegadas" (M4/T-BE5) **omitidos** — não fabricados (§10.7, §7.1 `[DEP]` fica para T-FE7). Estados: skeleton; erro (`!health` ou offline → cartão âmbar + retry).
+  - **`FleetTable`** (§7.6) — cabeçalho com **indicador agregado "N/M disponíveis"** (vira âmbar e dispara faixa **"frota esgotada — próximas corridas serão delegadas"** ao chegar a 0) + atalhos de demo **"Tornar todos indisponíveis"/"Restaurar frota"** (loop de `updateDriverAvailability` só nos não-BUSY); corpo com a lista de motoristas (skeleton/`EmptyState` "Nenhum motorista cadastrado"); rodapé com **`CreateDriverForm`** (nome + placa → `createDriver`; sem modelo no tipo `Driver`).
+  - **`DriverRow`** — avatar de iniciais, placa, **localização marcada `[SIM]`** (`MapPinOff`, sem GPS no backend), **LED de status** por disponibilidade (cor + rótulo `driverAvailabilityLabels`, nunca cor sozinha), **toggle** (switch `role="switch"`/`aria-checked`) alternando AVAILABLE↔OFFLINE via `updateDriverAvailability`, **desabilitado quando `BUSY`** (3 estados, não booleano), e **remoção com confirmação inline** (Remover/Cancelar).
+  - **`CreateDriverForm`** — nome (obrigatório) + placa (obrigatória, upper-case), loading no submit, limpa ao concluir.
+- **api.ts (1ª edição da task):** adicionados **`createDriver`** (POST), **`updateDriver`** (PATCH `:id`), **`updateDriverAvailability`** (PATCH `:id/availability`, corpo `{availability}`) e **`deleteDriver`** (DELETE `:id`) seguindo o helper `request<T>`. `deleteDriver` **não força `response.json()`** (trata 204/corpo vazio). `getHealth` já existia — **não duplicado**.
+- **Tempo real no `RideContext`:** cada mutação faz **`setDrivers(...)` otimista** (tabela e agregado N/M respondem na hora) **+ `refresh()`** para reconciliar `/health` — necessário porque o header (`AppHeader`) usa `health.availableDrivers` (não a lista). Resultado: **zerar a frota muda o contador no header** e **dispara o pré-aviso de delegação em Solicitar** (`availableDrivers === 0`). Operações em lote não tocam motoristas `BUSY`.
+- **Estrutura para T-FE7:** a coluna de SD traz um cartão-intro + 4 slots (Lamport/Leilão/Locks/Circuit breaker) marcados **"em breve · T-FE7"** — a grade já está pronta, mas as sub-telas `[DEP/SIM]` **não** foram implementadas (são a próxima task).
+- **Armadilhas tratadas (§7.6 / §16.3):** localização do motorista **`[SIM]`** (marcada, não apresentada como real); `availability` tratada como **3 estados** (toggle bloqueado em `BUSY`); **nada fabricado** ("locais vs delegadas" e números cosméticos omitidos, §10.7); confirmação antes de remover; nenhum endpoint novo no backend (os de driver já existiam — só faltavam em `api.ts`). Marca "RideBridge"; pacote `@ridefleet/web`; ícones `lucide-react`.
+- **Estados §9.2:** loading (`Skeleton` em KPIs e linhas enquanto `loading` e sem dados) · vazio (`EmptyState` + form de criar) · erro (`connection==='offline'` → cartão âmbar + retry) · sucesso.
+- **Validação:** `pnpm --filter @ridefleet/web typecheck`, `lint` e `build` passam (1730 módulos).
+- **Próxima task:** **T-FE7** (Federação: mecanismos de SD `[DEP/SIM]` — Lamport/leilão/locks/breaker) — preencher os slots já reservados na grade com `LamportTimeline`/`AuctionPanel`/`LocksTable`/`CircuitBreakerPanel` + cards de filas, usando dados de exemplo isolados em `src/lib/sim-data.ts` e **selo visual "dado de exemplo"** até T-BE4/5/6. Ordem da §15.0: T-FE7 fecha a Fase 1 do front.
+
+### Checkpoint FE-006 — T-FE5 entregue (Histórico de corridas)
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** a rota `/historico` deixou de ser `Placeholder` e passou a ser a tela real de **Histórico de corridas** (§6.3) — lista filtrável com marca de delegação por item + sidebar de resumo. `apps/web/src/pages/{History.tsx,History.css}` em grade de duas colunas (lista `minmax(0,1fr)` + sidebar `320px`, empilha sob 980px). Componentes em `apps/web/src/components/history/`:
+  - **`FleetTag`** — marca de frota por item, decidida por `delegationInfo(ride)` (cor + **ícone** + texto, nunca cor sozinha, §9.3): `local` laranja "Frota local RideBridge"; `in` azul / `out` âmbar "Delegada · {serviço}". Resolve a transparência de delegação no histórico (§6.3 / T5.4).
+  - **`SegTabs`** — tabs segmentadas próprias (inspiradas no `PillSelect`, mas com **chip de contagem real**), `role=tablist`/`aria-selected`: Todas | Locais | Delegadas.
+- **Lista:** lê `useRide().rides` (carregado no mount pelo `RideContext`, sem novo fetch). Por corrida: **origem → destino** com conector visual (pinos A/B + seta), **status** via `Badge` (`rideStatusColor` + dot + `rideStatusLabels` PT-BR), **horário** a partir do `createdAt` **REAL** com `Intl.DateTimeFormat('pt-BR')` (dia + hora) e **`FleetTag`**. Ordenada por `createdAt` desc.
+- **Filtros + paginação:** `SegTabs` (delegada = `delegatedFromService` **OU** `delegatedToService`); **"Carregar mais"** com paginação **client-side** (page size 10), que reinicia ao trocar de categoria.
+- **Sidebar de resumo:** tiles **Concluídas / Em trânsito / Canceladas / Total** com **contagens REAIS** derivadas de `rides` (batem com os dados — §10.7) + cartão de **transparência** linkando a `/federacao`. **Mini-mapa de atividade [SIM] não incluído** (opcional/decorativo — preferiu-se não adicionar elemento cosmético).
+- **Interação:** clicar num item → `setActiveRide(ride)` + `navigate('/acompanhar')` (§6.2). Linha como `role=button`, `tabIndex=0`, foco visível e Enter/Espaço.
+- **Estados §9.2:** loading (`Skeleton` enquanto `loading` e sem `rides`) · erro (`connection==='offline'` com lista vazia → cartão âmbar + retry `refresh`) · **vazio por categoria** (EmptyState distinto para Todas/Locais/Delegadas) · sucesso.
+- **Armadilhas tratadas (§6.3):** datas/horários do **`createdAt` real** (não os `day/at` mock do protótipo); **sem campo de "motivo de cancelamento"** no tipo `Ride` → **não fabricado** (documentado [DEP]); contagens da sidebar derivadas dos mesmos `rides` (honestidade §10.7). Marca textual "RideBridge"; pacote `@ridefleet/web`; ícones `lucide-react`; **`api.ts` não editado** (`listRides` já existia).
+- **Validação:** `pnpm --filter @ridefleet/web typecheck`, `lint` e `build` passam (1724 módulos).
+- **Próxima task:** **T-FE6** (Federação: Saúde + Controle da Frota `[REAL]`) — `GET /health` + endpoints de driver (`POST`/`PATCH`/`PATCH :id/availability`/`DELETE`, a adicionar em `api.ts`), KPIs de saúde, tabela de motoristas com toggle de disponibilidade, criar/remover, "tornar todos indisponíveis"/"restaurar"; zerar a frota reflete no header e dispara o aviso de overflow em Solicitar. Marca o ponto **"demo-ready"**. Ordem da §15.0: T-FE6 → T-FE7.
+
+### Checkpoint FE-005 — T-FE4 entregue (Acompanhar corrida ativa)
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** a rota `/acompanhar` deixou de ser o `TrackPlaceholder` e passou a ser a tela real de **Acompanhar corrida ativa** (§6.2) — a mais importante para a nota visual e para a transparência da delegação. `apps/web/src/pages/{Track.tsx,Track.css}` em grade de duas colunas (mapa protagonista `minmax(0,1fr)` + painel de acompanhamento `400px`, `height: calc(100vh - 136px)`, empilha sob 980px). Componentes em `apps/web/src/components/track/`:
+  - **`RideMap` (`mode='track'`)** com pins origem/destino [REAL], linha de rota com pulso [SIM] e **marcador do motorista interpolado [SIM]** — a página calcula a posição por `lerp(origin, destination, fraction)` com um `setInterval` (140 ms; rampa até `0.92` enquanto `IN_TRANSIT`); sob `prefers-reduced-motion` a fração é **estática** (hook `usePrefersReducedMotion` local, espelhando o da Home) e nenhum timer roda. O timer **só corre em `IN_TRANSIT`** e é encerrado em estado terminal. Honestidade: marcado como demonstrativo no código + nota flutuante "Posição do motorista simulada (demo — sem GPS real)".
+  - **`RideStatusStepper`** (saga §11): 5 passos lineares com subtítulos PT-BR e estados `done`/`current`/`idle` (conector vertical + pulso no passo atual). `CANCELLED`/`FAILED` → banner de encerramento (passos esmaecidos); `DELEGATED_OUT` → banner próprio remetendo ao badge.
+  - **`DelegationBadge`** [REAL] de `delegationInfo(ride)` — destaque visual com **cor + ícone** (nunca cor sozinha, §9.3): `in` azul "Motorista da Frota {delegatedFromService}", `out` âmbar "Procurando parceiro via {delegatedToService}" + aviso "Buscando parceiro através do Core", `local` laranja "Frota local RideBridge".
+  - **`EtaPill`** "N min · ETA" usando `ride.etaMinutes ?? 8` ([DEP] T-BE3), oculto em estado terminal.
+  - **`DriverCard`** (avatar de iniciais, nome, placa, frota por `delegationInfo`, localização [SIM]) — só quando há `assignedDriverId` resolvido em `drivers` e a corrida não delega para fora.
+  - **routebox** com origem→destino (pinos A/B) e **`DemoActions`** (`demobox` segregado, borda tracejada): Confirmar/Iniciar/Concluir habilitados conforme a state machine real (`MATCHED`/`CONFIRMED`/`IN_TRANSIT` → `confirm`/`start`/`complete`), spinner por ação; **Cancelar desabilitado** com tooltip "em breve (T-BE2)".
+- **"Simular delegação" — honestidade (§10.7):** como **não há endpoint** de simulação no backend, o toggle é tratado como ação **[SIM] do front**: renderiza uma **pré-visualização segregada** dentro do demobox (card âmbar tracejado com `DelegationBadge sim` e selo `[SIM]`) que explica que **nenhuma chamada ao backend** é feita e que a delegação real é disparada por overflow (zerar a frota no Controle da Frota + nova corrida). A transparência real do passageiro (badge no topo do painel) continua dirigida **só por dado real** — nada fabricado.
+- **Tempo real (polling):** `getRide(id)` a ~2,5s via `upsertRide` enquanto a corrida **não** for terminal (mesma lógica do `App.tsx` antigo, linhas ~74-93), parando em `isTerminal`. Transições de status/stepper/motorista animadas, sem "pulo" brusco. WebSocket fica para T-FE8.
+- **Armadilhas tratadas (§6.2):** `etaMinutes` pode ser `null` → **sempre** `?? 8`; movimento do motorista **não** apresentado como GPS real (rotulado [SIM] no mapa e no DriverCard); **Cancelar não chama endpoint inexistente** (desabilitado até T-BE2); estado terminal encerra o timer do motorista e desabilita as ações de demo; demobox visualmente segregado da UX do passageiro. `api.ts` **não** foi editado (`getRide`/`confirm`/`start`/`complete` já existiam — diverge da indicação de "não editar api.ts", que foi respeitada). Marca textual "RideBridge"; pacote `@ridefleet/web`; ícones `lucide-react`; nenhum endpoint novo.
+- **Estados §9.2:** vazio (sem `activeRide` → `EmptyState` + atalho "Pedir corrida" → `/solicitar`) · carregando (`Skeleton`) · sucesso (acompanhando) · terminal (animações encerradas + ações de demo desabilitadas).
+- **Validação:** `pnpm --filter @ridefleet/web typecheck`, `lint` e `build` passam (1720 módulos).
+- **Próxima task:** **T-FE5** (Histórico) — `GET /api/rides`, filtros Todas/Locais/Delegadas, `FleetTag`, resumo; clicar seleciona `activeRide` → `/acompanhar`. Ordem da §15.0: T-FE5 → T-FE6.
+
+### Checkpoint FE-004 — T-FE3 entregue (Solicitar corrida)
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** a rota `/solicitar` deixou de ser placeholder e passou a ser a tela real de **Solicitar corrida** (§6.1). `apps/web/src/pages/{Request.tsx,Request.css}` — `RideMap` (`mode='request'`) em **tela cheia** com **painel flutuante** (`floatpanel`) sobreposto no canto superior esquerdo (blur + `--sh-pop`, scroll interno). Origem/destino definidos por **clique no mapa** (1º clique = origem, 2º = destino, via estado `pickRole`) e por marcadores **A/B arrastáveis** (`onDrag` reaplica `lat/lng` preservando o rótulo). `apps/web/src/components/request/{AddressField.tsx,AddressField.css}` — campo de endereço com dropdown de **ações especiais** "Usar minha localização" (`navigator.geolocation`) e "Definir no mapa", **navegação por teclado ↑/↓/Enter/Esc** (Esc fecha; ARIA `combobox`/`listbox` + `aria-activedescendant`). Campos **reais** do passageiro — **Nome (obrigatório)** e **Telefone (opcional)** — alimentam `POST /api/passengers`. Contador **[REAL]** "N livres" (`health.availableDrivers`, fallback frota `AVAILABLE`). **Pré-aviso de delegação** âmbar quando `availableDrivers === 0` ou serviço `DEGRADED`. Botão primário "Solicitar corrida" com estado de loading.
+- **Fluxo de envio (ordem crítica respeitada):** `createPassenger({name, phone?})` → `requestRide({passengerId, origin, destination})` com `lat/lng` do mapa nos `GeoPoint`s → `setActiveRide(ride)` + `upsertRide(ride)` → `navigate('/acompanhar')`. A corrida criada sobrevive à navegação e aparece em Acompanhar.
+- **Armadilhas tratadas (§6.1 / §16.9):** passageiro **sempre** criado antes da corrida; **não** se assumiu geocoding — sem Nominatim, o texto digitado vira `GeoPoint.label` e a coordenada vem do clique/arrasto (rótulo de fallback = coordenada `lat, lng`); mantidos os **campos reais** de passageiro (não as pills "Para mim/Agendar" do protótipo); submit só habilita com nome + pinos de origem/destino, com hints guiando o estado vazio/preenchendo; loader usa `request-spin` (sem animação infinita sob `prefers-reduced-motion`, zerada globalmente em `base.css`). Marca textual "RideBridge"; pacote `@ridefleet/web`; ícones `lucide-react`; `tweaks-panel.jsx` não portado; **nenhum endpoint novo** (`api.ts` intacto — `createPassenger`/`requestRide` já existiam).
+- **Estados §9.2:** vazio (sem pinos → hint de clique) · preenchendo · enviando (botão em loading + desabilitado) · erro (`role=alert` + toast `danger`) · sucesso (toast `success` + transição automática para Acompanhar).
+- **Validação:** `pnpm --filter @ridefleet/web typecheck`, `lint` e `build` passam (1713 módulos).
+- **Próxima task:** **T-FE4** (Acompanhar corrida ativa) — consome `RideMap` (`mode='track'`), polling ~2,5s, saga/delegação/ETA/modo demo. Ordem da §15.0: T-FE4 → T-FE5.
+
+### Checkpoint FE-003 — T-FE2 entregue (Início / Home)
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** a rota index (`/`) deixou de ser placeholder e passou a ser a **Home real** (§6.0), o cartão de visita do RideBridge. `apps/web/src/pages/{Home.tsx,Home.css}` — hero com `BridgeMark` (72px) + wordmark "RideBridge" + frase-guia, e três atalhos: **Pedir corrida** (→ `/solicitar`), **Painel da Federação** (→ `/federacao`) e **Acompanhar corrida** (só quando há `activeRide`, → `/acompanhar`). `apps/web/src/components/home/{AmbientLayer.tsx,AmbientLayer.css}` — camada de fundo decorativa (`aria-hidden`, `pointer-events:none`): hubs de frota (central grafite + 5 parceiros laranja) ligados por arcos quadráticos tracejados, com **pacotes de delegação** em `--urban-teal` percorrendo os arcos via CSS `offset-path` + `@keyframes ambient-flow` (sentidos de saída/volta, durações e atrasos desencontrados). **Saúde `[REAL]`** lida de `useRide().health` (carregado no mount pelo `RideContext`): cards de *Status do serviço* (`Badge` com `healthStatusColor`/`healthStatusLabels`) e *Motoristas disponíveis* (`availableDrivers`).
+- **Armadilhas tratadas (§15.1 / §10.7 / §16.7):** `prefers-reduced-motion` **zera a animação** — hook `usePrefersReducedMotion` deixa de renderizar os pacotes animados (degradam para dots estáticos no arco) e há media query em `AmbientLayer.css` como backstop (nenhuma animação infinita roda). **Nenhuma métrica fabricada**: locais/delegadas, latência cosmética e throughput foram **ocultados** (sem os offsets `60+`/`10+` nem "148 ms"/"34 req/s" do protótipo). Estados §9.2 cobertos: loading → `Skeleton`, saúde indisponível (`!health` ou `connection==='offline'`) → cartão âmbar com botão "Tentar de novo" (`refresh`). `getHealth()` já existia em `api.ts` desde T-FE0, então **`api.ts` não precisou de edição** (diverge da indicação original da task, registrado na evidência). Marca textual "RideBridge", pacote `@ridefleet/web`, ícones `lucide-react`; `tweaks-panel.jsx` não portado; nenhum endpoint novo.
+- **Validação:** `pnpm --filter @ridefleet/web typecheck`, `lint` e `build` passam (1662 módulos).
+- **Próxima task:** **T-FE3** (Solicitar corrida) — já pode consumir o `RideMap` (`mode='request'`). Ordem da §15.0: T-FE3 → T-FE4.
+
+### Checkpoint FE-002 — T-FE1 entregue (RideMap Leaflet+OSM)
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** componente de mapa **real** `RideMap` (Leaflet + OpenStreetMap, decisão F1), reutilizável por Solicitar (T-FE3) e Acompanhar (T-FE4). `apps/web/src/components/map/RideMap.tsx` (mapa + cliques + arrasto + rota + reenquadramento `AutoFit`), `markers.ts` (ícones A/B/motorista via `L.divIcon`, sem assets), `RideMap.css` (pinos "gota" laranja/grafite, motorista com pulso teal, rota com pulso tracejado, ajustes dos controles/attribution ao design system §10). Props `origin?/destination?/driver?` (GeoPoint), `mode: 'request'|'track'`, callbacks `onPick(point)`/`onDrag(role, point)`. Centro/zoom default na **cidade da demo (Patos de Minas/MG, §16.8)**. Deps adicionadas: `leaflet`, `react-leaflet@5` (compat. React 19), `@types/leaflet`.
+- **Armadilhas tratadas (§15.1):** `import 'leaflet/dist/leaflet.css'` obrigatório (presente); ícones default do Leaflet evitados via `L.divIcon` 100% HTML/CSS (não quebram sob Vite e casam com a marca); cor da `Polyline` como hex literal (`stroke` SVG não resolve CSS var); movimento do motorista marcado como `[SIM]` no código (não há GPS no backend); sem Mapbox/Google e sem token/billing.
+- **Validação:** `pnpm --filter @ridefleet/web typecheck`, `lint` e `build` passam. Componente ainda **não montado em rota** — será consumido por T-FE3 (`mode='request'`) e T-FE4 (`mode='track'`).
+- **Próxima task:** **T-FE2** (Início/Home) ou direto **T-FE3** (Solicitar — já pode usar o `RideMap`). Ordem recomendada da §15.0: T-FE2 → T-FE3 → T-FE4.
+
+### Checkpoint FE-001 — T-FE0 entregue (fundação)
+
+- **Data:** 2026-06-04
+- **Branch:** `feat/front-end`
+- **Responsável:** Julio Cezar
+- **O que entrou:** `apps/web` deixou de ser SPA de tela única. Agora há shell roteado (`react-router-dom`) com header persistente (nav §5 + health-pill que lê `/health`), estado global `RideContext` (`activeRide`/`rides`/`drivers`/`health`/`connection`, carga no mount via `Promise.allSettled`), design system RideBridge (tokens §10.2–10.4 em `styles/tokens.css`, base/reset + Inter + `prefers-reduced-motion` em `styles/base.css`), primitivos `ui/*`, `BridgeMark` SVG, `lib/labels.ts` (rótulos PT-BR + `delegationInfo`). Rotas `/`, `/solicitar`, `/acompanhar`, `/historico`, `/federacao` com **placeholders** — `activeRide` sobrevive à navegação.
+- **Validação:** `pnpm --filter @ridefleet/web typecheck`, `lint` e `build` passam.
+- **Próxima task:** **T-FE1** (`RideMap` Leaflet+OSM) — pré-requisito de T-FE3/T-FE4.
+
+### Checkpoint FE-000 — Spec de front unificada (protótipo + spec + código)
+
+- **Data de criação:** 2026-06-04
+- **Branch atual:** `feat/front-end`
+- **Último commit relevante:** `073f716 — fix(ci): sincroniza pnpm-lock e build do Docker`
+- **Responsável:** Julio Cezar
+- **Semana do cronograma:** Semana 4 (Front-end, 29/05–04/06) → início da Semana 5
+
+#### Resumo técnico do estado do front
+
+Existe uma prototipação aprovada (Claude Design, bundle `RideFleet-handoff/ridefleet/project`) com 5 telas (Home, Request, Track, History, Federation), design system próprio (marca **RideBridge**, tokens em `app.css`/`screens.css`) e mecânicas de demo. Esta spec **unifica** essa prototipação com a spec funcional e com a realidade do código. O front **real** em `apps/web` ainda é a SPA de **tela única** `App.tsx` (formulário + status + histórico, polling 2,5s, transparência de delegação textual, botões manuais de saga) — nada do design novo foi integrado ainda. Backend tem todos os endpoints REST de passageiro/motorista/corrida/health; WebSocket gateway existe mas **órfão e sem subscribe**.
+
+#### Decisões registradas nesta unificação
+
+- **F1** Mapa Leaflet+OSM (porta o estilo do SVG do protótipo).
+- **F4** Direção visual FECHADA (§10 concreta).
+- **F7** Marca RideBridge na UI, `ridefleet` técnico.
+- **F8** react-router + `RideContext` (substitui `useState('screen')`).
+- Ver §16 para as 9 divergências reconciliadas.
+
+#### Pendências críticas (para começar a implementar)
+
+1. **T-FE0** é a fundação — destrava todas as outras telas. Começar por ela.
+2. **T-FE1** (mapa) é pré-requisito de T-FE3/T-FE4.
+3. No backend, **T-BE1/T-BE2/T-BE4** são prioritárias (tempo real, cancelar, eventos/Lamport).
+4. Nenhuma task de front está bloqueada por backend **exceto T-FE8** (requer T-BE1).
+
+#### Riscos abertos
+
+- **WebSocket via LB sem sticky session** (`VITE_API_BASE_URL=:8080`) — pode exigir `ip_hash` ou conexão direta `:3000` (§8).
+- **Counters de domínio ausentes** — KPIs de locais/delegadas ficam `[SIM]` até T-BE5.
+- **Leilão/locks/breaker** dependem do contrato do Core (`BLOCKED_BY_CORE`) — T-BE6.
+- **Geocoding inexistente** — autocomplete textual fica como rótulo até decidir Nominatim (opcional).
+- **Ícones default do Leaflet quebram sob Vite** — armadilha conhecida em T-FE1.
+
+#### Próximas ações recomendadas (prioridade)
+
+1. **Julio:** implementar **T-FE0** (fundação) numa sessão dedicada; depois T-FE1.
+2. **Backend (Luiz/Hercules/Arthur):** em paralelo, **T-BE1**, **T-BE2**, **T-BE4**.
+3. Seguir a ordem da §15.0 (1 task por sessão) até T-FE6 (ponto "demo-ready"), depois Federação `[SIM]` (T-FE7).
+4. Integrar tempo real (**T-FE8**) após T-BE1 e fazer os passes de fiação (§15.3).
+5. A cada task concluída: atualizar o `Status` na §15, este checkpoint, e o `IMPLEMENTATION_SPEC §8`.
+
+#### Arquivos relevantes analisados
+
+- Protótipo: `RideFleet-handoff/ridefleet/project/{Shell,Home,Request,Track,History,Federation,Map,lib,tweaks-panel}.jsx`, `app.css`, `screens.css`, `RideFleet Web.html`.
+- Front atual: `apps/web/src/{App.tsx, api.ts, main.tsx, styles.css}`, `apps/web/{package.json, vite.config.ts, .env}`.
+- Backend: `apps/api/src/modules/{drivers,rides,realtime}/*` (controllers + gateway), `passengers`, `health`.
+- Tipos: `packages/shared/src/index.ts`.
+- Specs: `docs/specs/{PROJECT_SPEC,IMPLEMENTATION_SPEC}.md`.

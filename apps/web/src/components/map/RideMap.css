@@ -1,0 +1,139 @@
+/* RideMap — estilo dos marcadores/rota portado do protótipo (SVG) para cima
+   do Leaflet real (decisão F1 / §16.2). Coerente com a marca RideBridge (§10). */
+
+.ridemap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--track);
+}
+
+.ridemap__canvas {
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+}
+
+/* Tipografia/contraste dos controles e attribution do Leaflet (§10). */
+.ridemap .leaflet-container {
+  font-family: var(--font);
+  background: var(--canvas);
+}
+.ridemap .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+}
+.ridemap .leaflet-bar a {
+  color: var(--ink);
+  border-radius: 0;
+}
+.ridemap .leaflet-bar {
+  border-radius: var(--r-ctrl);
+  overflow: hidden;
+  box-shadow: var(--sh-2);
+}
+
+/* O divIcon não deve ter fundo/borda próprios. */
+.ridemap-divicon {
+  background: transparent;
+  border: 0;
+}
+
+/* ---- Pino A/B (gota) ---- */
+.ridemap-pin {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  box-shadow: var(--sh-2);
+}
+.ridemap-pin__label {
+  transform: rotate(45deg);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+}
+.ridemap-pin--origin {
+  background: var(--bridge-orange, #f04e23);
+}
+.ridemap-pin--destination {
+  background: var(--graphite, #1f2328);
+}
+
+/* ---- Marcador do motorista ([SIM]) ---- */
+.ridemap-driver {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+.ridemap-driver__dot {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--urban-teal, #17afa5);
+  border: 2px solid #fff;
+  box-shadow: var(--sh-2);
+}
+.ridemap-driver__pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--urban-teal, #17afa5);
+  opacity: 0.55;
+  animation: ridemap-pulse 1.8s var(--ease, ease-out) infinite;
+}
+@keyframes ridemap-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* ---- Rota ---- */
+.ridemap__route {
+  stroke-linecap: round;
+}
+/* Pulso da rota no modo track (§6.2) — tracejado em movimento. */
+.ridemap__route--pulse {
+  stroke-dasharray: 1 12;
+  animation: ridemap-route-flow 1.4s linear infinite;
+}
+@keyframes ridemap-route-flow {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+
+/* Acessibilidade: respeita prefers-reduced-motion (§9.3 / §10.4). */
+@media (prefers-reduced-motion: reduce) {
+  .ridemap-driver__pulse,
+  .ridemap__route--pulse {
+    animation: none;
+  }
+  .ridemap-driver__pulse {
+    opacity: 0;
+  }
+}

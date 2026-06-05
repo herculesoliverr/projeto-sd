@@ -1,0 +1,978 @@
+/* Painel da Federação (§7.1 [REAL] + §7.6) — KPIs de saúde no topo, Controle da
+   Frota à esquerda e slots dos mecanismos de SD (T-FE7) à direita. Estilos do
+   feature inteiro co-locados (HealthCards/FleetTable/DriverRow/CreateDriverForm),
+   espelhando o padrão de History.css e Track.css. */
+
+.federation {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+
+/* ---- Cabeçalho ---- */
+.federation__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.federation__head-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  color: var(--ink);
+}
+.federation__head-title > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--bridge-orange);
+}
+.federation__head-title h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.federation__head-title p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.federation__links {
+  display: inline-flex;
+  gap: 8px;
+}
+.federation__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color 140ms var(--ease),
+    color 140ms var(--ease);
+}
+.federation__link:hover {
+  border-color: color-mix(in srgb, var(--urban-teal) 45%, var(--border));
+  color: var(--ink);
+}
+.federation__link svg {
+  flex: none;
+  color: var(--urban-teal);
+}
+
+/* ---- KPIs de saúde (§7.1 [REAL]) ---- */
+.fed-health {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.fed-kpi {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.fed-kpi--status {
+  border-left: 4px solid var(--kpi-color, var(--border));
+}
+.fed-kpi__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--r-ctrl);
+  background: color-mix(in srgb, var(--kpi-color, var(--muted)) 14%, var(--surface));
+  color: var(--kpi-color, var(--muted));
+}
+.fed-kpi__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.fed-kpi__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fed-kpi__value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+.fed-kpi__unit {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 3px;
+}
+.fed-health__legend {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fed-health__legend svg {
+  flex: none;
+  color: var(--success);
+}
+.fed-health__legend code,
+.fed-health__error code {
+  font-size: 11.5px;
+}
+
+.fed-health__error {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--border));
+}
+.fed-health__error > svg {
+  flex: none;
+  color: var(--amber);
+}
+.fed-health__error-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+}
+.fed-health__error-text strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+.fed-health__error-text span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---- Seção full-width dos mecanismos de SD (§7.2–7.5 + §7.1 filas) ---- */
+.federation__sd {
+  display: grid;
+  gap: 14px;
+}
+.federation__sd-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-top: 4px;
+}
+.federation__sd-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: var(--r-ctrl);
+  background: color-mix(in srgb, var(--delegated) 12%, var(--surface));
+  color: var(--delegated);
+}
+.federation__sd-head h2 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.federation__sd-head p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+  max-width: 70ch;
+}
+.federation__sd-head code {
+  font-size: 11.5px;
+}
+
+.fed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+/* ---- Controle da Frota (§7.6) ---- */
+.fleet {
+  display: grid;
+  overflow: hidden;
+}
+.fleet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.fleet__head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink);
+}
+.fleet__head-title > svg {
+  color: var(--bridge-orange);
+}
+.fleet__head-title h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.fleet__count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 600;
+}
+.fleet__count strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+.fleet__count.is-exhausted {
+  background: color-mix(in srgb, var(--amber) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
+  color: var(--amber);
+}
+.fleet__demo {
+  display: inline-flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fleet__overflow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 18px;
+  background: color-mix(in srgb, var(--amber) 12%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--amber) 30%, var(--border));
+  color: color-mix(in srgb, var(--amber) 70%, var(--ink));
+  font-size: 13px;
+  font-weight: 600;
+}
+.fleet__overflow svg {
+  flex: none;
+  color: var(--amber);
+}
+
+.fleet__body {
+  padding: 10px 18px;
+}
+.fleet__empty {
+  padding: 18px 0;
+}
+.fleet__rows {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+/* ---- Linha de motorista ---- */
+.fleet-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.fleet-row--skeleton {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.fleet-row__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--graphite) 10%, var(--surface));
+  color: var(--graphite);
+  font-size: 13px;
+  font-weight: 700;
+}
+.fleet-row__id {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.fleet-row__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fleet-row__plate {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.fleet-row__location {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fleet-row__location svg {
+  flex: none;
+}
+.fleet-row__avail {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.fleet-row__led {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--led-color, var(--muted));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--led-color, var(--muted)) 18%, transparent);
+}
+
+/* ---- Toggle de disponibilidade (switch acessível) ---- */
+.fed-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease),
+    color 140ms var(--ease);
+}
+.fed-toggle:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--bridge-orange) 40%, var(--border));
+}
+.fed-toggle:focus-visible {
+  outline: 2px solid var(--bridge-orange);
+  outline-offset: 2px;
+}
+.fed-toggle.is-on {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+}
+.fed-toggle.is-locked,
+.fed-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.fed-toggle__track {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  flex: none;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  transition: background 140ms var(--ease);
+}
+.fed-toggle.is-on .fed-toggle__track {
+  background: var(--success);
+}
+.fed-toggle__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--sh-1);
+  transition: transform 140ms var(--ease);
+}
+.fed-toggle.is-on .fed-toggle__knob {
+  transform: translateX(12px);
+}
+.fed-toggle__text {
+  min-width: 70px;
+  text-align: left;
+}
+
+/* ---- Remover (com confirmação inline) ---- */
+.fleet-row__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-ctrl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease),
+    color 140ms var(--ease);
+}
+.fleet-row__remove:hover {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  color: var(--danger);
+}
+.fleet-row__remove:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+.fleet-row__confirm {
+  display: inline-flex;
+  gap: 6px;
+}
+.fleet-row__confirm-yes,
+.fleet-row__confirm-no {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: var(--r-ctrl);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.fleet-row__confirm-yes {
+  background: var(--danger);
+  color: #fff;
+}
+.fleet-row__confirm-yes:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.fleet-row__confirm-no {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+/* ---- Cadastrar motorista ---- */
+.fleet__foot {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--canvas) 60%, var(--surface));
+}
+.fleet__foot-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.fed-create {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fed-create__fields {
+  display: flex;
+  gap: 12px;
+  flex: 1;
+  min-width: 240px;
+  flex-wrap: wrap;
+}
+.fed-field {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 130px;
+}
+.fed-field__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fed-field__input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--r-ctrl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  transition: border-color 140ms var(--ease);
+}
+.fed-field__input:focus-visible {
+  outline: none;
+  border-color: var(--bridge-orange);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bridge-orange) 18%, transparent);
+}
+
+/* ================================================================== */
+/* Sub-telas de SD ([SIM]) — moldura SdCard + Lamport/Leilão/Locks/    */
+/* Breaker/Filas. Honestidade: todo card traz o selo "dado de exemplo".*/
+/* ================================================================== */
+
+/* ---- Moldura comum (SdCard) ---- */
+.sd-card {
+  display: grid;
+  align-content: start;
+  overflow: hidden;
+}
+.sd-card--wide {
+  grid-column: 1 / -1;
+}
+.sd-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sd-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--r-ctrl);
+  background: color-mix(in srgb, var(--graphite) 8%, var(--surface));
+  color: var(--graphite);
+}
+.sd-card__titles {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.sd-card__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.sd-card__req {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  white-space: nowrap;
+}
+/* Selo de honestidade — sempre visível, ícone + texto (§10.7). */
+.sd-card__sim {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--amber) 14%, var(--surface));
+  border: 1px dashed color-mix(in srgb, var(--amber) 55%, var(--border));
+  color: color-mix(in srgb, var(--amber) 75%, var(--ink));
+  font-size: 11px;
+  font-weight: 600;
+}
+.sd-card__sim svg {
+  flex: none;
+}
+.sd-card__sim code {
+  font-size: 10px;
+  font-weight: 700;
+}
+.sd-card__body {
+  padding: 14px 16px;
+}
+.sd-card__dep {
+  padding: 9px 16px;
+  border-top: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--canvas) 55%, var(--surface));
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.sd-card__dep strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- §7.2 Lamport ---- */
+.lamport__hint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.lamport__hint code {
+  font-size: 11px;
+}
+.lamport__ride {
+  color: var(--delegated);
+}
+.lamport {
+  display: grid;
+  gap: 0;
+  list-style: none;
+}
+.lamport__row {
+  display: grid;
+  grid-template-columns: 44px 16px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+.lamport__clock {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bridge-orange);
+  text-align: right;
+  padding-top: 1px;
+  white-space: nowrap;
+}
+.lamport__clock.is-empty {
+  color: var(--muted);
+}
+.lamport__line {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+.lamport__line::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--track);
+}
+.lamport__row:first-child .lamport__line::before {
+  top: 7px;
+}
+.lamport__row:last-child .lamport__line::before {
+  bottom: calc(100% - 9px);
+}
+.lamport__dot {
+  position: relative;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--bridge-orange);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bridge-orange) 18%, transparent);
+}
+.lamport__body {
+  display: grid;
+  gap: 3px;
+  padding-bottom: 16px;
+  min-width: 0;
+}
+.lamport__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lamport__event {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.lamport__origin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.lamport__origin svg {
+  flex: none;
+}
+.lamport__transition {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lamport__transition svg {
+  flex: none;
+  color: var(--muted);
+}
+.lamport__next {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lamport__time {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- §7.3 Leilão ---- */
+.auction__criterion {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.auction__criterion strong {
+  color: var(--ink);
+}
+.auction {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.auction th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.auction td {
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+}
+.auction tr:last-child td {
+  border-bottom: none;
+}
+.auction__num {
+  text-align: right;
+}
+.auction tr.is-winner {
+  background: color-mix(in srgb, var(--success) 8%, transparent);
+}
+.auction__partner {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.auction__trophy {
+  color: var(--success);
+  flex: none;
+}
+.auction__winner-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--success);
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+}
+
+/* ---- §7.4 Locks ---- */
+.locks {
+  display: grid;
+  gap: 14px;
+  list-style: none;
+}
+.locks__row {
+  display: grid;
+  gap: 7px;
+}
+.locks__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.locks__ride {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.locks__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.locks__owner {
+  font-weight: 600;
+}
+.locks__lease {
+  white-space: nowrap;
+}
+.locks__bar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  overflow: hidden;
+}
+.locks__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--lock-color, var(--muted));
+  transition: width 200ms var(--ease);
+}
+
+/* ---- §7.5 Circuit breaker ---- */
+.breaker {
+  display: grid;
+  gap: 14px;
+  list-style: none;
+}
+.breaker__row {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.breaker__row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.breaker__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.breaker__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.breaker__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.breaker__cooldown {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--danger);
+  font-weight: 600;
+}
+.breaker__cooldown svg {
+  flex: none;
+}
+.breaker__history {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---- §7.1 Filas (locais vs delegadas) ---- */
+.queues__note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.queues__bar {
+  display: flex;
+  height: 10px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--track);
+  margin-bottom: 12px;
+}
+.queues__bar-seg {
+  height: 100%;
+}
+.queues {
+  display: grid;
+  gap: 9px;
+  list-style: none;
+}
+.queues__row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.queues__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--r-ctrl);
+  background: color-mix(in srgb, var(--flow-color, var(--muted)) 14%, var(--surface));
+  color: var(--flow-color, var(--muted));
+}
+.queues__label {
+  flex: 1;
+  font-size: 13px;
+  color: var(--ink);
+}
+.queues__value {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* ---- Spinner de ações ---- */
+.fed-spin {
+  animation: fed-spin 0.8s linear infinite;
+}
+@keyframes fed-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Telas estreitas: a grade de SD vira coluna única; a linha de motorista quebra (§9.3). */
+@media (max-width: 980px) {
+  .fed-grid {
+    grid-template-columns: 1fr;
+  }
+  .sd-card--wide {
+    grid-column: auto;
+  }
+}
+@media (max-width: 720px) {
+  .fleet-row {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+  .fleet-row__location {
+    grid-column: 2 / -1;
+  }
+}

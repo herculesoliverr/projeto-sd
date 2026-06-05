@@ -1,0 +1,121 @@
+/* Home / Início (§6.0) — hero + animação ambiente + saúde [REAL] + atalhos. */
+
+.home {
+  display: grid;
+  gap: 28px;
+}
+
+/* ---- Hero ---- */
+.home-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: radial-gradient(120% 130% at 50% 0%, var(--tint) 0%, var(--surface) 60%);
+  box-shadow: var(--sh-1);
+  min-height: 380px;
+  display: grid;
+  place-items: center;
+  padding: 56px 24px;
+}
+
+.home-hero__content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  max-width: 640px;
+}
+
+.home-hero__mark {
+  filter: drop-shadow(var(--sh-1));
+}
+
+.home-hero__title {
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.home-hero__tagline {
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: 540px;
+}
+
+.home-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* ---- Snapshot de saúde ---- */
+.home-snapshot__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.home-snapshot__tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--urban-teal);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.home-snapshot__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.home-stat {
+  display: grid;
+  gap: 10px;
+}
+.home-stat__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.home-stat__value {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.home-snapshot__error {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 40%, var(--border));
+}
+.home-snapshot__error-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+}
+.home-snapshot__error-text strong {
+  color: var(--ink);
+}
+.home-snapshot__error-text span {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .home-hero__title {
+    font-size: 34px;
+  }
+}

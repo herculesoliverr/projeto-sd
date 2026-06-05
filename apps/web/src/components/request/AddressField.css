@@ -1,0 +1,111 @@
+/* AddressField (§6.1) — campo de endereço com dropdown de ações especiais.
+   Geocoding é opcional [DEP]: o texto vira rótulo; o pino vem do mapa. */
+
+.addr {
+  position: relative;
+  display: grid;
+  gap: 6px;
+}
+
+.addr__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.addr__control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  min-height: 42px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctrl);
+  transition: border-color 140ms var(--ease);
+}
+.addr__control:focus-within {
+  border-color: var(--bridge-orange);
+}
+
+.addr__marker {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--addr-accent, var(--muted));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  flex: none;
+}
+
+.addr__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  padding: 8px 0;
+  font-size: 15px;
+}
+.addr__input::placeholder {
+  color: var(--muted);
+}
+
+.addr__pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--success);
+}
+
+/* ---- Dropdown ---- */
+.addr__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh-pop);
+}
+
+.addr__opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--r-ctrl);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+.addr__opt.is-active {
+  background: var(--tint);
+  color: var(--bridge-orange);
+}
+.addr__opt svg {
+  color: var(--bridge-orange);
+}
+
+.addr__hint {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
