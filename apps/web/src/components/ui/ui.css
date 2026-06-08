@@ -23,14 +23,14 @@
 }
 
 .ui-btn--primary {
-  background: var(--primary);
+  background: var(--btn-primary-bg);
   color: #fff;
 }
 .ui-btn--primary:not(:disabled):hover {
-  background: var(--primary-hover);
+  background: var(--btn-primary-bg-hover);
 }
 .ui-btn--primary:not(:disabled):active {
-  background: var(--primary-press);
+  background: var(--btn-primary-bg-press);
 }
 
 .ui-btn--secondary {
@@ -96,7 +96,9 @@
   font-weight: 600;
   line-height: 1;
   border: 1px solid color-mix(in srgb, var(--badge-color, var(--muted)) 35%, transparent);
-  color: var(--badge-color, var(--ink));
+  /* Texto escurecido p/ WCAG AA 4.5:1 sobre a tinta clara (§9.3): hue preservado,
+     dot/borda/fundo seguem na cor de marca vívida. */
+  color: color-mix(in srgb, var(--badge-color, var(--ink)) 58%, var(--ink));
   background: color-mix(in srgb, var(--badge-color, var(--muted)) 12%, var(--surface));
 }
 .ui-badge__dot {

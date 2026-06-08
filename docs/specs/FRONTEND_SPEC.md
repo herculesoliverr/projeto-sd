@@ -1088,3 +1088,189 @@ Existe uma prototipação aprovada (Claude Design, bundle `RideFleet-handoff/rid
 - Backend: `apps/api/src/modules/{drivers,rides,realtime}/*` (controllers + gateway), `passengers`, `health`.
 - Tipos: `packages/shared/src/index.ts`.
 - Specs: `docs/specs/{PROJECT_SPEC,IMPLEMENTATION_SPEC}.md`.
+
+---
+
+## 18. Testes — caça a bugs do que foi entregue (§15)
+
+> Bloco vivo de **tasks de teste**, no mesmo espírito da §15. O objetivo **não é cobertura por cobertura**, e sim **encontrar bugs reais** no que as Fases 1–3 entregaram (front `apps/web` + backend habilitadoras `apps/api`), antes dos ajustes finos. Cada task abaixo é um briefing autossuficiente; status segue a mesma convenção da §15.
+>
+> **Por que agora:** o Checkpoint FE-009 fechou a Fase 3 com a ressalva ⚠️ *"smoke test de runtime NÃO executado — Docker fora do ar"*. Vários defeitos só aparecem com a stack no ar (contratos HTTP front×back, ordenação real, ciclo de vida da corrida, WebSocket). Esta seção sobe o ambiente e exercita esses caminhos.
+
+### 18.0 Estratégia em camadas
+
+| Camada | Onde | Precisa de infra? | O que pega |
+|--------|------|-------------------|------------|
+| **L1 — Unidade (puro)** | `apps/api/src/**/*.spec.ts`, `apps/web/src/**/*.spec.ts` | Não | Lógica de algoritmo: state machine, política de overflow, ETA (haversine), ordenação de Lamport, circuit breaker, handlers do gateway, rótulos/`delegationInfo`, contrato do `api.ts`. |
+| **L2 — E2E / contrato HTTP** | `apps/api/test/e2e/*.e2e-spec.ts` | **Sim** (Postgres + Redis + API no ar) | Fiação real: ciclo de vida da corrida, cancelamento, ETA populado no match, `:id/events` ordenado, `/stats`, federação, **contrato de rotas que o front consome** (`api.ts`), push por WebSocket. |
+
+Runner: **Vitest** (já é a base do repo). L1 roda no `pnpm test` (sem infra). L2 roda em `pnpm --filter @ridefleet/api test:e2e` (config dedicada `vitest.e2e.config.ts`, exige a stack no ar).
+
+### 18.1 Ambiente de teste (subir antes do L2)
+
+> A camada de dados estava **fora do ar** (containers `postgres`/`redis` `Exited`), o que mantinha `api-1`/`api-2` em *crash loop*. Runbook confirmado para L2:
+
+```bash
+# 1. rede externa que o compose espera
+docker network create infra_ridefleet-net           # idempotente; ignore se já existe
+
+# 2. só a camada de dados (a API roda local, mais controlável para teste)
+docker compose -f infra/compose/docker-compose.yml up -d postgres redis
+
+# 3. schema no Postgres local
+DATABASE_URL="postgresql://ridefleet:ridefleet@localhost:5432/ridefleet" \
+  pnpm --filter @ridefleet/api db:push
+
+# 4. API local em :3000 (Core NÃO precisa estar no ar — o breaker degrada de propósito)
+npx turbo run build --filter=@ridefleet/api
+( cd apps/api && DATABASE_URL="postgresql://ridefleet:ridefleet@localhost:5432/ridefleet" \
+  REDIS_HOST=localhost REDIS_PORT=6379 PORT=3000 node dist/main.js )
+
+# 5. confirmar
+curl -s http://localhost:3000/health      # → 200 {"status":"DEGRADED",...} (DEGRADED só por 0 motoristas)
+```
+
+> **Nota:** sem Core no ar, `CORE_BASE_URL` aponta para um host inexistente — esperado. O registro inicial falha (apiKey nula), o breaker contabiliza a falha e os leilões de saída resultam em `DelegationAttempt` `FAILED`. É justamente o cenário que os testes de delegação/breaker validam.
+
+### 18.2 Tasks de teste
+
+#### T-QA1 — Unidade backend: máquina de estados + overflow (reforço)
+- **Status:** `DONE` · **Camada:** L1 · **Arquivos:** `apps/api/src/modules/rides/ride-state.spec.ts` (estende).
+- **Entrega:** matriz completa de transições válidas/invalidas; `isTerminalRideStatus`; `DELEGATED_OUT → {REQUESTED,FAILED}` e a rejeição explícita de `DELEGATED_OUT → CANCELLED` (regra de compensação via Core, §T-BE2); `FAILED → REQUESTED` (re-fila). Overflow: limiar de fila (`maxPendingRides=5`), latência degradada (`degradedAverageLatencyMs=1000`) e `availableDrivers===0`.
+- **Aceite:** todas as arestas do `allowedTransitions` cobertas (positiva e negativa).
+
+#### T-QA2 — Unidade backend: ETA (haversine) `[T-BE3]`
+- **Status:** `DONE` · **Camada:** L1 · **Arquivos:** extrair helpers puros de `rides.service.ts` para `apps/api/src/modules/rides/eta.ts` (refactor sem mudança de comportamento) + `eta.spec.ts`.
+- **Entrega:** `haversineKm` (distância conhecida ~ Patos de Minas, tolerância) e retorno `null` quando falta `lat/lng`/`NaN`; `estimateEtaMinutes` cai no default 8 sem coords e quando distância degenera (`0`/`NaN`), arredonda e nunca retorna `≤ 0`.
+- **Armadilha:** `origin/destination` são `Json` frouxos (`as any`) — testar com pontos só-rótulo (sem coords) e com coords parciais.
+
+#### T-QA3 — Unidade backend: ordenação de Lamport `[T-BE4]`
+- **Status:** `DONE` · **Camada:** L1 · **Arquivos:** extrair o comparador de `getRideEvents` para `apps/api/src/modules/rides/ride-event-sort.ts` + `ride-event-sort.spec.ts`.
+- **Entrega:** ordenação **numérica** (não lexicográfica: `"10"` depois de `"2"`); eventos **com** relógio antes dos **sem** relógio (`null`); empate cai em `createdAt`. Critério idêntico ao antigo `sortByLamport` do front.
+
+#### T-QA4 — Unidade backend: gateway WebSocket (subscribe/emit)
+- **Status:** `DONE` · **Camada:** L1 · **Arquivos:** `apps/api/src/modules/realtime/ride-status.gateway.spec.ts`.
+- **Entrega:** `handleSubscribe` faz `join('ride:{id}')` e ACK `{ok:true}`; aceita `{rideId}` **e** id nu; rejeita vazio (`ok:false`); `handleUnsubscribe` faz `leave`; `emitRideUpdated` chama `server.to('ride:{id}').emit('ride.updated', payload)` (com servidor fake) e **não quebra** se `server` indefinido.
+
+#### T-QA5 — Unidade frontend: rótulos, `delegationInfo`, contrato do `api.ts`
+- **Status:** `DONE` · **Camada:** L1 · **Arquivos:** `apps/web/vitest.config.ts` (novo, env `node`), `apps/web/src/lib/labels.spec.ts`, `apps/web/src/api.spec.ts`.
+- **Entrega:** `delegationInfo` respeita a prioridade **in → out → local**; `isTerminal`; mapas de rótulo/cor cobrem todos os `RideStatus`/`ServiceHealthStatus`/`DriverAvailability`. `api.ts`: `fetch` mockado verifica **path + método + corpo** de cada método (incl. `cancelRide` com/sem `reason`, `deleteDriver` tolerando 204, lançar em `!response.ok`).
+- **Valor:** o `api.spec.ts` documenta os paths que o front realmente chama — base do contrato verificado em **T-QA8**.
+
+#### T-QA6 — E2E: ciclo de vida da corrida + ETA + eventos
+- **Status:** `DONE` · **Camada:** L2 · **Arquivos:** `apps/api/test/e2e/rides.e2e-spec.ts` (+ `vitest.e2e.config.ts`, script `test:e2e`).
+- **Entrega:** criar passageiro → motorista → corrida com coords → assertar `MATCHED` + `assignedDriverId` + **`etaMinutes` real** (> 0, coerente com haversine); `confirm`/`start`/`complete` seguem a saga e liberam o motorista (`AVAILABLE`) no fim; `GET /api/rides/:id/events` volta ordenado por Lamport; transição inválida → **400**.
+- **Aceite:** cada passo confere o `Ride` retornado e o efeito colateral (motorista, evento).
+
+#### T-QA7 — E2E: cancelamento `[T-BE2]` + overflow→delegação `[T-BE5]`
+- **Status:** `DONE` · **Camada:** L2 · **Arquivos:** `apps/api/test/e2e/cancel-delegation.e2e-spec.ts`.
+- **Entrega:** `POST /api/rides/:id/cancel` em corrida não-terminal → `CANCELLED` + motorista liberado; cancelar **terminal** → 400; com **0 motoristas**, a corrida vai a `DELEGATED_OUT` e nasce um `DelegationAttempt`; `GET /api/rides/stats` reflete o incremento de `delegatedOut`/`local`. com o **Core fora do ar**, a corrida em `DELEGATED_OUT` é **compensada para `FAILED`** após esgotar as tentativas da fila (OBS-04 corrigido — Checkpoint QA-003; o teste foi flipado de "permanece `DELEGATED_OUT`" para "vira `FAILED`", com polling — ver §18.3/§18.4).
+
+#### T-QA8 — E2E: contrato de rotas front × back (caça-bug de prefixo)
+- **Status:** `DONE` · **Camada:** L2 · **Arquivos:** `apps/api/test/e2e/contract.e2e-spec.ts`.
+- **Entrega:** para **cada** path que `apps/web/src/api.ts` consome, assertar que o backend responde `≠ 404`. Cobre `/health`, `/api/passengers`, `/api/drivers*`, `/api/rides*`, `/api/rides/stats`, `/api/rides/:id/events`, **`/api/federation/delegations`**, **`/api/federation/breakers`**.
+- **Aceite:** o teste **deve falhar** nas duas rotas de federação enquanto o **BUG-01** (prefixo) não for corrigido — é o sinal vermelho que justifica esta seção. Ao corrigir, vira verde.
+
+#### T-QA9 — E2E: WebSocket push `[T-BE1]`
+- **Status:** `DONE` · **Camada:** L2 · **Arquivos:** `apps/api/test/e2e/realtime.e2e-spec.ts` (+ `socket.io-client` como devDep da API).
+- **Entrega:** conectar em `:3000`, emitir `ride.subscribe {rideId}`, disparar uma transição via HTTP (`confirm`) e **receber `ride.updated`** com o `Ride` completo (mesma forma do `GET`); confirmar que estado terminal encerra o fluxo. Inclui o isolamento por sala (cliente não inscrito não recebe o push) e, desde o Checkpoint QA-004, um teste que **prova o ACK** de `ride.subscribe`/`ride.unsubscribe` com callback (BUG-02).
+- **Armadilha:** conectar **direto à instância** (`:3000`), não pelo LB (Nginx sem upgrade de WS — §8).
+
+### 18.3 Achados (preencher conforme os testes rodam)
+
+> Registro vivo dos bugs/erros encontrados. Severidade: 🔴 quebra função · 🟠 degrada UX/observabilidade · 🟡 cosmético/robustez.
+
+| ID | Sev | Onde | Sintoma | Causa-raiz | Evidência (teste) | Status |
+|----|-----|------|---------|------------|--------------------|--------|
+| **BUG-01** | 🔴 | `federation.controller.ts` × `apps/web/src/api.ts` | Telas de **Leilão** (§7.3) e **Circuit Breaker** (§7.5) nunca carregam — `/api/federation/*` → **404**. | Controller era `@Controller('federation')` (sem `api/`); todos os outros controllers consumidos pelo front usam prefixo `api/`. Nunca pego porque o smoke test de runtime não rodou (FE-009). | T-QA8 (`contract.e2e-spec.ts`) + `curl` | ✅ **CORRIGIDO** (QA-002) — prefixo ajustado para `@Controller('api/federation')`; `curl /api/federation/breakers` → 200. *(detalhe no Checkpoint QA-002)* |
+| **BUG-02** | 🟡 | `ride-status.gateway.ts` (`handleSubscribe`/`handleUnsubscribe`) | O valor de retorno do handler (`{ ok, rideId }`) **nunca chega como ACK** ao cliente que emite `ride.subscribe` com callback. | Os 3 retornos incluíam a chave **`event`** (ex.: `{ event: 'ride.subscribe', ok: true, rideId }`). O adaptador socket.io do NestJS (`bindMessageHandlers`) trata um retorno com `event` como `WsResponse` e o **re-emite** (`client.emit(response.event, response.data)`) em vez de chamar o callback de ACK; sem `event`, ele faz `ack(response)`. **Não quebra o app**: o front (`socket.ts`) emite *fire-and-forget* e o **join + push funcionam** (verificado). | Probe standalone (`ACK-TIMEOUT` mas `GOT ride.updated`) + T-QA9 | ✅ **CORRIGIDO** (QA-004) — **decisão A**: removida a chave `event` dos 3 retornos → ACK passa a `{ ok, rideId }` / `{ ok:false, error }`; provado por probe + novo E2E. *(detalhe no Checkpoint QA-004)* |
+| **BUG-03** | 🟡 | `delegation.controller.ts`, `rides.service.ts` | `pnpm lint` da API **vermelho** (7 imports mortos) — gate de CI quebra apesar do checkpoint dizer "lint ✅". | Imports não usados acumulados (`ApiParam`, `DelegatedRideDto`, `RideResponse`, etc.) após a fase T-BE6. | `pnpm --filter @ridefleet/api lint` | ✅ **CORRIGIDO** (QA-001) — remoção de código morto (risco zero); lint volta a verde. |
+| **OBS-04** | 🟠 | `rides.service.ts` (`processOutboundRide`/`compensateDelegationFailure`) + `outbound-ride.processor.ts` | Com o **Core fora do ar**, uma corrida em overflow ficava **presa em `DELEGATED_OUT`** para sempre (passageiro via "Procurando parceiro…" sem fim). | `processOutboundRide` **engolia** a falha do leilão (retornava sem lançar) → o worker BullMQ não falhava → `compensateDelegationFailure` **nunca disparava**. | T-QA7 (`cancel-delegation.e2e-spec.ts`) | ✅ **CORRIGIDO** (QA-003) — **decisão A: `DELEGATED_OUT → FAILED` terminal**; `processOutboundRide` passa a **lançar** ao degradar → esgota `attempts:3` → compensação leva a `FAILED` (sem laço infinito). *(detalhe no Checkpoint QA-003)* |
+| **OBS-05** | 🟡 | dados legados em `delegation_attempts` | Registros antigos com `status: "PENDING_CONTRACT"` (o código atual só gera `PENDING/SUBMITTED/FAILED`). | Dados de execuções de versões anteriores no volume do Postgres — **não é bug do código atual**. | `curl /api/federation/delegations` | ✅ **LIMPO** (QA-005) — **decisão A: DELETE cirúrgico** das 2 linhas legadas (histórico real de 17 FAILED preservado); sem mudança de código. *(detalhe no Checkpoint QA-005)* |
+
+### 18.4 Checkpoint de QA
+
+#### Checkpoint QA-000 — Especificação dos testes + ambiente no ar
+- **Data:** 2026-06-05 · **Branch:** `feat/front-end` · **Responsável:** Julio Cezar
+- **Ambiente:** rede `infra_ridefleet-net` criada; `postgres`/`redis` no ar (healthy) via compose; schema aplicado (`db:push`); API local em `:3000` (`/health` → 200). Core ausente de propósito (cenário de breaker/delegação degradada).
+- **Pré-execução:** **BUG-01** já confirmado em runtime via `curl` (`/api/federation/breakers` → 404 vs `/federation/breakers` → 200). Espera-se que T-QA8 o reproduza como teste vermelho.
+- **Próximo:** implementar T-QA1..T-QA9, rodar L1 + L2, preencher §18.3 e abrir o checkpoint QA-001 com o placar.
+
+#### Checkpoint QA-001 — T-QA1..T-QA9 implementadas e executadas — **85 testes (66 unidade + 19 E2E), 4 achados**
+- **Data:** 2026-06-05 · **Branch:** `feat/front-end` · **Responsável:** Julio Cezar
+- **Placar:**
+  - **L1 unidade — API:** 43/43 ✅ (`ride-state` 12, `circuit-breaker` 8, `eta` 10, `ride-event-sort` 6, `ride-status.gateway` 7) — `pnpm --filter @ridefleet/api test`.
+  - **L1 unidade — Web:** 23/23 ✅ (`labels` 9, `api` 14) — `pnpm --filter @ridefleet/web test` (novo `vitest.config.ts`).
+  - **L2 E2E — API:** 19/19 ✅ (`rides` 5, `cancel-delegation` 4, `contract` 8, `realtime` 2) — `pnpm --filter @ridefleet/api test:e2e` (stack no ar).
+  - **Gates:** `typecheck` (api+web) ✅ · `lint` (api+web) ✅ (era vermelho — ver BUG-03).
+- **O que entrou:**
+  - **Refactors p/ testabilidade (sem mudança de comportamento):** ETA → `apps/api/src/modules/rides/eta.ts`; ordenação de Lamport → `ride-event-sort.ts`. `rides.service.ts` passou a importá-los.
+  - **Specs L1:** `eta.spec.ts`, `ride-event-sort.spec.ts`, `ride-status.gateway.spec.ts`, `ride-state.spec.ts` (estendido); front `labels.spec.ts`, `api.spec.ts` + `apps/web/vitest.config.ts`.
+  - **Specs L2:** `apps/api/test/e2e/{helpers,rides,cancel-delegation,contract,realtime}.e2e-spec.ts` + `vitest.e2e.config.ts` + script `test:e2e` + `socket.io-client` (devDep da API).
+- **Achados (§18.3):** **BUG-01** 🔴 rota da federação (`/api/federation/*` 404 — ABERTO, ajuste fino); **BUG-02** 🟡 ACK do `ride.subscribe` não entregue (inofensivo — front é fire-and-forget); **BUG-03** 🟡 lint vermelho por imports mortos (**CORRIGIDO** nesta passada); **OBS-04** 🟠 corrida presa em `DELEGATED_OUT` sem Core (compensação não dispara); **OBS-05** 🟡 dados legados `PENDING_CONTRACT` (higiene, não-bug).
+- **Validações que PASSARAM ao vivo (o smoke test pendente da FE-009):** ciclo de vida da corrida com ETA real (haversine), saga + liberação do motorista, `:id/events` ordenado por Lamport, cancelamento + rejeição em terminal, overflow→delegação + `/stats`, **push de `ride.updated` por WebSocket** (T-BE1 confirmado ao vivo) e isolamento por sala.
+- **Ambiente:** `infra_ridefleet-net` criada; `postgres`/`redis` healthy (compose); schema aplicado; API local em `:3000`. Core ausente de propósito.
+- **Próximo (ajustes finos, fora do escopo desta passada):** corrigir **BUG-01** (`@Controller('api/federation')`) e flipar os `it.fails` de T-QA8; decidir tratamento de **OBS-04** (timeout/compensação na delegação sem Core).
+
+#### Checkpoint QA-002 — BUG-01 CORRIGIDO (rota da federação) — **`/api/federation/*` agora 200; T-QA8 sem `it.fails`; 62 testes verdes (43 unidade + 19 E2E)**
+- **Data:** 2026-06-05 · **Branch:** `feat/front-end` · **Responsável:** Julio Cezar
+- **Escopo:** apenas o ajuste fino do **BUG-01** (§18.3). **OBS-04/OBS-05** e **BUG-02** seguem abertos, fora desta passada.
+- **Correção:**
+  - `apps/api/src/modules/federation/federation.controller.ts`: `@Controller('federation')` → **`@Controller('api/federation')`** (alinha ao prefixo `api/` dos demais controllers). Sem mexer em `federation.service.ts` nem `apps/web/src/api.ts` — o contrato do front já estava certo.
+  - `apps/api/test/e2e/contract.e2e-spec.ts` (T-QA8): os **2 `it.fails`** do BUG-01 viraram `it` normais (validam ≠ 404); o 3º teste (dado da federação) passou a apontar **`/api/federation/*`**.
+  - `apps/api/test/e2e/cancel-delegation.e2e-spec.ts` (T-QA7): a asserção do `DelegationAttempt` lia a rota antiga `/federation/delegations` (workaround que citava o próprio BUG-01) → realinhada para **`/api/federation/delegations`** (quebraria 404 após a correção).
+- **Validação (tudo verde):**
+  - `curl /api/federation/breakers` → **200** (era 404); `curl /api/federation/delegations` → **200**; rota antiga `/federation/*` → 404 (esperado, o controller mudou).
+  - `pnpm --filter @ridefleet/api lint` ✅ · `typecheck` ✅.
+  - `pnpm --filter @ridefleet/api test` → **43/43** ✅ (L1 unidade API).
+  - `pnpm --filter @ridefleet/api test:e2e` → **19/19** ✅ (L2 E2E, agora **sem `it.fails`**; `contract` 8/8).
+- **Impacto funcional:** as telas de **Leilão** (§7.3) e **Circuit Breaker** (§7.5) passam a carregar dados reais do back (fim do 404 que as deixava vazias).
+- **Próximo:** avaliar **OBS-04** (corrida presa em `DELEGATED_OUT` sem Core — timeout/compensação) e, se necessário, **BUG-02** (ACK do `ride.subscribe`).
+
+#### Checkpoint QA-003 — OBS-04 CORRIGIDO (corrida não fica mais presa em `DELEGATED_OUT` sem Core) — **decisão A: `→ FAILED` terminal; 19/19 E2E (com o teste do OBS-04 flipado)**
+- **Data:** 2026-06-05 · **Branch:** `feat/front-end` · **Responsável:** Julio Cezar
+- **Escopo:** apenas o **OBS-04** (§18.3). **BUG-02** (cosmético) e **OBS-05** (higiene de dados) seguem abertos, fora desta passada.
+- **Decisão de design:** **(A) `DELEGATED_OUT → FAILED` terminal** — falha honesta para o passageiro, sem re-enfileirar. A alternativa (B) `→ REQUESTED` faria overflow→delegação de novo → laço infinito de tentativas enquanto o Core estiver fora. Consolidação: **1 `DelegationAttempt` FAILED por corrida** (marcado no dispatch; a compensação não cria um 2º).
+- **Causa-raiz:** `processOutboundRide` chamava `coreClient.requestAuction()`, que com o Core fora **degrada via circuit breaker e retorna vazio (não lança)**. O método marcava o attempt como FAILED mas **retornava normalmente** → o job da fila outbound **não falhava** → `worker.on('failed')` nunca disparava → `compensateDelegationFailure` (dead-end). Passageiro preso em "Procurando parceiro…".
+- **Correção:**
+  - `apps/api/src/modules/rides/rides.service.ts` → `processOutboundRide`: quando `requestAuction` retorna vazio, marca a tentativa `PENDING → FAILED` (idempotente nas re-tentativas — `updateMany` por `status:'PENDING'`) e **lança**, para o job esgotar `attempts:3` (backoff exp. ~1s+2s) e acionar `worker.on('failed')`. O evento `ride_outbound_dispatched` só é registrado no caminho de **sucesso** (re-tentativas não duplicam a timeline).
+  - `rides.service.ts` → `compensateDelegationFailure`: destino **`REQUESTED` → `FAILED`**; **removida** a criação de um 2º `DelegationAttempt` (consolidação); evento `delegation_compensated` → **`delegation_failed`**; `delegatedToService` **preservado** (a corrida realmente foi enviada para fora → segue contando em `getRideFlowStats().delegatedOut`).
+  - `apps/api/src/modules/rides/ride-state.ts`: **sem mudança** — `DELEGATED_OUT → FAILED` já era aresta válida em `allowedTransitions` (T-QA1); `ride-state.spec.ts` já cobre.
+  - `apps/api/test/e2e/cancel-delegation.e2e-spec.ts` (T-QA7): o teste do OBS-04 foi **flipado** — antes asseverava que a corrida **permanecia** `DELEGATED_OUT` após 2 s (achado documentado); agora valida que ela **é compensada para `FAILED`** + **exatamente 1** `DelegationAttempt` FAILED. Sleep fixo trocado por **polling** (`pollRideStatus` em `helpers.ts`, timeout 20 s; teste 30 s) porque a compensação só dispara após ~3-4 s.
+- **Validação (tudo verde, Core ausente — `CORE_BASE_URL` inalcançável, cenário do OBS-04):**
+  - `pnpm --filter @ridefleet/api lint` ✅ · `typecheck` ✅.
+  - `pnpm --filter @ridefleet/api test` → **43/43** ✅ (L1 unidade API; `ride-state` inalterado).
+  - `pnpm --filter @ridefleet/api test:e2e` → **19/19** ✅ (L2 E2E; teste do OBS-04 flipado verde em ~3,7 s).
+  - **Smoke manual:** frota zerada (`availableDrivers=0`) → `POST /api/rides` nasce `DELEGATED_OUT` → após ~4 s `GET /api/rides/:id` = **`FAILED`**; `GET /api/federation/delegations` mostra **1** attempt `FAILED` (`targetService` do Core, `motivo: overflow`).
+- **Impacto funcional:** com o Core fora, a corrida em overflow agora termina em `FAILED` (UX honesta — "não foi possível encontrar parceiro") em vez de girar para sempre em "Procurando parceiro…".
+- **Próximo:** **BUG-02** 🟡 (ACK do `ride.subscribe` — cosmético) e **OBS-05** 🟡 (limpeza de `PENDING_CONTRACT` legado — higiene de dados), se desejado antes da demo.
+
+#### Checkpoint QA-004 — BUG-02 CORRIGIDO (ACK do `ride.subscribe` agora entregue) — **decisão A: remover a chave `event`; 44 unidade + 20 E2E verdes; ACK provado por probe + E2E**
+- **Data:** 2026-06-05 · **Branch:** `feat/front-end` · **Responsável:** Julio Cezar
+- **Escopo:** apenas o **BUG-02** (§18.3, cosmético). **OBS-05** (higiene de dados — `PENDING_CONTRACT` legado) segue aberto, fora desta passada, por decisão.
+- **Causa-raiz confirmada empiricamente:** os 3 retornos de `handleSubscribe`/`handleUnsubscribe` incluíam a chave **`event`**. O adaptador socket.io do NestJS, em `bindMessageHandlers`, faz `if (response.event) client.emit(response.event, response.data)` **senão** `ack(response)` — ou seja, um retorno com `event` é **re-emitido como nova mensagem** e o callback de ACK **nunca** é chamado. Por isso o cliente via `ACK-TIMEOUT` mas recebia bem o `ride.updated` (o push usa `server.to(room).emit`, caminho independente).
+- **Decisão de design:** **(A) remover a chave `event`** dos retornos — alinhado ao padrão NestJS, superfície mínima. O shape do ACK muda para `{ ok, rideId }` (sucesso) / `{ ok: false, error }` (sem `rideId`). A alternativa (B) — manter `event` e capturar o callback explicitamente — seria mais verbosa e contra o idioma do framework. O front (`socket.ts`) é fire-and-forget, então a mudança de shape não tem impacto na UI.
+- **Correção:**
+  - `apps/api/src/modules/realtime/ride-status.gateway.ts`: removida a chave `event` dos **3** retornos (`ok:true` sucesso, `ok:false` rideId-required, `unsubscribe`). Comentário documenta o porquê (regra do `bindMessageHandlers`).
+  - `apps/api/src/modules/realtime/ride-status.gateway.spec.ts` (T-QA4): asserção `toEqual` realinhada para o novo shape (`{ ok: true, rideId: 'r-1' }`, sem `event`); os `toMatchObject` seguem válidos.
+  - `apps/api/test/e2e/realtime.e2e-spec.ts` (T-QA9): **novo teste** com cliente `socket.io-client` que emite `ride.subscribe`/`ride.unsubscribe` **com callback** e assevera o ACK (`{ ok:true, rideId }`) + o caso de erro (`{ ok:false, error }`), via helper `emitWithAck` (timeout 5 s). Comentário do teste fire-and-forget existente atualizado (BUG-02 não está mais "aberto").
+- **Prova empírica (probe socket.io-client real, com callback, antes e depois):**
+  - **ANTES** (build antigo em `:3000`): `ride.subscribe`/`ride.unsubscribe`/`ride.subscribe(no-id)` → **3× `ACK-TIMEOUT(4000ms)`**.
+  - **DEPOIS** (build com o fix): `subscribe` → `{ok:true, rideId:"probe-r1"}`; `unsubscribe` → `{ok:true, rideId:"probe-r1"}`; `subscribe(no-id)` → `{ok:false, error:"rideId required"}`. ACK entregue nos 3 casos.
+- **Validação (tudo verde, Core ausente):**
+  - `pnpm --filter @ridefleet/api lint` ✅ · `typecheck` ✅.
+  - `pnpm --filter @ridefleet/api test` → **43/43** ✅ (L1 unidade API; `ride-status.gateway` realinhado).
+  - `pnpm --filter @ridefleet/api test:e2e` → **20/20** ✅ (L2 E2E; `realtime` agora **3/3** com o novo teste de ACK; era 19/19).
+- **Impacto funcional:** nenhum na UI atual (front fire-and-forget). O ACK passa a estar **disponível e correto** para qualquer cliente que venha a depender dele (ex.: confirmar o join antes de disparar uma transição), fechando o último achado de comportamento das Fases 1–3.
+- **Próximo:** **OBS-05** 🟡 (limpeza de `PENDING_CONTRACT` legado — higiene de dados, não-código) — decidir com o time se vale limpar/recriar o volume antes da demo.
+
+#### Checkpoint QA-005 — OBS-05 RESOLVIDO (higiene de dados, não-código) — **decisão A: DELETE cirúrgico; 2 linhas legadas removidas, 17 FAILED preservados; §18 fechada (0 achados em aberto)**
+- **Data:** 2026-06-05 · **Branch:** `feat/front-end` · **Responsável:** Julio Cezar
+- **Escopo:** apenas o **OBS-05** (§18.3), último achado em aberto das Fases 1–3. **Não é bug de código** — limpeza one-off no volume do Postgres local, motivada por estética da tela de Leilão (§7.3) na demo.
+- **Decisão (do time, não-técnica):** **(A) DELETE cirúrgico** — apagar só as linhas com `status='PENDING_CONTRACT'`, preservando o histórico real (FAILED/overflow) que alimenta §7.3/§7.5. Alternativas descartadas: (B) recriar o volume (`down -v` + `db:push`) zeraria também o histórico real; (C) não fazer nada deixaria o ruído na demo.
+- **Execução:** `docker exec compose-postgres-1 psql -U ridefleet -d ridefleet -c "DELETE FROM delegation_attempts WHERE status = 'PENDING_CONTRACT';"` → `DELETE 2`. Nenhuma migração nem saneamento automático no app (one-off, conforme combinado).
+- **Evidência (antes → depois):**
+  - **ANTES:** `GET /api/federation/delegations` e `psql GROUP BY status` → **17 FAILED + 2 PENDING_CONTRACT** (19 total).
+  - **DEPOIS:** ambos → **17 FAILED, 0 PENDING_CONTRACT** (17 total). Endpoint não traz mais o status fantasma.
+- **Validação:** nenhuma mudança de código ⇒ sem novos testes. Placar das Fases 1–3 permanece o do QA-004 (**43/43 unidade + 20/20 E2E**); o DELETE cirúrgico não toca a suíte (os E2E criam seus próprios dados).
+- **Impacto:** tela de Leilão (§7.3) exibe só status reais na demo. **§18 fecha: 0 achados em aberto nas Fases 1–3** (BUG-01/02/03, OBS-04, OBS-05 todos resolvidos).

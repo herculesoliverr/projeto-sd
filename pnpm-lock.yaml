@@ -93,6 +93,9 @@ importers:
       prisma:
         specifier: ^6.8.2
         version: 6.19.3(typescript@5.9.3)
+      socket.io-client:
+        specifier: ^4.8.3
+        version: 4.8.3
       typescript-eslint:
         specifier: ^8.32.1
         version: 8.59.3(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3)

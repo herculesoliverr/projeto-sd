@@ -7,7 +7,6 @@ import { parseEnv } from '@ridefleet/config';
 import {
   RideStatus,
   type CreateRideDto,
-  type DelegatedRideDto,
   type GeoPoint,
   type RideFlowStats,
 } from '@ridefleet/shared';
@@ -22,60 +21,8 @@ import { RideQueueService } from '../queues/ride-queue.service';
 import { RideStatusGateway } from '../realtime/ride-status.gateway';
 import { assertRideTransition } from './ride-state';
 import { shouldOverflow } from './overflow-policy';
-
-/**
- * Heurística de ETA (M9 / T-BE3). Sem um serviço de roteamento, estimamos o
- * tempo de chegada pela distância em linha reta (haversine) entre origem e
- * destino dividida por uma velocidade média urbana. Endereços da demo podem vir
- * só com `label` (sem `lat`/`lng`), então caímos em um default quando não há
- * coordenadas utilizáveis. Decisão registrada em `docs/decisions.md`.
- */
-const AVERAGE_URBAN_SPEED_KMH = 30; // trânsito urbano típico (~30 km/h)
-const DEFAULT_ETA_MINUTES = 8; // espelha o fallback do front (Track.tsx) sem coords
-const EARTH_RADIUS_KM = 6371;
-
-const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
-
-/**
- * Distância em km entre dois `GeoPoint` pela fórmula de haversine. Retorna
- * `null` quando qualquer coordenada está ausente/inválida — `lat`/`lng` são
- * opcionais e as colunas Json são tipadas frouxamente (`as any`), então
- * validamos contra `undefined`/`NaN` antes de calcular.
- */
-function haversineKm(a: GeoPoint, b: GeoPoint): number | null {
-  const { lat: lat1, lng: lng1 } = a;
-  const { lat: lat2, lng: lng2 } = b;
-  if (
-    !Number.isFinite(lat1) ||
-    !Number.isFinite(lng1) ||
-    !Number.isFinite(lat2) ||
-    !Number.isFinite(lng2)
-  ) {
-    return null;
-  }
-  const dLat = toRadians((lat2 as number) - (lat1 as number));
-  const dLng = toRadians((lng2 as number) - (lng1 as number));
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRadians(lat1 as number)) *
-      Math.cos(toRadians(lat2 as number)) *
-      Math.sin(dLng / 2) ** 2;
-  return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h));
-}
-
-/**
- * Estima o ETA (minutos inteiros) de origem→destino. Cai no default quando não
- * há coordenadas ou quando a distância degenera (0/NaN), garantindo um valor
- * não-nulo e positivo conforme o aceite da T-BE3.
- */
-function estimateEtaMinutes(origin: GeoPoint, destination: GeoPoint): number {
-  const distanceKm = haversineKm(origin, destination);
-  if (distanceKm == null || !Number.isFinite(distanceKm) || distanceKm <= 0) {
-    return DEFAULT_ETA_MINUTES;
-  }
-  const minutes = Math.round((distanceKm / AVERAGE_URBAN_SPEED_KMH) * 60);
-  return minutes > 0 ? minutes : DEFAULT_ETA_MINUTES;
-}
+import { DEFAULT_ETA_MINUTES, estimateEtaMinutes } from './eta';
+import { sortRideEventsByLamport } from './ride-event-sort';
 
 @Injectable()
 export class RidesService {
@@ -220,15 +167,7 @@ export class RidesService {
       where: { rideId: id },
     });
 
-    return events.sort((a, b) => {
-      const na = a.logicalTimestamp != null ? Number(a.logicalTimestamp) : NaN;
-      const nb = b.logicalTimestamp != null ? Number(b.logicalTimestamp) : NaN;
-      const aHas = !Number.isNaN(na);
-      const bHas = !Number.isNaN(nb);
-      if (aHas && bHas && na !== nb) return na - nb;
-      if (aHas !== bHas) return aHas ? -1 : 1; // com relógio vem antes do sem relógio
-      return a.createdAt.getTime() - b.createdAt.getTime();
-    });
+    return sortRideEventsByLamport(events);
   }
 
   async confirmRide(id: string) {
@@ -296,29 +235,35 @@ export class RidesService {
     return ride;
   }
 
+  /**
+   * Compensação de uma delegação que esgotou as tentativas da fila outbound
+   * (OBS-04 / QA-003). Decisão A: a corrida vai a `FAILED` (terminal) — falha
+   * honesta para o passageiro, sem re-enfileirar; devolver a `REQUESTED` faria
+   * overflow→delegação de novo, um laço infinito enquanto o Core estiver fora.
+   *
+   * Não criamos um 2º `DelegationAttempt`: `processOutboundRide` já marcou a
+   * tentativa `PENDING → FAILED` (com `targetService`/`failureReason`) antes de
+   * lançar, então há exatamente UM registro FAILED por corrida (consolidado).
+   * Preservamos `delegatedToService` — a corrida realmente foi enviada para fora
+   * e isso deve continuar refletido em `getRideFlowStats().delegatedOut`.
+   */
   async compensateDelegationFailure(id: string, reason: string) {
     const ride = await this.findById(id);
-    await this.prisma.delegationAttempt.create({
-      data: {
-        rideId: id,
-        status: 'FAILED',
-        failureReason: reason,
-      },
-    });
 
-    assertRideTransition(ride.status as RideStatus, RideStatus.REQUESTED);
+    assertRideTransition(ride.status as RideStatus, RideStatus.FAILED);
     const updated = await this.prisma.ride.update({
       where: { id },
       data: {
-        status: RideStatus.REQUESTED as any,
-        delegatedToService: null,
+        status: RideStatus.FAILED as any,
       },
     });
     await this.recordRideEvent(
       id,
-      'delegation_compensated',
+      'delegation_failed',
       ride.status as RideStatus,
-      RideStatus.REQUESTED,
+      RideStatus.FAILED,
+      undefined,
+      reason,
     );
     await this.broadcastRideUpdate(id);
 
@@ -381,16 +326,40 @@ export class RidesService {
     }
 
     const delegation = await this.coreClient.requestAuction(id, ride);
-    
+
+    // OBS-04 (QA-003): o leilão pode falhar silenciosamente — com o Core fora do
+    // ar, `requestAuction` degrada via circuit breaker e RETORNA vazio (não
+    // lança). Antes, o método retornava normalmente, o job da fila NÃO falhava e
+    // `compensateDelegationFailure` nunca disparava → corrida presa em
+    // DELEGATED_OUT para sempre. Agora marcamos a tentativa como FAILED e
+    // LANÇAMOS, para o job esgotar `attempts` e acionar `worker.on('failed')` →
+    // compensação (DELEGATED_OUT → FAILED, decisão A).
+    if (!delegation) {
+      // Idempotente nas re-tentativas: só há linha PENDING na 1ª passada; nas
+      // seguintes o `updateMany` afeta 0 linhas (já está FAILED).
+      await this.prisma.delegationAttempt.updateMany({
+        where: { rideId: id, status: 'PENDING' },
+        data: {
+          status: 'FAILED',
+          failureReason: reason,
+          targetService: this.env.CORE_BASE_URL,
+        },
+      });
+      throw new Error(
+        `Auction request to Core failed for ride ${id} (motivo: ${reason})`,
+      );
+    }
+
     await this.prisma.delegationAttempt.updateMany({
       where: { rideId: id, status: 'PENDING' },
       data: {
-        status: delegation ? 'SUBMITTED' : 'FAILED',
-        failureReason: reason,
+        status: 'SUBMITTED',
         targetService: this.env.CORE_BASE_URL,
       },
     });
 
+    // Só registramos o dispatch no caminho de sucesso — no de falha lançamos
+    // antes, então re-tentativas não duplicam este evento na timeline.
     await this.recordRideEvent(
       id,
       'ride_outbound_dispatched',

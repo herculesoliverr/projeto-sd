@@ -9,6 +9,13 @@
   --primary-hover: var(--bridge-orange-hover);
   --primary-press: var(--bridge-orange-press);
 
+  /* Preenchimento do botão primário — texto branco precisa de WCAG AA 4.5:1 (§9.3).
+     #f04e23 dá só 3.62:1; usamos um laranja mais profundo SÓ no fundo do botão
+     (--bridge-orange/--primary seguem intactos p/ dot, rota do mapa, badges). */
+  --btn-primary-bg: #c03a1a; /* branco = 4.67:1 (AA-normal) */
+  --btn-primary-bg-hover: #a93316;
+  --btn-primary-bg-press: #92290f;
+
   --graphite: #1f2328;
   --secondary: var(--graphite);
 

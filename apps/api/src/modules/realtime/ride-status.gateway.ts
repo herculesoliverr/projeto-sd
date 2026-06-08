@@ -28,7 +28,18 @@ export class RideStatusGateway {
     to(room: string): { emit(event: string, payload: unknown): void };
   };
 
-  /** Client joins the room of an active ride to receive `ride.updated`. */
+  /**
+   * Client joins the room of an active ride to receive `ride.updated`.
+   *
+   * The returned object is delivered as the socket.io **acknowledgement** to a
+   * client that emits with a callback. We deliberately DO NOT include an `event`
+   * key: the NestJS socket.io adapter (`bindMessageHandlers`) treats a handler
+   * result that has an `event` property as a `WsResponse` to re-emit as a new
+   * message — `client.emit(response.event, response.data)` — and then SKIPS the
+   * ack callback. Without `event`, it calls `ack(response)` instead (BUG-02,
+   * Checkpoint QA-004). The front (`socket.ts`) emits fire-and-forget, so the
+   * room join + `ride.updated` push work regardless; this only fixes the ACK.
+   */
   @SubscribeMessage('ride.subscribe')
   async handleSubscribe(
     @ConnectedSocket() client: RoomSocket,
@@ -36,10 +47,10 @@ export class RideStatusGateway {
   ) {
     const rideId = this.extractRideId(data);
     if (!rideId) {
-      return { event: 'ride.subscribe', ok: false, error: 'rideId required' };
+      return { ok: false, error: 'rideId required' };
     }
     await client.join(`ride:${rideId}`);
-    return { event: 'ride.subscribe', ok: true, rideId };
+    return { ok: true, rideId };
   }
 
   /** Optional: client leaves the room (e.g. when the ride becomes terminal). */
@@ -52,7 +63,7 @@ export class RideStatusGateway {
     if (rideId) {
       await client.leave(`ride:${rideId}`);
     }
-    return { event: 'ride.unsubscribe', ok: true, rideId };
+    return { ok: true, rideId };
   }
 
   emitRideUpdated(rideId: string, payload: unknown) {

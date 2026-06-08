@@ -12,7 +12,7 @@ import { FederationService } from './federation.service';
  * the note on this controller — because we hold no readable local lock state.
  */
 @ApiTags('Federation')
-@Controller('federation')
+@Controller('api/federation')
 export class FederationController {
   constructor(private readonly federation: FederationService) {}
 

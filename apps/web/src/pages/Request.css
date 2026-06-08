@@ -11,6 +11,10 @@
 .request__map {
   position: absolute;
   inset: 0;
+  /* Contém os z-index internos do Leaflet (panes 200–700) num stacking context
+     próprio; sem isto eles "vazam" e cobrem o .request__panel (z-index: 10). */
+  z-index: 0;
+  isolation: isolate;
   border-radius: var(--r-panel);
   overflow: hidden;
   box-shadow: var(--sh-1);
