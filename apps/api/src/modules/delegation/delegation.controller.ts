@@ -5,20 +5,10 @@ import {
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiOperation,
-  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import {
-  type CoreDelegationProposal,
-  type DelegatedRideDto,
-} from '@ridefleet/shared';
-import {
-  CoreDelegationProposalRequest,
-  CorePendingResponse,
-  DelegatedRideRequest,
-  RideResponse,
-  RideStatusNotificationRequest,
-} from '../../common/swagger/api-models';
+import { type CoreDelegationProposal } from '@ridefleet/shared';
+import { DelegatedRideRequest } from '../../common/swagger/api-models';
 import { CoreClientService } from '../core-client/core-client.service';
 import { RidesService } from '../rides/rides.service';
 import { LamportClockService } from '../core-client/lamport-clock.service';

@@ -1,9 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  type CircuitBreakerState,
   DriverAvailability,
   RideStatus,
   ServiceHealthStatus,
 } from '@ridefleet/shared';
+
+const CIRCUIT_BREAKER_STATES = ['closed', 'open', 'half-open'] as const;
 
 export class GeoPointModel {
   @ApiProperty({ example: 'Av. Paulista, 1000' })
@@ -103,6 +106,14 @@ export class CreateRideRequest {
 
   @ApiProperty({ type: GeoPointModel })
   declare destination: GeoPointModel;
+}
+
+export class CancelRideRequest {
+  @ApiPropertyOptional({
+    example: 'Passenger gave up',
+    description: 'Optional free-form cancellation reason (logged, not persisted).',
+  })
+  declare reason?: string;
 }
 
 export class DelegatedRideRequest extends CreateRideRequest {
@@ -255,4 +266,98 @@ export class HealthResponseModel {
 
   @ApiProperty({ example: 125 })
   declare recentAverageLatencyMs: number;
+}
+
+export class RideFlowStatsResponse {
+  @ApiProperty({ example: 42, description: 'Rides matched by the local fleet.' })
+  declare local: number;
+
+  @ApiProperty({
+    example: 9,
+    description: 'Rides delegated out to partner services.',
+  })
+  declare delegatedOut: number;
+
+  @ApiProperty({
+    example: 5,
+    description: 'Rides received from partner services.',
+  })
+  declare delegatedIn: number;
+}
+
+// --- Federation read surface (§7.3–7.5 / T-BE6) ---------------------------
+
+export class CircuitBreakerTransitionModel {
+  @ApiProperty({ format: 'date-time' })
+  declare at: string;
+
+  @ApiProperty({ enum: CIRCUIT_BREAKER_STATES, example: 'closed' })
+  declare from: CircuitBreakerState;
+
+  @ApiProperty({ enum: CIRCUIT_BREAKER_STATES, example: 'open' })
+  declare to: CircuitBreakerState;
+}
+
+export class CircuitBreakerSnapshotResponse {
+  @ApiProperty({ example: 'core', description: 'Stable id of the guarded dependency.' })
+  declare serviceId: string;
+
+  @ApiProperty({ example: 'Core Mediator' })
+  declare serviceName: string;
+
+  @ApiProperty({ enum: CIRCUIT_BREAKER_STATES, example: 'closed' })
+  declare state: CircuitBreakerState;
+
+  @ApiProperty({ example: 0, description: 'Consecutive recent failures toward the open threshold.' })
+  declare failureCount: number;
+
+  @ApiProperty({ example: 5, description: 'Failures that trip the breaker open.' })
+  declare failureThreshold: number;
+
+  @ApiPropertyOptional({
+    example: 18,
+    description: 'Seconds left before the breaker probes again (only while open).',
+  })
+  declare cooldownSeconds?: number;
+
+  @ApiProperty({ type: [CircuitBreakerTransitionModel] })
+  declare history: CircuitBreakerTransitionModel[];
+}
+
+export class DelegationAttemptResponse {
+  @ApiProperty({ format: 'uuid' })
+  declare id: string;
+
+  @ApiProperty({ format: 'uuid' })
+  declare rideId: string;
+
+  @ApiProperty({ enum: ['PENDING', 'SUBMITTED', 'FAILED'], example: 'SUBMITTED' })
+  declare status: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'http://core:8080',
+    description: 'Target the ride was dispatched to (the Core base URL), if dispatched.',
+  })
+  declare targetService?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'overflow',
+    description: 'Reason recorded for the attempt (e.g. overflow, no-available-driver).',
+  })
+  declare failureReason?: string | null;
+
+  @ApiPropertyOptional({
+    enum: RideStatus,
+    nullable: true,
+    description: "Current status of the underlying ride, for context.",
+  })
+  declare rideStatus?: RideStatus | null;
+
+  @ApiProperty({ format: 'date-time' })
+  declare createdAt: string;
+
+  @ApiProperty({ format: 'date-time' })
+  declare updatedAt: string;
 }

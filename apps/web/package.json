@@ -13,14 +13,19 @@
   "dependencies": {
     "@ridefleet/shared": "workspace:*",
     "@vitejs/plugin-react": "^4.5.0",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "react-leaflet": "^5.0.0",
+    "react-router-dom": "^7.16.0",
+    "socket.io-client": "^4.8.3",
     "vite": "^6.3.5"
   },
   "devDependencies": {
     "@ridefleet/eslint-config": "workspace:*",
     "@ridefleet/tsconfig": "workspace:*",
+    "@types/leaflet": "^1.9.21",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.5",
     "eslint": "^9.27.0",

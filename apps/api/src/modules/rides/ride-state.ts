@@ -18,9 +18,18 @@ const allowedTransitions: Record<RideStatus, RideStatus[]> = {
     RideStatus.CANCELLED,
     RideStatus.FAILED,
   ],
-  [RideStatus.IN_TRANSIT]: [RideStatus.COMPLETED, RideStatus.FAILED],
+  [RideStatus.IN_TRANSIT]: [
+    RideStatus.COMPLETED,
+    RideStatus.CANCELLED,
+    RideStatus.FAILED,
+  ],
   [RideStatus.COMPLETED]: [],
   [RideStatus.CANCELLED]: [],
+  // CANCELLED is intentionally NOT reachable from DELEGATED_OUT: the ride is in
+  // the Core's custody, so cancelling it requires a Core-coordinated
+  // compensation/notification — out of scope for T-BE2 (see T-BE6 / Core
+  // contract). Cancellation is allowed only from locally-owned non-terminal
+  // states (REQUESTED/MATCHED/CONFIRMED/IN_TRANSIT).
   [RideStatus.DELEGATED_OUT]: [RideStatus.REQUESTED, RideStatus.FAILED],
   [RideStatus.FAILED]: [RideStatus.REQUESTED],
 };

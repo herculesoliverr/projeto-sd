@@ -1,0 +1,58 @@
+/* RideBridge design tokens — fonte de verdade da §10.2–10.4 do FRONTEND_SPEC.
+   Marca de exibição: RideBridge. Nome técnico permanece ridefleet (F7). */
+:root {
+  /* Paleta (§10.2) */
+  --bridge-orange: #f04e23;
+  --bridge-orange-hover: #d9431e;
+  --bridge-orange-press: #c03a1a;
+  --primary: var(--bridge-orange);
+  --primary-hover: var(--bridge-orange-hover);
+  --primary-press: var(--bridge-orange-press);
+
+  /* Preenchimento do botão primário — texto branco precisa de WCAG AA 4.5:1 (§9.3).
+     #f04e23 dá só 3.62:1; usamos um laranja mais profundo SÓ no fundo do botão
+     (--bridge-orange/--primary seguem intactos p/ dot, rota do mapa, badges). */
+  --btn-primary-bg: #c03a1a; /* branco = 4.67:1 (AA-normal) */
+  --btn-primary-bg-hover: #a93316;
+  --btn-primary-bg-press: #92290f;
+
+  --graphite: #1f2328;
+  --secondary: var(--graphite);
+
+  --urban-teal: #17afa5;
+  --delegated: #7c3aed; /* roxo — corridas delegadas (genérico) */
+  --amber: #d1972e; /* aviso / overflow / saída (outbound) */
+  --warning: var(--amber);
+  --info: #2563eb; /* azul — delegação de entrada (inbound) */
+  --success: #15803d;
+  --danger: #b42318;
+
+  --canvas: #faf8f5;
+  --surface: #ffffff;
+  --tint: #fdede9;
+  --track: #e8e5e0;
+  --border: #dde1e6;
+  --ink: #1f2328;
+  --muted: #5e656d;
+
+  --progress: linear-gradient(90deg, #17afa5, #f04e23);
+
+  /* Tipografia (§10.3) */
+  --font:
+    'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
+
+  /* Forma / raios (§10.4) */
+  --r-ctrl: 6px;
+  --r-card: 8px;
+  --r-panel: 14px;
+  --r-pill: 999px;
+
+  /* Sombras (§10.4) */
+  --sh-1: 0 1px 2px rgba(31, 35, 40, 0.06);
+  --sh-2: 0 4px 16px rgba(31, 35, 40, 0.1);
+  --sh-pop: 0 12px 32px rgba(31, 35, 40, 0.18);
+
+  /* Movimento (§10.4) */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}

@@ -1,0 +1,144 @@
+/* Solicitar corrida (§6.1) — mapa em tela cheia (mapstage) + painel flutuante
+   (floatpanel) sobreposto no canto superior esquerdo. */
+
+.request {
+  position: relative;
+  /* Header (~60px) + padding do .app-main (28px topo / 48px base). */
+  height: calc(100vh - 136px);
+  min-height: 600px;
+}
+
+.request__map {
+  position: absolute;
+  inset: 0;
+  /* Contém os z-index internos do Leaflet (panes 200–700) num stacking context
+     próprio; sem isto eles "vazam" e cobrem o .request__panel (z-index: 10). */
+  z-index: 0;
+  isolation: isolate;
+  border-radius: var(--r-panel);
+  overflow: hidden;
+  box-shadow: var(--sh-1);
+}
+/* O RideMap preenche o wrapper (depende de altura definida no pai). */
+.request__map .ridemap {
+  border-radius: var(--r-panel);
+}
+
+/* ---- Painel flutuante ---- */
+.request__panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  width: 360px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--sh-pop);
+}
+
+.request__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.request__drivers {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--tint);
+  color: var(--bridge-orange);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.request__warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-ctrl);
+  background: color-mix(in srgb, var(--amber) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--amber) 40%, var(--border));
+  color: var(--amber);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.request__warn svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.request__hint {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ---- Campos de passageiro ---- */
+.request__field {
+  display: grid;
+  gap: 6px;
+}
+.request__flabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.request__flabel span[aria-hidden] {
+  color: var(--bridge-orange);
+}
+.request__optional {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.request__text {
+  min-height: 42px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctrl);
+  font-size: 15px;
+  transition: border-color 140ms var(--ease);
+}
+.request__text:focus {
+  outline: none;
+  border-color: var(--bridge-orange);
+}
+
+.request__error {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--danger);
+}
+
+.request__need {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.request__spin {
+  animation: request-spin 0.9s linear infinite;
+}
+@keyframes request-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

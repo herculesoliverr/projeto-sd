@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CoreClientModule } from './modules/core-client/core-client.module';
 import { DelegationModule } from './modules/delegation/delegation.module';
 import { DriversModule } from './modules/drivers/drivers.module';
+import { FederationModule } from './modules/federation/federation.module';
 import { HealthModule } from './modules/health/health.module';
 import { ObservabilityModule } from './modules/observability/observability.module';
 import { PassengersModule } from './modules/passengers/passengers.module';
@@ -19,6 +20,7 @@ import { PrismaModule } from './common/prisma/prisma.module';
     RidesModule,
     CoreClientModule,
     DelegationModule,
+    FederationModule,
     HealthModule,
     ObservabilityModule,
     RealtimeModule,
