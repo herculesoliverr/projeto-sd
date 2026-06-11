@@ -108,7 +108,7 @@ Estado no momento da captura: `GET /health` → `UP`, **25 motoristas livres** (
 propósito** — é o cenário que exercita o *circuit breaker* e a compensação de delegação (ver §7).
 
 > **Nota de honestidade:** o WebSocket conecta **direto à instância** (`:3000`), não pelo *load balancer* Nginx
-> (`:8080`), porque o LB é round-robin sem *sticky session* / *upgrade* de WS. Os dados de domínio (corridas,
+> (host `:8081` / rede Docker `api-lb:8080`), porque o LB é round-robin sem *sticky session* / *upgrade* de WS. Os dados de domínio (corridas,
 > motoristas, saúde) passam pela API normalmente.
 
 ---
@@ -291,7 +291,7 @@ a ação está em andamento; *toasts* confirmam sucesso/erro de operações ass�
 **Arquivo:** `apps/web/src/pages/Federation.tsx`.
 
 Vai além do T5 e torna **verificáveis** os mecanismos de Sistemas Distribuídos. Cada cartão marca a procedência do
-dado (`[REAL]`/`[SIM]`/`[DEP]`), com links para Grafana (`:3001`) e Prometheus (`:9090`).
+dado (`[REAL]`/`[SIM]`/`[DEP]`), com links para Grafana (`:3001`) e Prometheus (`:9091`).
 
 ### 7.1 Visão geral / Saúde e Controle da Frota — `[REAL]`
 
@@ -306,7 +306,7 @@ remoção. É a **alavanca da demo**: zerar a frota força o próximo pedido a *
 
 Linha do tempo dos eventos da corrida ativa **ordenada pelo relógio lógico de Lamport**, reconstruindo a relação
 *happened-before*. Cada evento mostra o número de Lamport (L8, L9, …), o tipo (`ride_requested`, `ride_matched`, …),
-o serviço de origem (`ridefleet-client`), a transição de estado e o horário. Dado **real** vindo de
+o serviço de origem (atualmente `group-17`), a transição de estado e o horário. Dado **real** vindo de
 `GET /api/rides/:id/events`.
 
 ![Linha causal — relógios de Lamport](assets/semana4-frontend/s4-14-federacao-lamport.png)

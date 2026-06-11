@@ -46,7 +46,7 @@ Convenção de status das tasks (§15), herdada do `IMPLEMENTATION_SPEC`:
 
 O **RideBridge** é um **serviço de transporte por aplicativo** (estilo Uber/99/Lyft) que faz parte de uma **federação** de serviços de grupos diferentes. Quando o nosso serviço está congestionado ou sem motoristas, ele **delega** a corrida para outro serviço da federação, através de um leilão mediado pelo **Core**.
 
-> **Nota de marca:** o produto chama-se **RideBridge** na UI (marca aprovada na prototipação, com a logo "ponte"/`BridgeMark`). O **nome técnico do projeto e dos pacotes permanece `ridefleet`** (`@ridefleet/shared`, `SERVICE_ID = 'ridefleet-client'`, repositório `projeto-sd`). Não renomear pacotes/serviços; trocar apenas a marca textual e o logo exibidos. Ver decisão F7 (§4) e §16.
+> **Nota de marca:** o produto chama-se **RideBridge** na UI (marca aprovada na prototipação, com a logo "ponte"/`BridgeMark`). O **nome técnico do projeto e dos pacotes permanece `ridefleet`** (`@ridefleet/shared`, repositório `projeto-sd`), mas o serviço anunciado ao Core agora usa `SERVICE_ID = 'group-17'`. Não renomear pacotes/serviços; trocar apenas a marca textual e o logo exibidos. Ver decisão F7 (§4) e §16.
 
 O front-end tem **dois objetivos que coexistem**:
 
@@ -223,26 +223,26 @@ Torna **verificáveis** os mecanismos de SD. **Boa parte depende de endpoints qu
 Layout: grade de cards (`fed-grid`, spans tipo bootstrap) com KPIs no topo.
 
 ### 7.1 Visão geral / Saúde `[REAL]`
-- KPIs de `/health`: **status** (UP/DEGRADED/DOWN), **motoristas livres**, **latência média (ms)**, throughput. Semáforo por status.
-- Cards de **filas** (inbound/outbound/pendentes) e **locais vs delegadas (in/out)**. `[DEP]` para os counters de domínio (M4/§12) — no protótipo, valores fixos `[SIM]`.
-- Link para Grafana (`:3001`) e Prometheus (`:9090`) para a banca.
+- KPIs de `/health`: **status** (UP/DEGRADED/DOWN), **motoristas livres**, **latência média (ms)** e filas. Semáforo por status.
+- Cards de **filas** (inbound/outbound/pendentes) e **locais vs delegadas (in/out)**. `[REAL]` via `GET /api/rides/stats` e counters Prometheus T-BE5.
+- Link para Grafana (`:3001`) e Prometheus (`:9091`) para a banca.
 
-### 7.2 Linha causal — Relógios de Lamport (REQ 5) `[DEP]`
-- Para uma corrida, **timeline de eventos** ordenada pelo `logicalTimestamp` (relógio lógico), mostrando evento, estado anterior → novo, serviço de origem e o número de Lamport em destaque (protótipo: `lamport`/`LAMPORT_SEED`).
-- Permite reconstruir `happened-before`, inclusive para eventos de **outros serviços**.
-- **Depende** de `GET /api/rides/:id/events` (§12). `RideEvent` já tem `serviceOrigin` e `logicalTimestamp`.
+### 7.2 Linha causal — Relógios de Lamport (REQ 5) `[REAL local / BLOCKED_BY_CORE global]`
+- Para uma corrida, **timeline de eventos** ordenada pelo `logicalTimestamp` (relógio lógico), mostrando evento, estado anterior → novo, serviço de origem e o número de Lamport em destaque.
+- `GET /api/rides/:id/events` já existe e ordena Lamport numericamente com fallback para `createdAt`.
+- A reconstrução causal multi-serviço completa depende do log/auditoria do Core.
 
-### 7.3 Leilão & propostas (REQ 3) `[DEP]`
-- Tabela de propostas por parceiro (serviço, **ETA**, **preço**), critério e **vencedor** (protótipo: `proptable`/`PROPOSALS`). Indicar timeout/propostas parciais.
-- Backend envia/recebe propostas (ETA/preço fixos no `DelegationController`); expor ao front depende de endpoint/evento (§12).
+### 7.3 Leilão & propostas (REQ 3) `[REAL parcial / BLOCKED_BY_CORE]`
+- O painel mostra **tentativas reais de delegação** (`GET /api/federation/delegations`) com status, destino, motivo e status da corrida.
+- Propostas por parceiro, critério global e vencedor pertencem à visão do Core; não são fabricados no front.
 
-### 7.4 Locks (REQ 1) `[DEP]`
+### 7.4 Locks (REQ 1) `[SIM / BLOCKED_BY_CORE]`
 - Lista de **locks por corrida**: em posse / aguardando / expirado (lease/TTL) (protótipo: `locklist`/`LOCKS`).
-- Depende de o backend expor estado de locks (`CoreClientService.acquireLock` existe; falta leitura).
+- `CoreClientService.acquireLock`/`releaseLock` existem, mas não há endpoint de listagem/leitura de locks do Core; por isso a tabela segue marcada como dado de exemplo.
 
-### 7.5 Circuit breaker (REQ 4) `[DEP]`
-- Estado por parceiro: **CLOSED / OPEN / HALF-OPEN**, com contador de falhas e timer (protótipo: `cblist`/`BREAKERS`). Histórico de transições.
-- Depende de o backend/Core expor o estado do breaker.
+### 7.5 Circuit breaker (REQ 4) `[REAL local]`
+- Estado do breaker client-side sobre a dependência Core: **CLOSED / OPEN / HALF-OPEN**, contador de falhas, limite e última transição.
+- Fonte real: `GET /api/federation/breakers` + métricas Prometheus `ridefleet_core_breaker_state` e `ridefleet_core_breaker_transitions_total{to}`.
 
 ### 7.6 Controle da Frota `[REAL]` — protótipo: `FleetControl`
 
@@ -268,22 +268,22 @@ Layout: grade de cards (`fed-grid`, spans tipo bootstrap) com KPIs no topo.
 
 **Decisão F2.** Front conecta ao gateway Socket.IO do backend (`RideStatusGateway`).
 
-**Estado real do gateway (confirmado em `ride-status.gateway.ts`):**
+**Estado real do gateway (confirmado em `ride-status.gateway.ts` e T-BE1/T-FE8):**
 - `emitRideUpdated(rideId, payload)` emite `ride.updated` **para a sala `ride:${rideId}`**.
-- **Problema 1:** o gateway é **órfão** — nenhum serviço o injeta/chama nas transições.
-- **Problema 2:** **não há handler de subscribe** — o cliente não tem como entrar na sala `ride:${rideId}`.
-- → Ambos resolvidos em **T-BE1** (§15). Sem isso, o front fica em polling.
+- Handlers `ride.subscribe`/`ride.unsubscribe` existem e devolvem ACK sem a chave `event` (correção QA-004).
+- `RideStatusGateway` é injetado em `RidesService`, que faz broadcast do `Ride` completo após transições.
+- O front assina a sala da corrida ativa em `RideContext`; se o socket cair, volta para polling.
 
 **Contrato esperado:**
 - Conexão Socket.IO ao mesmo host da API.
 - Cliente **entra na sala** da corrida ativa (ex.: emite `ride.subscribe` com `rideId`).
 - Evento principal **`ride.updated`** com payload de `Ride` (ou `{ rideId, status, ... }`). Front atualiza corrida ativa + item no histórico.
 - (Desejável) eventos de domínio para o painel SD: `ride.delegated`, `auction.proposal`, `lock.acquired`, `breaker.changed` (§12).
-- **Fallback:** se o socket não conectar, cair para **polling** de `GET /api/rides/:id` (~2,5s) sem quebrar a UX. (É o que `App.tsx` já faz hoje.)
+- **Fallback:** se o socket não conectar, cair para **polling** de `GET /api/rides/:id` (~2,5s) sem quebrar a UX. Hoje isso é coordenado por `RideContext` + `Track`.
 
 **Princípios de UX:** transições **animadas**; indicar discretamente conexão ativa vs. fallback (`ConnectionIndicator`).
 
-> **Nota de infra:** o LB Nginx é round-robin **sem sticky sessions** e `VITE_API_BASE_URL` aponta para o LB (`:8080`). WebSocket através do LB exigirá sticky/`ip_hash` ou conexão direta à instância (`:3000`). Registrado como risco em D5 do `IMPLEMENTATION_SPEC` e tratado em T-FE8/T-BE1.
+> **Nota de infra:** o LB Nginx é round-robin **sem sticky sessions** (host `:8081`, rede Docker `api-lb:8080`). WebSocket através do LB exigirá sticky/`ip_hash` ou conexão direta à instância (`:3000`). Registrado como risco em D5 do `IMPLEMENTATION_SPEC` e tratado em T-FE8/T-BE1.
 
 ---
 
@@ -377,7 +377,7 @@ Mapeamento semântico-chave: **local = laranja**, **delegada (genérica) = roxo*
 
 ## 11. Contrato de dados (endpoints e tipos reais)
 
-Base da API: `VITE_API_BASE_URL` (no `.env` aponta para `http://localhost:8080`, o LB Nginx; `api.ts` tem fallback `http://localhost:3000`). Tipos em `@ridefleet/shared`. Cliente HTTP atual: `apps/web/src/api.ts`.
+Base da API: `VITE_API_BASE_URL` (dev direto normalmente em `http://localhost:3000`; stack Compose expõe o LB no host em `http://localhost:8081`, enquanto dentro da rede Docker ele é `api-lb:8080`). `api.ts` tem fallback `http://localhost:3000`. Tipos em `@ridefleet/shared`. Cliente HTTP atual: `apps/web/src/api.ts`.
 
 ### Endpoints existentes `[REAL]` (confirmados no código)
 | Método | Rota | Uso no front | Já em `api.ts`? | Evidência |
@@ -743,13 +743,13 @@ Novos no `api.ts`: `cancelRide`, `getRideEvents`, `getRideFlowStats`, `getDelega
 
 Registro do que mudou ao unificar, e divergências resolvidas:
 
-1. **Marca RideFleet → RideBridge** (F7). UI usa RideBridge + logo ponte; pacotes/serviço/repo permanecem `ridefleet` (não renomear `@ridefleet/shared`, `ridefleet-client`).
+1. **Marca RideFleet → RideBridge** (F7). UI usa RideBridge + logo ponte; pacotes/repo permanecem `ridefleet` (não renomear `@ridefleet/shared`). A identidade externa do serviço para o Core agora é `group-17`.
 2. **Mapa** (F1). Spec sempre pediu Leaflet+OSM; o protótipo desenhou um **mapa vetorial estilizado** (SVG sem tiles). Produção **porta o estilo** (marcadores, rota, pulso do motorista, animação ambiente) para cima do **Leaflet real**. T-FE1.
-3. **Controle da Frota é `[REAL]`** — confirmado: todos os endpoints de driver existem (`drivers.controller.ts`, incl. `PATCH /:id/availability`). O `IMPLEMENTATION_SPEC §7.2` ("falta endpoint OFFLINE/AVAILABLE") está **desatualizado**; atualizar lá quando T-FE6 entrar.
-4. **WebSocket** — o gateway não está só "órfão": também **não tem handler de subscribe** para o cliente entrar na sala `ride:{id}`. T-BE1 cobre os dois pontos.
+3. **Controle da Frota é `[REAL]`** — confirmado: todos os endpoints de driver existem (`drivers.controller.ts`, incl. `PATCH /:id/availability`). **SUPERSEDED:** `IMPLEMENTATION_SPEC` já foi atualizado após a entrega T-FE6.
+4. **WebSocket** — **SUPERSEDED por T-BE1/T-FE8:** o gateway agora tem subscribe/unsubscribe, é injetado no domínio e o front assina `ride.updated` com fallback polling.
 5. **Roteamento** (F8). Protótipo usa `useState('screen')`; produção usa `react-router` + `RideContext` para não perder a corrida ativa ao navegar (§5).
 6. **Painel de tweaks** (`tweaks-panel.jsx`) é ferramenta do Claude Design — **não vai para produção**. Capacidades úteis (forçar overflow, auto-avançar a saga) podem virar atalhos discretos no Controle da Frota, se desejado.
-7. **Números cosméticos** na Home/Federação (offsets `60+`/`10+`, latência "148 ms", throughput "34 req/s") são `[SIM]`. Substituir por reais (T-BE5) ou ocultar; nunca apresentar como real sem dado (§10.7).
+7. **Números cosméticos** na Home/Federação (offsets `60+`/`10+`, latência "148 ms", throughput "34 req/s") são `[SIM]`. **SUPERSEDED em parte:** T-BE5 substituiu locais/delegadas por dados reais; throughput HTTP ainda é pendência da Semana 5 e não deve ser fabricado.
 8. **Localidades**: protótipo usa endereços de **Patos de Minas/MG** nas sugestões; a spec original citava Viçosa/UFV. Com Leaflet real, centro inicial e sugestões são configuráveis — alinhar com a cidade da demo.
 9. **Campos do passageiro**: o protótipo simplificou para pills "Para mim/Agendar"; produção mantém **nome (obrigatório) + telefone (opcional)** reais, pois alimentam `POST /api/passengers`.
 
@@ -918,7 +918,7 @@ Registro do que mudou ao unificar, e divergências resolvidas:
 - **O que entrou:** o `RideStatusGateway`, antes **órfão e sem subscribe**, agora está **vivo e fiado ao domínio**. (1) Gateway ganhou `@SubscribeMessage('ride.subscribe')` e `('ride.unsubscribe')` — o cliente entra/sai da sala `ride:${rideId}` (aceita `{ rideId }` ou string nua, devolve ACK). (2) `RealtimeModule` importado em `RidesModule` e `RideStatusGateway` injetado em `RidesService`. (3) Após **cada transição de estado** a service faz broadcast do `Ride` completo (mesma forma do `GET /api/rides/:id`) na sala da corrida via `ride.updated`.
 - **Onde o broadcast dispara:** helper privado `broadcastRideUpdate(id)` no `RidesService`, chamado no chokepoint central `transitionRide` (cobre `match/confirm/start/complete`) + nos pontos que mexem no status fora dele: `markForDelegation` (`DELEGATED_OUT`), `compensateDelegationFailure` (volta a `REQUESTED`) e `receiveDelegatedRide` (delegated-in). `request` é coberto transitivamente (sempre desemboca em match ou delegate). `cancel` entrará de graça por `transitionRide` quando T-BE2 chegar. O broadcast é **defensivo** (try/catch + `logger.warn` com `evento: ride_broadcast_failed`): uma falha de emissão **nunca** quebra a transição HTTP.
 - **Decisão de tipagem (registrada):** `socket.io` é dependência **apenas transitiva** (via `@nestjs/platform-socket.io`); sob o pnpm estrito, `import … from 'socket.io'` não resolveria. Mantido o padrão do gateway original: **tipos estruturais** para `server` e para o cliente (`{ join, leave }`). NestJS injeta o `Socket` real em runtime, que satisfaz a forma. Nenhuma dependência nova no `package.json`.
-- **Infra / armadilha de demo:** LB Nginx é round-robin **sem sticky session** (`VITE_API_BASE_URL=:8080`). Para WS na demo, **T-FE8** deve conectar direto à instância (`:3000`) ou configurar `ip_hash` no Nginx. Registrado em `IMPLEMENTATION_SPEC` §7.9, §8, D5 e M1.
+- **Infra / armadilha de demo:** LB Nginx é round-robin **sem sticky session** (host `:8081`; rede Docker `api-lb:8080`). Para WS na demo, **T-FE8** deve conectar direto à instância (`:3000`) ou configurar `ip_hash` no Nginx. Registrado em `IMPLEMENTATION_SPEC` §7.9, §8 e D5.
 - **Validação:** `pnpm --filter @ridefleet/api build` ✅ (tsc limpo, sem erros de tipo) · `pnpm --filter @ridefleet/api test` ✅ (5/5 em `ride-state.spec.ts`).
 - **Docs sincronizados:** `FRONTEND_SPEC` §15.2/T-BE1 → `DONE` com evidência; `IMPLEMENTATION_SPEC` §7.9 (realtime), §8 (status front: WS pronto / Polling vs. WS = `DECIDED`), D5 (sticky) e M1 (pendência resolvida no backend).
 - **Próxima frente:** **T-BE2** (cancelar — alta prioridade, ordem §15.0) e **T-BE4** (eventos/Lamport — alta). O consumo no front (**T-FE8**) só depois de T-BE1 (agora destravado): ao ter `activeRide`, emitir `ride.subscribe {rideId}`, tratar `ride.updated` e cair para polling se o socket não conectar.
@@ -1048,7 +1048,7 @@ Registro do que mudou ao unificar, e divergências resolvidas:
 
 #### Resumo técnico do estado do front
 
-Existe uma prototipação aprovada (Claude Design, bundle `RideFleet-handoff/ridefleet/project`) com 5 telas (Home, Request, Track, History, Federation), design system próprio (marca **RideBridge**, tokens em `app.css`/`screens.css`) e mecânicas de demo. Esta spec **unifica** essa prototipação com a spec funcional e com a realidade do código. O front **real** em `apps/web` ainda é a SPA de **tela única** `App.tsx` (formulário + status + histórico, polling 2,5s, transparência de delegação textual, botões manuais de saga) — nada do design novo foi integrado ainda. Backend tem todos os endpoints REST de passageiro/motorista/corrida/health; WebSocket gateway existe mas **órfão e sem subscribe**.
+Na criação deste checkpoint, existia uma prototipação aprovada (Claude Design, bundle `RideFleet-handoff/ridefleet/project`) com 5 telas e o front real ainda era a SPA de tela única `App.tsx`. **SUPERSEDED:** os checkpoints FE-001..FE-009 e QA posteriores integraram o design novo em `apps/web` com rotas reais, mapa, WebSocket e painel de Federação.
 
 #### Decisões registradas nesta unificação
 
@@ -1067,7 +1067,7 @@ Existe uma prototipação aprovada (Claude Design, bundle `RideFleet-handoff/rid
 
 #### Riscos abertos
 
-- **WebSocket via LB sem sticky session** (`VITE_API_BASE_URL=:8080`) — pode exigir `ip_hash` ou conexão direta `:3000` (§8).
+- **WebSocket via LB sem sticky session** (host `:8081`; rede Docker `api-lb:8080`) — pode exigir `ip_hash` ou conexão direta `:3000` (§8).
 - **Counters de domínio ausentes** — KPIs de locais/delegadas ficam `[SIM]` até T-BE5.
 - **Leilão/locks/breaker** dependem do contrato do Core (`BLOCKED_BY_CORE`) — T-BE6.
 - **Geocoding inexistente** — autocomplete textual fica como rótulo até decidir Nominatim (opcional).
@@ -1084,7 +1084,7 @@ Existe uma prototipação aprovada (Claude Design, bundle `RideFleet-handoff/rid
 #### Arquivos relevantes analisados
 
 - Protótipo: `RideFleet-handoff/ridefleet/project/{Shell,Home,Request,Track,History,Federation,Map,lib,tweaks-panel}.jsx`, `app.css`, `screens.css`, `RideFleet Web.html`.
-- Front atual: `apps/web/src/{App.tsx, api.ts, main.tsx, styles.css}`, `apps/web/{package.json, vite.config.ts, .env}`.
+- **SUPERSEDED:** neste checkpoint inicial, o front atual era `apps/web/src/{App.tsx, api.ts, main.tsx, styles.css}`. Hoje o estado vivo está nas seções anteriores e nos checkpoints FE/QA posteriores.
 - Backend: `apps/api/src/modules/{drivers,rides,realtime}/*` (controllers + gateway), `passengers`, `health`.
 - Tipos: `packages/shared/src/index.ts`.
 - Specs: `docs/specs/{PROJECT_SPEC,IMPLEMENTATION_SPEC}.md`.

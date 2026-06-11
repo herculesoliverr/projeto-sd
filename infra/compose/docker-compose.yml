@@ -39,7 +39,10 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      SERVICE_ID: ridefleet-client
+      SERVICE_ID: group-17
+      SERVICE_NAME: Grupo 17 - Sistemas Distribuídos
+      SERVICE_CONTACT_EMAIL: grupo-17@ufv.br
+      PUBLIC_SERVICE_URL: http://10.226.0.121:8081
       DATABASE_URL: postgresql://ridefleet:ridefleet@postgres:5432/ridefleet
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -71,7 +74,10 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      SERVICE_ID: ridefleet-client
+      SERVICE_ID: group-17
+      SERVICE_NAME: Grupo 17 - Sistemas Distribuídos
+      SERVICE_CONTACT_EMAIL: grupo-17@ufv.br
+      PUBLIC_SERVICE_URL: http://10.226.0.121:8081
       DATABASE_URL: postgresql://ridefleet:ridefleet@postgres:5432/ridefleet
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -129,7 +135,7 @@ services:
       - '3001:3000'
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: 123456
       GF_USERS_DEFAULT_THEME: light
     volumes:
       - ridefleet-grafana:/var/lib/grafana

@@ -27,6 +27,8 @@ type RideContextValue = {
   /** Insere/atualiza uma corrida em `rides` e, se for a ativa, em `activeRide`. */
   upsertRide: (ride: Ride) => void;
   setDrivers: (drivers: Driver[]) => void;
+  /** Recarrega apenas frota e saúde operacional, sem acionar skeletons globais. */
+  refreshFleetStatus: () => Promise<void>;
   /** Recarrega corridas, motoristas e saúde da API. */
   refresh: () => Promise<void>;
 };
@@ -51,6 +53,20 @@ export function RideProvider({ children }: { children: ReactNode }) {
         : [ride, ...current];
     });
     setActiveRide((current) => (current && current.id === ride.id ? ride : current));
+  }, []);
+
+  const refreshFleetStatus = useCallback(async () => {
+    const [driverList, healthResult] = await Promise.allSettled([
+      api.listDrivers(),
+      api.getHealth(),
+    ]);
+    if (driverList.status === 'fulfilled') setDrivers(driverList.value);
+    if (healthResult.status === 'fulfilled') {
+      setHealth(healthResult.value);
+      setApiReachable(true);
+    } else {
+      setApiReachable(false);
+    }
   }, []);
 
   const refresh = useCallback(async () => {
@@ -86,7 +102,10 @@ export function RideProvider({ children }: { children: ReactNode }) {
     const onConnect = () => setSocketConnected(true);
     const onDisconnect = () => setSocketConnected(false);
     const onRideUpdated = (ride: Ride) => {
-      if (ride && typeof ride.id === 'string') upsertRide(ride);
+      if (ride && typeof ride.id === 'string') {
+        upsertRide(ride);
+        void refreshFleetStatus();
+      }
     };
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
@@ -100,7 +119,7 @@ export function RideProvider({ children }: { children: ReactNode }) {
       socket.off('connect_error', onDisconnect);
       socket.off('ride.updated', onRideUpdated);
     };
-  }, [upsertRide]);
+  }, [upsertRide, refreshFleetStatus]);
 
   // --- Sala da corrida ativa: emite `ride.subscribe {rideId}` ao conectar/trocar de
   // corrida e `ride.unsubscribe` na saída. Re-assina ao reconectar (socketConnected).
@@ -129,9 +148,20 @@ export function RideProvider({ children }: { children: ReactNode }) {
       setActiveRide,
       upsertRide,
       setDrivers,
+      refreshFleetStatus,
       refresh,
     }),
-    [activeRide, rides, drivers, health, connection, loading, upsertRide, refresh],
+    [
+      activeRide,
+      rides,
+      drivers,
+      health,
+      connection,
+      loading,
+      upsertRide,
+      refreshFleetStatus,
+      refresh,
+    ],
   );
 
   return <RideContext.Provider value={value}>{children}</RideContext.Provider>;

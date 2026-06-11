@@ -9,6 +9,15 @@ import { MetricsService } from '../observability/metrics.service';
 import { CircuitBreaker } from './circuit-breaker';
 import { LamportClockService } from './lamport-clock.service';
 
+type CoreLocation = {
+  lat: number;
+  lng: number;
+  street?: string;
+  number?: string;
+  city?: string;
+  state?: string;
+};
+
 @Injectable()
 export class CoreClientService implements OnModuleInit {
   private readonly logger = new Logger(CoreClientService.name);
@@ -57,6 +66,7 @@ export class CoreClientService implements OnModuleInit {
 
   private async registerGroup() {
     try {
+      this.logger.log(`Registering with Core at ${this.env.CORE_BASE_URL}`);
       const data = await this.breaker.execute(async () => {
         const response = await fetch(
           `${this.env.CORE_BASE_URL}/api/v1/groups/register`,
@@ -65,15 +75,18 @@ export class CoreClientService implements OnModuleInit {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               groupId: this.env.SERVICE_ID,
-              groupName: `Group ${this.env.SERVICE_ID} - SIN 142`,
-              serviceUrl: `http://ridefleet-client-lb:8080`,
-              contactEmail: 'admin@ridefleet.com',
+              groupName: this.env.SERVICE_NAME,
+              serviceUrl: this.env.PUBLIC_SERVICE_URL,
+              contactEmail: this.env.SERVICE_CONTACT_EMAIL,
             }),
           },
         );
 
         if (!response.ok) {
-          throw new Error(`Registration failed: ${response.statusText}`);
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(
+            `Registration failed: ${response.status} ${response.statusText} ${JSON.stringify(errorData)}`,
+          );
         }
 
         return response.json();
@@ -86,23 +99,35 @@ export class CoreClientService implements OnModuleInit {
     }
   }
 
+  private async ensureRegistered() {
+    if (this.apiKey) {
+      return true;
+    }
+
+    await this.registerGroup();
+    return !!this.apiKey;
+  }
+
   async requestAuction(rideId: string, rideData: any) {
-    if (!this.apiKey) {
+    if (!(await this.ensureRegistered())) {
       this.logger.warn('Cannot request auction: Not registered with Core');
       return;
     }
 
-    const payload = {
-      originServiceId: this.env.SERVICE_ID,
-      passengerId: rideData.passengerId,
-      origin: rideData.origin,
-      destination: rideData.destination,
-      logicalTimestamp: this.lamport.tick(),
-      auctionTimeoutSeconds: 30,
-    };
-
     try {
+      const payload = {
+        originServiceId: this.env.SERVICE_ID,
+        passengerId: rideData.passengerId,
+        origin: this.toCoreLocation(rideData.origin),
+        destination: this.toCoreLocation(rideData.destination),
+        logicalTimestamp: this.lamport.tick(),
+        auctionTimeoutSeconds: 10,
+      };
+
       return await this.breaker.execute(async () => {
+        this.logger.log(
+          `Calling Core auction endpoint for ride ${rideId}: ${this.env.CORE_BASE_URL}/api/v1/rides`,
+        );
         const response = await fetch(`${this.env.CORE_BASE_URL}/api/v1/rides`, {
           method: 'POST',
           headers: {
@@ -118,6 +143,9 @@ export class CoreClientService implements OnModuleInit {
         }
 
         const data = await response.json();
+        this.logger.log(
+          `Core auction accepted for ride ${rideId}. Core rideUuid: ${data.rideUuid ?? 'unknown'}`,
+        );
         this.lamport.update(data.logicalTimestamp);
         return data;
       });
@@ -127,7 +155,7 @@ export class CoreClientService implements OnModuleInit {
   }
 
   async acquireLock(rideUuid: string) {
-    if (!this.apiKey) return;
+    if (!(await this.ensureRegistered())) return;
 
     try {
       return await this.breaker.execute(async () => {
@@ -141,13 +169,16 @@ export class CoreClientService implements OnModuleInit {
             },
             body: JSON.stringify({
               serviceId: this.env.SERVICE_ID,
-              ttlSeconds: 60,
+              ttlSeconds: 30,
             }),
           },
         );
 
         if (!response.ok) {
-          throw new Error(`Failed to acquire lock for ride ${rideUuid}`);
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(
+            `Failed to acquire lock for ride ${rideUuid}: ${response.status} ${JSON.stringify(errorData)}`,
+          );
         }
 
         return response.json();
@@ -158,8 +189,46 @@ export class CoreClientService implements OnModuleInit {
     }
   }
 
+  async releaseLock(rideUuid: string) {
+    if (!(await this.ensureRegistered())) return false;
+
+    try {
+      return await this.breaker.execute(async () => {
+        const response = await fetch(
+          `${this.env.CORE_BASE_URL}/api/v1/locks/${rideUuid}`,
+          {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-API-Key': this.apiKey as string,
+            },
+            body: JSON.stringify({
+              serviceId: this.env.SERVICE_ID,
+            }),
+          },
+        );
+
+        if (response.status === 204) {
+          return true;
+        }
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(
+            `Failed to release lock for ride ${rideUuid}: ${response.status} ${JSON.stringify(errorData)}`,
+          );
+        }
+
+        return true;
+      });
+    } catch (error) {
+      this.logger.error(`Error releasing lock for ride ${rideUuid}`, error);
+      return false;
+    }
+  }
+
   async notifyStatus(rideUuid: string, newState: string) {
-    if (!this.apiKey) return;
+    if (!(await this.ensureRegistered())) return;
 
     const payload = {
       newState,
@@ -216,5 +285,30 @@ export class CoreClientService implements OnModuleInit {
 
   notifyRideStatus(rideId: string, status: string) {
     return this.notifyStatus(rideId, status);
+  }
+
+  private toCoreLocation(point: unknown): CoreLocation {
+    const value = point as Record<string, unknown> | null | undefined;
+    const lat = Number(value?.lat);
+    const lng = Number(value?.lng);
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      throw new Error('Ride location is missing valid lat/lng coordinates');
+    }
+
+    return {
+      lat,
+      lng,
+      ...this.optionalStringField('street', value?.street ?? value?.label),
+      ...this.optionalStringField('number', value?.number),
+      ...this.optionalStringField('city', value?.city),
+      ...this.optionalStringField('state', value?.state),
+    };
+  }
+
+  private optionalStringField(key: keyof CoreLocation, value: unknown) {
+    return typeof value === 'string' && value.trim().length > 0
+      ? { [key]: value.trim() }
+      : {};
   }
 }
