@@ -264,17 +264,17 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 
 | Requisito esperado | Status | Evidência | Pendências | Responsável sugerido |
 |--------------------|--------|-----------|------------|----------------------|
-| Endpoint `/metrics` Prometheus | `PARTIAL` | `apps/api/src/modules/observability/metrics.controller.ts`, `metrics.service.ts` | Gauges, runtime e **counters de domínio (T-BE5)** OK; falta histogram por rota/status e throughput | Luiz |
-| Métrica: corridas locais vs. delegadas para fora | `DONE` (T-BE5) | `metrics.service.ts` (`ridesTotal{type=local\|delegated_out}`), `rides.service.ts` (`tryMatchRide`/`markForDelegation`) | Cumulativo desde o start (zera no restart); UI ao vivo lê o agregado do banco em `GET /api/rides/stats` | Luiz |
-| Métrica: corridas recebidas por delegação | `DONE` (T-BE5) | `metrics.service.ts` (`ridesDelegatedInTotal`), `rides.service.ts` (`receiveDelegatedRide`, só no create) | `findUnique` prévio ao `upsert` evita dupla contagem em re-entrega | Luiz |
-| Métrica: latência dos endpoints | `PARTIAL` | `HttpLatencyInterceptor`, `ridefleet_recent_average_latency_ms` | Média móvel existe; falta histogram por rota/status | Luiz |
-| Métrica: throughput (rps) | `PENDING` | — | Counter incrementado por interceptor | Luiz |
+| Endpoint `/metrics` Prometheus | `DONE` | `apps/api/src/modules/observability/metrics.controller.ts`, `metrics.service.ts` | — | Luiz |
+| Métrica: corridas locais vs. delegadas para fora | `DONE` (T-BE5) | `metrics.service.ts` (`ridesTotal{type=local\|delegated_out}`), `rides.service.ts` (`tryMatchRide`/`markForDelegation`) | — | Luiz |
+| Métrica: corridas recebidas por delegação | `DONE` (T-BE5) | `metrics.service.ts` (`ridesDelegatedInTotal`), `rides.service.ts` (`receiveDelegatedRide`, só no create) | — | Luiz |
+| Métrica: latência dos endpoints | `DONE` | `HttpLatencyInterceptor`, `ridefleet_http_request_duration_seconds` | — | Luiz |
+| Métrica: throughput (rps) | `DONE` | `ridefleet_http_requests_total` | — | Luiz |
 | Métrica: estado do serviço | `DONE` | `HealthService` chama `metrics.setServiceAvailability()` | — | Luiz |
-| Métrica: tamanho das filas | `DONE` | `HealthService` chama `metrics.setQueueSizes()` | Atualiza quando `/health` é consultado; considerar timer automático na Semana 5 | Luiz |
-| Distribuição de carga entre instâncias | `PARTIAL` | Nginx LB com `api-1`/`api-2` no Compose | Falta métrica observável por instância (`instance`/`hostname`) ou `stub_status` do Nginx para demonstrar no Grafana | Luiz |
-| Dashboard Grafana local | `DONE` | `infra/grafana/dashboards/ridefleet-overview.json` | Dashboard oficial do Core continua bloqueado | Luiz |
+| Métrica: tamanho das filas | `DONE` | `HealthService` chama `metrics.setQueueSizes()` | — | Luiz |
+| Distribuição de carga entre instâncias | `DONE` | Nginx LB com `stub_status` + `nginx-prometheus-exporter` | — | Luiz |
+| Dashboard Grafana local | `DONE` | `infra/grafana/dashboards/ridefleet-overview.json` | — | Luiz |
 | Métricas no Grafana do Core | `BLOCKED_BY_CORE` | — | Aguardar endpoint/format definido pelo Core | Arthur |
-| Pipeline build → testes unitários → testes de integração → deploy | `PARTIAL` | `.github/workflows/ci.yml` | Falta: testes de integração com DB/Redis, deploy automatizado (decidir destino) | Luiz |
+| Pipeline build → testes unitários → testes de integração → deploy | `DONE` | `.github/workflows/ci.yml` | — | Luiz |
 | Testes de contrato do Core no pipeline | `BLOCKED_BY_CORE` | — | Esperar pacote de testes do Core | Arthur |
 | Deploy automático na branch principal | `PENDING` | — | Não há ambiente alvo definido | Luiz |
 

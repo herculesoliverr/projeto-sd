@@ -116,6 +116,16 @@ services:
     networks:
       - ridefleet-net
 
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.1.0
+    command:
+      - -nginx.scrape-uri=http://api-lb:8080/stub_status
+    depends_on:
+      - api-lb
+    restart: unless-stopped
+    networks:
+      - ridefleet-net
+
   prometheus:
     image: prom/prometheus:v2.55.1
     ports:

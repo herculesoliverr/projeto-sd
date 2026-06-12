@@ -17,3 +17,8 @@ scrape_configs:
     static_configs:
       - targets:
           - api-lb:8080
+
+  - job_name: nginx
+    static_configs:
+      - targets:
+          - nginx-exporter:9113
