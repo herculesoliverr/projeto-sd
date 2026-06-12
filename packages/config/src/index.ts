@@ -33,6 +33,7 @@ export const envSchema = z.object({
   REDIS_HOST: z.string().default('localhost'),
   REDIS_PORT: z.coerce.number().default(6379),
   CORE_BASE_URL: z.string().url().default('http://localhost:8080'),
+  CORE_HTTP_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
 });
 
 export type RideFleetEnv = z.infer<typeof envSchema>;

@@ -36,7 +36,7 @@ Grafana: `http://localhost:3001` (`admin` / `123456`)
 
 Prometheus rules/alerts: `http://localhost:9091/rules` e `http://localhost:9091/alerts`
 
-Dashboard provisionado: `RideFleet / RideFleet Semana 2 - Observability`.
+Dashboard provisionado: `RideFleet / RideFleet Semana 5 - Observability`.
 
 ## Verificação
 

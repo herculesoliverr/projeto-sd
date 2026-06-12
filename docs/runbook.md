@@ -52,12 +52,13 @@ Grafana login: `admin` / `123456`
 
 If an old `ridefleet-grafana` volume already exists, Grafana may keep the previous password. Use the password already set in that volume, or recreate/reset the volume intentionally before the demo.
 
-Dashboard: `Dashboards -> RideFleet -> RideFleet Semana 2 - Observability`
+Dashboard: `Dashboards -> RideFleet -> RideFleet Semana 5 - Observability`
 
 Expected Prometheus targets during local `pnpm dev`:
 
 - `ridefleet-api-dev` should be `UP`.
-- `ridefleet-api-compose` may be `DOWN` unless the full compose stack with `api-lb` is running.
+- `ridefleet-api-compose` has one target for `api-1:3000` and one for `api-2:3000`; both require the full compose stack.
+- `nginx` scrapes `nginx-exporter:9113` and requires the full compose stack.
 
 Useful Prometheus queries:
 
@@ -72,6 +73,12 @@ ridefleet_rides_total
 ridefleet_rides_delegated_in_total
 ridefleet_core_breaker_state
 ridefleet_core_breaker_transitions_total
+ridefleet:http_requests:rate1m
+ridefleet:http_errors:rate1m
+ridefleet:http_latency:p95_seconds
+ridefleet:http_latency:p99_seconds
+sum by (instance) (rate(ridefleet_http_requests_total{job="ridefleet-api-compose"}[1m]))
+rate(nginx_http_requests_total[1m])
 up{job=~"ridefleet-api.*"}
 ```
 
@@ -149,6 +156,7 @@ When the API is running through `pnpm dev`, API logs appear in the terminal runn
 ```bash
 pnpm build
 pnpm test
+pnpm --filter @ridefleet/api test:contract
 pnpm typecheck
 pnpm --filter @ridefleet/api db:generate
 pnpm --filter @ridefleet/api db:push

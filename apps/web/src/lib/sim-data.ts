@@ -9,9 +9,9 @@
  *   - §7.5 breaker  → GET /api/federation/breakers     (T-BE6)  [REAL]
  *
  * §7.4 Locks PERMANECE [SIM] (BLOCKED_BY_CORE): o Core não expõe list/read e não
- * persistimos os locks que adquirimos (`CoreClientService.acquireLock` descarta a
- * resposta), então não há estado local honesto a expor. `LocksTable` mantém o selo
- * "dado de exemplo · [SIM]". NÃO apresentar como real e NÃO inventar (§10.7).
+ * persistimos uma visão global dos locks confirmados por `acquireLock`, então não
+ * há estado local honesto a expor. `LocksTable` mantém o selo "dado de exemplo ·
+ * [SIM]". NÃO apresentar como real e NÃO inventar (§10.7).
  */
 
 /** Marcador de honestidade — o dado de locks abaixo é simulado. */

@@ -1,4 +1,13 @@
-import { Body, Controller, HttpCode, Param, Post, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  HttpCode,
+  Param,
+  Post,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import {
   ApiBody,
@@ -14,6 +23,25 @@ import { RidesService } from '../rides/rides.service';
 import { LamportClockService } from '../core-client/lamport-clock.service';
 import { DriversService } from '../drivers/drivers.service';
 import { StructuredLogger } from '../../common/logging/structured-logger.service';
+
+type CoreMessage = {
+  logicalTimestamp?: number | string;
+  originServiceId?: string;
+  serviceId?: string;
+};
+
+type IncomingAuctionRequest = CoreMessage & {
+  rideUuid?: string;
+  rideId?: string;
+  id?: string;
+};
+
+type AssignmentRequest = CoreMessage & {
+  passengerId?: string;
+  origin?: unknown;
+  destination?: unknown;
+  [key: string]: unknown;
+};
 
 @ApiTags('Delegation')
 @Controller('rides')
@@ -32,13 +60,16 @@ export class DelegationController {
   @ApiCreatedResponse({ description: 'Proposal submitted' })
   @ApiNoContentResponse({ description: 'No drivers available, passing leilão' })
   async receiveIncomingDelegation(
-    @Body() body: any, // Usando any para facilitar o match com o body dinâmico do Core
+    @Body() body: IncomingAuctionRequest,
     @Res() res: Response,
   ) {
-    this.lamport.update(body.logicalTimestamp);
+    this.updateLamport(body.logicalTimestamp);
 
-    const rideUuid = this.readString(body, ['rideUuid', 'rideId', 'id']);
-    const originServiceId = this.readString(body, ['originServiceId', 'serviceId']);
+    const rideUuid = this.requireString(body, ['rideUuid', 'rideId', 'id']);
+    const originServiceId = this.readString(body, [
+      'originServiceId',
+      'serviceId',
+    ]);
     const availableDrivers = await this.drivers.countAvailableDrivers();
 
     this.logger.log('incoming auction received from Core', {
@@ -78,30 +109,52 @@ export class DelegationController {
   @Post(':rideUuid/assigned')
   @HttpCode(200)
   @ApiOperation({ summary: 'Core notified that we won the auction' })
-  async receiveAssignment(@Param('rideUuid') rideUuid: string, @Body() body: any) {
-    this.lamport.update(body.logicalTimestamp);
+  async receiveAssignment(
+    @Param('rideUuid') rideUuid: string,
+    @Body() body: AssignmentRequest,
+  ) {
+    this.updateLamport(body.logicalTimestamp);
+    const originServiceId = this.requireString(body, [
+      'originServiceId',
+      'serviceId',
+    ]);
+    this.requireString(body, ['passengerId']);
 
     this.logger.log('incoming ride assignment received from Core', {
       evento: 'ride_incoming_assignment_received',
       corrida_id: rideUuid,
-      servico_origem: this.readString(body, ['originServiceId', 'serviceId']),
+      servico_origem: originServiceId,
       motivo: 'core-assignment',
     });
 
-    // 1. Criar a corrida localmente (se ainda não existir)
-    await this.rides.receiveDelegatedRide({
-      ...body,
-      rideId: rideUuid,
-      delegatedFromService: body.originServiceId,
-    });
+    const lockAcquired = await this.core.acquireLock(rideUuid);
+    if (!lockAcquired) {
+      this.logger.warn('incoming ride assignment rejected', {
+        evento: 'ride_incoming_assignment_rejected',
+        corrida_id: rideUuid,
+        servico_origem: originServiceId,
+        motivo: 'lock-not-acquired',
+      });
+      throw new ConflictException(
+        `Ride ${rideUuid} assignment rejected because the Core lock was not acquired`,
+      );
+    }
 
-    // 2. Tentar adquirir o lock para confirmar posse
-    await this.core.acquireLock(rideUuid);
+    try {
+      await this.rides.receiveDelegatedRide({
+        ...body,
+        rideId: rideUuid,
+        delegatedFromService: originServiceId,
+      });
+    } catch (error) {
+      await this.core.releaseLock(rideUuid);
+      throw error;
+    }
 
     this.logger.log('incoming ride assignment accepted', {
       evento: 'ride_incoming_assignment_accepted',
       corrida_id: rideUuid,
-      servico_origem: this.readString(body, ['originServiceId', 'serviceId']),
+      servico_origem: originServiceId,
       motivo: 'lock-acquired',
     });
 
@@ -121,14 +174,33 @@ export class DelegationController {
     return this.core.notifyStatus(id, body.status);
   }
 
-  private readString(body: any, keys: string[]) {
+  private readString(body: object, keys: string[]) {
+    const values = body as Record<string, unknown>;
     for (const key of keys) {
-      const value = body?.[key];
+      const value = values[key];
       if (typeof value === 'string' && value.trim().length > 0) {
         return value.trim();
       }
     }
 
     return 'unknown';
+  }
+
+  private requireString(body: object, keys: string[]) {
+    const value = this.readString(body, keys);
+    if (value === 'unknown') {
+      throw new BadRequestException(
+        `Missing required field: ${keys.join(' or ')}`,
+      );
+    }
+    return value;
+  }
+
+  private updateLamport(timestamp: number | string | undefined) {
+    if (timestamp === undefined) {
+      this.lamport.tick();
+      return;
+    }
+    this.lamport.update(timestamp);
   }
 }

@@ -18,6 +18,25 @@ type CoreLocation = {
   state?: string;
 };
 
+type CoreRegistrationResponse = {
+  apiKey: string;
+};
+
+type CoreRideInput = {
+  passengerId: string;
+  origin: unknown;
+  destination: unknown;
+};
+
+type CoreAuctionResponse = {
+  rideUuid?: string;
+  logicalTimestamp: number | string;
+};
+
+type CoreStatusResponse = {
+  logicalTimestamp: number | string;
+};
+
 @Injectable()
 export class CoreClientService implements OnModuleInit {
   private readonly logger = new Logger(CoreClientService.name);
@@ -68,19 +87,16 @@ export class CoreClientService implements OnModuleInit {
     try {
       this.logger.log(`Registering with Core at ${this.env.CORE_BASE_URL}`);
       const data = await this.breaker.execute(async () => {
-        const response = await fetch(
-          `${this.env.CORE_BASE_URL}/api/v1/groups/register`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              groupId: this.env.SERVICE_ID,
-              groupName: this.env.SERVICE_NAME,
-              serviceUrl: this.env.PUBLIC_SERVICE_URL,
-              contactEmail: this.env.SERVICE_CONTACT_EMAIL,
-            }),
-          },
-        );
+        const response = await this.fetchCore('/api/v1/groups/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            groupId: this.env.SERVICE_ID,
+            groupName: this.env.SERVICE_NAME,
+            serviceUrl: this.env.PUBLIC_SERVICE_URL,
+            contactEmail: this.env.SERVICE_CONTACT_EMAIL,
+          }),
+        });
 
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
@@ -89,11 +105,20 @@ export class CoreClientService implements OnModuleInit {
           );
         }
 
-        return response.json();
+        const registration = (await response.json()) as CoreRegistrationResponse;
+        if (
+          typeof registration.apiKey !== 'string' ||
+          registration.apiKey.trim().length === 0
+        ) {
+          throw new Error('Registration response is missing apiKey');
+        }
+        return registration;
       });
 
-      this.apiKey = data.apiKey;
-      this.logger.log(`Successfully registered with Core. Group ID: ${this.env.SERVICE_ID}`);
+      this.apiKey = data.apiKey.trim();
+      this.logger.log(
+        `Successfully registered with Core. Group ID: ${this.env.SERVICE_ID}`,
+      );
     } catch (error) {
       this.logger.error('Failed to register with Core API', error);
     }
@@ -108,7 +133,10 @@ export class CoreClientService implements OnModuleInit {
     return !!this.apiKey;
   }
 
-  async requestAuction(rideId: string, rideData: any) {
+  async requestAuction(
+    rideId: string,
+    rideData: CoreRideInput,
+  ): Promise<CoreAuctionResponse | undefined> {
     if (!(await this.ensureRegistered())) {
       this.logger.warn('Cannot request auction: Not registered with Core');
       return;
@@ -128,7 +156,7 @@ export class CoreClientService implements OnModuleInit {
         this.logger.log(
           `Calling Core auction endpoint for ride ${rideId}: ${this.env.CORE_BASE_URL}/api/v1/rides`,
         );
-        const response = await fetch(`${this.env.CORE_BASE_URL}/api/v1/rides`, {
+        const response = await this.fetchCore('/api/v1/rides', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -139,10 +167,12 @@ export class CoreClientService implements OnModuleInit {
 
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
-          throw new Error(`Auction request failed: ${JSON.stringify(errorData)}`);
+          throw new Error(
+            `Auction request failed: ${JSON.stringify(errorData)}`,
+          );
         }
 
-        const data = await response.json();
+        const data = (await response.json()) as CoreAuctionResponse;
         this.logger.log(
           `Core auction accepted for ride ${rideId}. Core rideUuid: ${data.rideUuid ?? 'unknown'}`,
         );
@@ -154,25 +184,22 @@ export class CoreClientService implements OnModuleInit {
     }
   }
 
-  async acquireLock(rideUuid: string) {
-    if (!(await this.ensureRegistered())) return;
+  async acquireLock(rideUuid: string): Promise<boolean> {
+    if (!(await this.ensureRegistered())) return false;
 
     try {
       return await this.breaker.execute(async () => {
-        const response = await fetch(
-          `${this.env.CORE_BASE_URL}/api/v1/locks/${rideUuid}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-API-Key': this.apiKey as string,
-            },
-            body: JSON.stringify({
-              serviceId: this.env.SERVICE_ID,
-              ttlSeconds: 30,
-            }),
+        const response = await this.fetchCore(`/api/v1/locks/${rideUuid}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': this.apiKey as string,
           },
-        );
+          body: JSON.stringify({
+            serviceId: this.env.SERVICE_ID,
+            ttlSeconds: 30,
+          }),
+        });
 
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
@@ -181,11 +208,11 @@ export class CoreClientService implements OnModuleInit {
           );
         }
 
-        return response.json();
+        return true;
       });
     } catch (error) {
       this.logger.error(`Error acquiring lock for ride ${rideUuid}`, error);
-      return null;
+      return false;
     }
   }
 
@@ -194,19 +221,16 @@ export class CoreClientService implements OnModuleInit {
 
     try {
       return await this.breaker.execute(async () => {
-        const response = await fetch(
-          `${this.env.CORE_BASE_URL}/api/v1/locks/${rideUuid}`,
-          {
-            method: 'DELETE',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-API-Key': this.apiKey as string,
-            },
-            body: JSON.stringify({
-              serviceId: this.env.SERVICE_ID,
-            }),
+        const response = await this.fetchCore(`/api/v1/locks/${rideUuid}`, {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': this.apiKey as string,
           },
-        );
+          body: JSON.stringify({
+            serviceId: this.env.SERVICE_ID,
+          }),
+        });
 
         if (response.status === 204) {
           return true;
@@ -238,8 +262,8 @@ export class CoreClientService implements OnModuleInit {
 
     try {
       return await this.breaker.execute(async () => {
-        const response = await fetch(
-          `${this.env.CORE_BASE_URL}/api/v1/rides/${rideUuid}/status`,
+        const response = await this.fetchCore(
+          `/api/v1/rides/${rideUuid}/status`,
           {
             method: 'PATCH',
             headers: {
@@ -257,12 +281,15 @@ export class CoreClientService implements OnModuleInit {
           );
         }
 
-        const data = await response.json();
+        const data = (await response.json()) as CoreStatusResponse;
         this.lamport.update(data.logicalTimestamp);
         return data;
       });
     } catch (error) {
-      this.logger.error(`Error notifying status ${newState} for ride ${rideUuid}`, error);
+      this.logger.error(
+        `Error notifying status ${newState} for ride ${rideUuid}`,
+        error,
+      );
     }
   }
 
@@ -310,5 +337,12 @@ export class CoreClientService implements OnModuleInit {
     return typeof value === 'string' && value.trim().length > 0
       ? { [key]: value.trim() }
       : {};
+  }
+
+  private fetchCore(path: string, init: RequestInit) {
+    return fetch(`${this.env.CORE_BASE_URL}${path}`, {
+      ...init,
+      signal: AbortSignal.timeout(this.env.CORE_HTTP_TIMEOUT_MS),
+    });
   }
 }

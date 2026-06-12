@@ -16,7 +16,8 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets:
-          - api-lb:8080
+          - api-1:3000
+          - api-2:3000
 
   - job_name: nginx
     static_configs:

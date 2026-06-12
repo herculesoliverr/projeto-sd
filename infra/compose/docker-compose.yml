@@ -47,6 +47,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       CORE_BASE_URL: http://ridefleet-core:8080
+      CORE_HTTP_TIMEOUT_MS: 5000
     depends_on:
       postgres:
         condition: service_healthy
@@ -82,6 +83,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       CORE_BASE_URL: http://ridefleet-core:8080
+      CORE_HTTP_TIMEOUT_MS: 5000
     depends_on:
       postgres:
         condition: service_healthy
