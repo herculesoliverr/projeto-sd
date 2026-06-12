@@ -78,6 +78,33 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Setup Database
+        run: pnpm --filter @ridefleet/api db:push
+        env:
+          DATABASE_URL: postgresql://ridefleet:ridefleet@localhost:5432/ridefleet_test
+
+      - name: Start API
+        run: pnpm --filter @ridefleet/api start &
+        env:
+          DATABASE_URL: postgresql://ridefleet:ridefleet@localhost:5432/ridefleet_test
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+          NODE_ENV: test
+          PORT: 3000
+
+      - name: Wait for API
+        run: |
+          for i in {1..30}; do
+            if curl -s http://localhost:3000/health; then
+              echo "API is up!"
+              exit 0
+            fi
+            echo "Waiting for API..."
+            sleep 2
+          done
+          echo "API failed to start"
+          exit 1
+
       - name: Run E2E Tests
         run: pnpm --filter @ridefleet/api test:e2e
         env:
