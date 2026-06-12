@@ -59,7 +59,7 @@ const DRIVER_VISIBLE_STATUSES: readonly RideStatus[] = [
 export function Track() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { activeRide, drivers, loading, upsertRide, connection } = useRide();
+  const { activeRide, drivers, loading, upsertRide, connection, refreshFleetStatus } = useRide();
   const reducedMotion = usePrefersReducedMotion();
 
   const [pending, setPending] = useState<DemoAction | null>(null);
@@ -162,6 +162,7 @@ export function Track() {
               ? await api.completeRide(rideId)
               : await api.cancelRide(rideId);
       upsertRide(updated);
+      void refreshFleetStatus();
       const done = {
         confirm: 'Corrida confirmada.',
         start: 'Viagem iniciada.',
