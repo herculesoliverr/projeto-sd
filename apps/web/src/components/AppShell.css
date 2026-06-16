@@ -34,81 +34,122 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 1;
+  margin-left: 8px;
 }
 
 .app-nav__link {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
   border-radius: var(--r-ctrl);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 14px;
   color: var(--muted);
   transition:
-    background 140ms var(--ease),
-    color 140ms var(--ease);
+    background 150ms var(--ease),
+    color 150ms var(--ease);
 }
 .app-nav__link:hover {
-  background: var(--track);
-  color: var(--ink);
+  background: var(--tint);
+  color: var(--body2);
 }
 .app-nav__link.is-active {
-  background: var(--tint);
-  color: var(--bridge-orange);
+  background: none;
+  color: var(--primary);
+  font-weight: 600;
+}
+/* Item ativo: linha inferior laranja (sem fundo) — §5. */
+.app-nav__link.is-active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -11px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--primary);
 }
 
-/* ---- Health pill ---- */
-.health-pill {
-  display: inline-flex;
+.app-header__spacer {
+  flex: 1;
+}
+
+/* ---- Select de navegação compacta (≤1060px) ---- */
+.app-navmobile {
+  display: none;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctrl);
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--body2);
+}
+
+/* ---- Cluster de pills de status (direita do header) ---- */
+.app-statpills {
+  display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 12px;
+}
+
+.app-spill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: var(--r-pill);
   background: var(--surface);
   font-size: 13px;
   font-weight: 600;
-  transition: border-color 140ms var(--ease);
+  color: var(--body2);
+  white-space: nowrap;
 }
-.health-pill:hover {
-  border-color: var(--muted);
+
+.app-spill--status {
+  transition: border-color 150ms var(--ease);
 }
-.health-pill__status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.app-spill--status:hover {
+  border-color: var(--border-strong);
 }
-.health-pill__dot {
+.app-spill--status.is-degraded {
+  color: #8a6212;
+}
+.app-spill--status.is-down {
+  color: var(--danger);
+}
+.app-spill__dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--health-color, var(--muted));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--health-color, var(--muted)) 22%, transparent);
-}
-.health-pill__sep {
-  width: 1px;
-  height: 16px;
-  background: var(--border);
-}
-.health-pill__drivers {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
+  background: var(--health-color, var(--success));
 }
 
-/* ---- Connection indicator (§8 / T-FE8) — WS vs polling vs offline ---- */
+.app-spill--free .lucide {
+  color: var(--muted2);
+}
+.app-spill--free strong {
+  font-weight: 700;
+}
+
+/* ---- Connection indicator (§8 / T-FE8) — WS vs polling vs offline.
+   Renderizado como pill do cluster (mesma altura/raio das demais). ---- */
 .conn-indicator {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
   border: 1px solid color-mix(in srgb, var(--conn-color, var(--muted)) 38%, var(--border));
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--conn-color, var(--muted)) 9%, var(--surface));
-  font-size: 12px;
+  background: color-mix(in srgb, var(--conn-color, var(--muted)) 11%, var(--surface));
+  font-size: 13px;
   font-weight: 600;
   color: color-mix(in srgb, var(--conn-color, var(--muted)) 72%, var(--ink));
   white-space: nowrap;
@@ -144,18 +185,24 @@
   padding: 28px 24px 48px;
 }
 
-/* Cortesia: nav compacta em telas estreitas (§9.3 — opcional). */
-@media (max-width: 860px) {
-  .app-header {
-    gap: 14px;
-    padding: 0 14px;
-    flex-wrap: wrap;
-    min-height: auto;
-    padding-block: 10px;
+/* Responsivo do header (§9.3) — evita overflow do cluster. */
+@media (max-width: 1280px) {
+  .app-statpills .conn-indicator,
+  .app-statpills .app-spill--free {
+    display: none;
   }
+}
+@media (max-width: 1060px) {
   .app-nav {
-    order: 3;
-    flex-basis: 100%;
-    overflow-x: auto;
+    display: none;
+  }
+  .app-navmobile {
+    display: block;
+  }
+}
+@media (max-width: 780px) {
+  .app-header {
+    gap: 12px;
+    padding: 0 14px;
   }
 }

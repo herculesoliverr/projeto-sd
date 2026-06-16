@@ -1,5 +1,6 @@
-import { ArrowDownLeft, ArrowUpRight, Building2, Info } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Building2, HeartHandshake, Info } from 'lucide-react';
 import type { DelegationInfo } from '../../lib/labels';
+import { serviceLabel } from '../../lib/labels';
 
 type DelegationBadgeProps = {
   /** Resultado de `delegationInfo(ride)` (§6.2). Vem de dado REAL da corrida. */
@@ -45,6 +46,15 @@ export function DelegationBadge({ info, sim = false }: DelegationBadgeProps) {
           <span className="deleg__note">
             <Info size={13} aria-hidden="true" />
             Buscando parceiro através do Core (leilão da federação).
+          </span>
+        ) : null}
+        {info.kind === 'in' ? (
+          // "Sua corrida continuou" (§4): o mecanismo de SD vira tranquilização —
+          // a promessa do produto dita em voz humana.
+          <span className="deleg__note">
+            <HeartHandshake size={13} aria-hidden="true" />
+            A frota local lotou — a {info.service ? serviceLabel(info.service) : 'parceira'} assumiu.
+            Você nem percebeu.
           </span>
         ) : null}
       </div>

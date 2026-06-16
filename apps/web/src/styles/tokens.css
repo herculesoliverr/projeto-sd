@@ -29,11 +29,16 @@
 
   --canvas: #faf8f5;
   --surface: #ffffff;
+  --input: #fcfbf9;
   --tint: #fdede9;
   --track: #e8e5e0;
   --border: #dde1e6;
+  --border-input: #cdd2d8;
+  --border-strong: #bcc2c9;
   --ink: #1f2328;
+  --body2: #434952; /* texto de apoio (entre --ink e --muted) */
   --muted: #5e656d;
+  --muted2: #7a828b; /* chevrons / ícones discretos */
 
   --progress: linear-gradient(90deg, #17afa5, #f04e23);
 

@@ -27,6 +27,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
+        env:
+          # Token público do Mapbox (F8 / §7.4) — build-time do SPA. Cadastrar o
+          # secret MAPBOX_TOKEN em Settings → Secrets. Sem ele o build PASSA, mas o
+          # mapa renderiza a mensagem de degradação em runtime (§7.3).
+          VITE_MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
         run: pnpm build
 
       - name: Test

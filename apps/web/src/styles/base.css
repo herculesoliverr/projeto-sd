@@ -71,6 +71,45 @@ button {
   border-radius: var(--r-ctrl);
 }
 
+/* ---- Affordance de rolagem reutilizável (feedback pente-fino) ----
+   Esconde a barra nativa e revela um fade suave na(s) borda(s) que ainda têm
+   conteúdo escondido — pista interativa de "tem mais para rolar", que some no
+   fim do card. O `mask-image` fica ancorado na viewport visível (NÃO rola junto
+   com o conteúdo). Emparelhar com o hook `useScrollFade`, que escreve
+   `data-scroll-fade` (none|top|bottom|both) conforme a posição do scroll. */
+.scroll-fade {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* Edge legado */
+}
+.scroll-fade::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+.scroll-fade[data-scroll-fade='top'] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 36px);
+  mask-image: linear-gradient(to bottom, transparent, #000 36px);
+}
+.scroll-fade[data-scroll-fade='bottom'] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+}
+.scroll-fade[data-scroll-fade='both'] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 36px,
+    #000 calc(100% - 36px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 36px,
+    #000 calc(100% - 36px),
+    transparent
+  );
+}
+
 /* prefers-reduced-motion zera animações/transições (§10.4). */
 @media (prefers-reduced-motion: reduce) {
   *,

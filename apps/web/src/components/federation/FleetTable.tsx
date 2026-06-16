@@ -1,4 +1,5 @@
-import { Loader2, PowerOff, RotateCw, TriangleAlert, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2, PowerOff, RotateCw, Users } from 'lucide-react';
 import type { CreateDriverDto, Driver } from '@ridefleet/shared';
 import { DriverAvailability } from '@ridefleet/shared';
 import { Button, Card, EmptyState, Skeleton } from '../ui';
@@ -36,6 +37,23 @@ export function FleetTable({
   const available = drivers.filter((d) => d.availability === DriverAvailability.AVAILABLE).length;
   const exhausted = total > 0 && available === 0;
 
+  // Confirmação inline do bulk destrutivo (§5 P2, mesmo padrão do remover):
+  // 1º clique arma por ~3s ("Confirmar — derrubar frota?"), 2º executa.
+  const [confirmingOffline, setConfirmingOffline] = useState(false);
+  const confirmTimer = useRef<number>(0);
+  useEffect(() => () => window.clearTimeout(confirmTimer.current), []);
+  function handleAllOffline() {
+    if (!confirmingOffline) {
+      setConfirmingOffline(true);
+      window.clearTimeout(confirmTimer.current);
+      confirmTimer.current = window.setTimeout(() => setConfirmingOffline(false), 3000);
+      return;
+    }
+    window.clearTimeout(confirmTimer.current);
+    setConfirmingOffline(false);
+    void onAllOffline();
+  }
+
   // "Restaurar" e "tornar indisponíveis" só fazem sentido para não-BUSY (3 estados).
   const togglable = drivers.filter((d) => d.availability !== DriverAvailability.BUSY);
   const canAllOffline =
@@ -58,9 +76,10 @@ export function FleetTable({
         </div>
         <div className="fleet__demo">
           <Button
-            variant="secondary"
+            variant={confirmingOffline ? 'danger' : 'secondary'}
             size="sm"
-            onClick={() => void onAllOffline()}
+            className={confirmingOffline ? 'is-confirming' : undefined}
+            onClick={handleAllOffline}
             disabled={!canAllOffline}
             title="Tornar todos os motoristas livres indisponíveis (encena o overflow)"
           >
@@ -69,7 +88,7 @@ export function FleetTable({
             ) : (
               <PowerOff size={14} aria-hidden="true" />
             )}
-            Tornar todos indisponíveis
+            {confirmingOffline ? 'Confirmar — derrubar frota?' : 'Tornar todos indisponíveis'}
           </Button>
           <Button
             variant="ghost"
@@ -88,12 +107,8 @@ export function FleetTable({
         </div>
       </header>
 
-      {exhausted ? (
-        <div className="fleet__overflow" role="status">
-          <TriangleAlert size={16} aria-hidden="true" />
-          Frota esgotada — próximas corridas serão delegadas a um parceiro da federação.
-        </div>
-      ) : null}
+      {/* O aviso de overflow vive no topo da página (T-PF-F4), em lugar único —
+          aqui mantemos só a pill `is-exhausted` no contador N/M acima. */}
 
       <div className="fleet__body">
         {loading && total === 0 ? (

@@ -1,6 +1,8 @@
 type PillOption<T extends string> = {
   value: T;
   label: string;
+  /** Contagem real opcional, exibida como chip ao lado do rótulo (§0.5). */
+  count?: number;
 };
 
 type PillSelectProps<T extends string> = {
@@ -10,7 +12,10 @@ type PillSelectProps<T extends string> = {
   ariaLabel?: string;
 };
 
-/** Segmented control (segTabs do protótipo). Estado por aria-pressed (§9.3). */
+/**
+ * Segmented control ÚNICO do sistema (segTabs do protótipo + contagem opcional —
+ * unificação do antigo SegTabs, §0.5). Estado por aria-pressed (§9.3).
+ */
 export function PillSelect<T extends string>({
   options,
   value,
@@ -28,6 +33,9 @@ export function PillSelect<T extends string>({
           onClick={() => onChange(opt.value)}
         >
           {opt.label}
+          {typeof opt.count === 'number' ? (
+            <span className="ui-pillselect__count tnum">{opt.count}</span>
+          ) : null}
         </button>
       ))}
     </div>

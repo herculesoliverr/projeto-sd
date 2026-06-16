@@ -1,4 +1,4 @@
-import { Ban, CheckCircle2, FlaskConical, Flag, Loader2, Play, Split } from 'lucide-react';
+import { CheckCircle2, FlaskConical, Flag, Info, Loader2, Play, Split } from 'lucide-react';
 import { RideStatus } from '@ridefleet/shared';
 import { Button } from '../ui';
 import { isTerminal } from '../../lib/labels';
@@ -15,14 +15,15 @@ type DemoActionsProps = {
   onToggleSimulate: () => void;
 };
 
+const DEMO_TOOLTIP =
+  'Controles de demonstração — avançam a saga real para a banca; não aparecem para o passageiro final';
+
 /**
- * Modo demo (§6.2 / §6.4) — seção visualmente SEGREGADA da UX do passageiro.
- * Confirmar/Iniciar/Concluir avançam a saga real (endpoints existentes); habilitam
- * conforme o status atual. "Simular delegação" é [SIM] do front (não há endpoint —
- * armadilha §6.2). "Cancelar" agora é REAL (T-BE2): `POST /api/rides/:id/cancel`
- * para os estados não-terminais de posse local; `DELEGATED_OUT` fica de fora (a
- * corrida está sob custódia do Core e o cancelamento exige coordenação — o backend
- * rejeita, então desabilitamos com tooltip honesto).
+ * "Controle (demo)" (§6.2 / §6.4) — seção visualmente SEGREGADA da UX do passageiro
+ * (T-PF-T9: rebatizada de "Modo demo / controle da banca"). Confirmar/Iniciar/Concluir
+ * avançam a saga real (endpoints existentes); habilitam conforme o status atual.
+ * "Simular delegação" é [SIM] do front (não há endpoint — armadilha §6.2). "Cancelar
+ * corrida" saiu daqui para a ação primária do passageiro (renderizada no `Track`, T9).
  */
 export function DemoActions({
   status,
@@ -38,20 +39,19 @@ export function DemoActions({
   const canConfirm = status === RideStatus.MATCHED;
   const canStart = status === RideStatus.CONFIRMED;
   const canComplete = status === RideStatus.IN_TRANSIT;
-  // Cancelável = não-terminal de posse local (T-BE2). DELEGATED_OUT é rejeitado pelo back.
-  const delegatedOut = status === RideStatus.DELEGATED_OUT;
-  const canCancel = !terminal && !delegatedOut;
 
   function label(action: DemoAction, base: string, loading: string) {
     return pending === action ? loading : base;
   }
 
   return (
-    <section className="demobox" aria-label="Modo demonstração">
+    <section className="demobox" aria-label="Controle de demonstração">
       <header className="demobox__head">
         <FlaskConical size={15} aria-hidden="true" />
-        <span>Modo demo</span>
-        <span className="demobox__tag">controle da banca</span>
+        <span>Controle (demo)</span>
+        <span className="demobox__info" role="img" aria-label={DEMO_TOOLTIP} title={DEMO_TOOLTIP}>
+          <Info size={14} aria-hidden="true" />
+        </span>
       </header>
 
       <div className="demobox__grid">
@@ -112,28 +112,6 @@ export function DemoActions({
           {simulate ? 'Ocultar simulação' : 'Simular delegação'}
         </Button>
       </div>
-
-      {/* Cancelar — REAL (T-BE2): POST /api/rides/:id/cancel nos estados não-terminais
-          de posse local. DELEGATED_OUT desabilitado (cancelamento coordenado pelo Core). */}
-      <Button
-        variant="ghost"
-        size="sm"
-        block
-        disabled={!canCancel || busy}
-        onClick={() => onAdvance('cancel')}
-        title={
-          delegatedOut
-            ? 'Corrida sob custódia do Core — cancelamento coordenado ainda não disponível'
-            : 'Cancela a corrida e libera o motorista (→ CANCELLED)'
-        }
-      >
-        {pending === 'cancel' ? (
-          <Loader2 size={15} className="demobox__spin" aria-hidden="true" />
-        ) : (
-          <Ban size={15} aria-hidden="true" />
-        )}
-        {label('cancel', 'Cancelar corrida', 'Cancelando…')}
-      </Button>
     </section>
   );
 }

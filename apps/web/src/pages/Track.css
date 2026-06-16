@@ -22,39 +22,20 @@
   border-radius: var(--r-panel);
 }
 
-.track__eta-float {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 10;
-}
-
-.track__sim-note {
-  position: absolute;
-  left: 16px;
-  bottom: 16px;
-  z-index: 10;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--graphite) 86%, transparent);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 500;
-}
-.track__sim-note svg {
-  color: var(--urban-teal);
-}
+/* (.track__sim-note removido em T-PF-T8: a marca honesta [SIM] migrou para dentro
+   do card on-map do RideMap — ver .ridemap__track-sim.)
+   (.eta-pill/.track__eta-float removidos no refino §4: o hero T-PF-T5 substituiu a
+   pill flutuante e o componente ficou órfão.) */
 
 /* ---- Painel de acompanhamento ---- */
+/* Rola dentro da coluna; a barra nativa fica escondida e ganha um fade interativo
+   de "ainda há conteúdo" pelo utilitário global `.scroll-fade` (base.css) + hook
+   useScrollFade — em vez da barra de rolagem crua que aparecia antes. */
 .track__panel {
   display: grid;
   grid-auto-rows: max-content;
   gap: 14px;
   overflow-y: auto;
-  padding-right: 4px;
 }
 
 .track__loading {
@@ -62,30 +43,98 @@
   gap: 14px;
 }
 
-/* ---- EtaPill ---- */
-.eta-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: blur(6px);
+/* ---- Status hero card (T-PF-T5) ---- */
+.track-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--r-card);
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--sh-1);
-  font-size: 14px;
-  color: var(--ink);
 }
-.eta-pill svg {
+.track-hero__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bridge-orange) 14%, var(--surface));
   color: var(--bridge-orange);
 }
-.eta-pill strong {
-  font-size: 18px;
-  font-weight: 700;
+.track-hero__body {
+  flex: 1;
+  min-width: 0;
 }
-.eta-pill__unit {
+.track-hero__status {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+/* Selo de sucesso ao lado do título em COMPLETED (peak-end positivo, §4). */
+.track-hero__status svg {
+  flex: none;
+  color: var(--success);
+}
+.track-hero__eta {
+  margin: 2px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.track-hero__eta-pre {
+  font-size: 14px;
   color: var(--muted);
+}
+.track-hero__eta-value {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--bridge-orange);
+}
+.track-hero__sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.track-hero__divider {
+  height: 1px;
+  margin: 12px 0;
+  background: var(--border);
+}
+.track-hero__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.track-hero__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
   font-weight: 600;
+  color: color-mix(in srgb, var(--chip-color) 78%, var(--ink));
+  background: color-mix(in srgb, var(--chip-color) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--chip-color) 32%, var(--border));
+}
+.track-hero__chip svg {
+  flex: none;
+  color: var(--chip-color);
+}
+.track-hero__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-color);
 }
 
 /* ---- DelegationBadge (transparência — protagonista) ---- */
@@ -96,8 +145,9 @@
   padding: 14px 16px;
   border-radius: var(--r-card);
   background: color-mix(in srgb, var(--deleg-color) 10%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--deleg-color) 45%, var(--border));
-  border-left: 4px solid var(--deleg-color);
+  /* Sem side-stripe (§0.4A): a borda hairline completa tintada + o ícone na cor
+     (.deleg__icon) carregam o estado. */
+  border: 1px solid color-mix(in srgb, var(--deleg-color) 55%, var(--border));
 }
 .deleg__icon {
   display: inline-flex;
@@ -174,13 +224,18 @@
 .stepper__banner--deleg {
   background: color-mix(in srgb, var(--amber) 12%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--amber) 40%, var(--border));
-  color: var(--amber);
+  /* Âmbar escurecido sobre a tinta clara — AA 4.5:1 (§4, padrão do sistema de badges). */
+  color: color-mix(in srgb, var(--amber) 70%, var(--ink));
 }
 
 .stepper__list {
   display: grid;
   gap: 2px;
   list-style: none;
+  /* Sem isto o `<ol>` herda padding-inline-start:40px do navegador e desloca o
+     stepper para a direita (descentralizado, T-PF-T6 bug). */
+  margin: 0;
+  padding: 0;
 }
 .stepper__list--dim {
   opacity: 0.55;
@@ -251,8 +306,9 @@
   font-weight: 600;
   color: var(--muted);
 }
-.stepper__sub {
+.stepper__time {
   font-size: 12.5px;
+  font-weight: 600;
   color: var(--muted);
 }
 .stepper__step--done .stepper__label,
@@ -261,6 +317,86 @@
 }
 .stepper__step--current .stepper__label {
   color: var(--bridge-orange);
+}
+
+/* ---- Layout horizontal (T-PF-T6) ----
+   5 marcadores em linha, conector horizontal entre eles, label + HH:MM abaixo de
+   cada (como no mockup). Em telas estreitas (<560px) volta ao empilhamento
+   vertical (cortesia, §9.3). As regras base acima são a versão vertical. */
+.stepper__list--h {
+  display: flex;
+  gap: 0;
+}
+.stepper__list--h .stepper__step {
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 0;
+  min-width: 0;
+}
+/* Conector horizontal: do centro deste marcador ao centro do próximo. */
+.stepper__list--h .stepper__step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 10px; /* centro vertical do marcador (22px) */
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--track);
+  z-index: 0;
+}
+.stepper__list--h .stepper__step--done:not(:last-child)::after {
+  background: var(--success);
+}
+/* Desliga o conector vertical herdado e põe o marcador acima da linha. */
+.stepper__list--h .stepper__step:not(:last-child) .stepper__marker::after {
+  display: none;
+}
+.stepper__list--h .stepper__marker {
+  z-index: 1;
+}
+.stepper__list--h .stepper__text {
+  align-items: center;
+  gap: 2px;
+}
+.stepper__list--h .stepper__label {
+  font-size: 11px;
+  line-height: 1.25;
+}
+.stepper__list--h .stepper__time {
+  font-size: 11px;
+}
+
+@media (max-width: 560px) {
+  /* Painel estreito: volta ao empilhamento vertical. */
+  .stepper__list--h {
+    display: grid;
+    gap: 2px;
+  }
+  .stepper__list--h .stepper__step {
+    flex-direction: row;
+    align-items: flex-start;
+    text-align: left;
+    gap: 12px;
+    padding: 8px 0;
+  }
+  .stepper__list--h .stepper__step:not(:last-child)::after {
+    display: none; /* sem conector horizontal */
+  }
+  .stepper__list--h .stepper__step:not(:last-child) .stepper__marker::after {
+    display: block; /* restaura o conector vertical do marcador */
+  }
+  .stepper__list--h .stepper__text {
+    align-items: flex-start;
+  }
+  .stepper__list--h .stepper__label {
+    font-size: 14px;
+  }
+  .stepper__list--h .stepper__time {
+    font-size: 12.5px;
+  }
 }
 
 @keyframes stepper-pulse {
@@ -333,11 +469,50 @@
   font-size: 12px;
   color: var(--muted);
 }
+/* Ponto-médio "·" entre "Localização aproximada" e "demo" (fiel ao mockup). */
+.driver-card__loc-sep {
+  margin: 0 1px;
+  opacity: 0.7;
+}
 
 /* ---- Resumo da rota (routebox) ---- */
 .routebox {
   display: grid;
   gap: 0;
+}
+/* Distância + duração total da rota (OSRM, T-PF-T3) — informativo, distinto do
+   ETA (tempo restante). Espelha o `.request__route` do /solicitar. */
+.routebox__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--bridge-orange) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--bridge-orange) 30%, var(--border));
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.routebox__meta svg {
+  flex: none;
+  color: var(--bridge-orange);
+}
+.routebox__meta strong {
+  font-weight: 700;
+}
+/* Estado de estimativa (fallback reto, sem OSRM): tom neutro. */
+.routebox__meta[data-estimated='true'] {
+  background: var(--track);
+  border-color: var(--border);
+}
+.routebox__meta[data-estimated='true'] svg {
+  color: var(--muted);
+}
+.routebox__meta-est {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 .routebox__row {
   display: flex;
@@ -362,11 +537,29 @@
 .routebox__pin--b {
   background: var(--graphite);
 }
+/* Duas linhas por ponto (T-PF-T7): título + endereço empilhados. `min-width: 0`
+   permite o ellipsis funcionar dentro do flex `.routebox__row`. */
 .routebox__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.routebox__title {
   font-size: 14px;
+  font-weight: 600;
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.routebox__addr {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .routebox__line {
   width: 2px;
@@ -375,7 +568,32 @@
   background: var(--track);
 }
 
-/* ---- Modo demo (demobox) — segregado da UX do passageiro ---- */
+/* ---- Cancelar corrida (T-PF-T9 + refino §4): ação secundária DESTRUTIVA ----
+   Fora do "Controle (demo)", full-width — mas SEM laranja: o laranja da tela
+   pertence a ETA/rota/identidade; cancelar lê neutro e o hover revela o perigo
+   (alinha ao .ui-btn--danger do sistema). */
+/* `.ui-btn.track__cancel` (especificidade 0,2,0) vence o `.ui-btn--ghost`
+   (0,1,0) que define borda/texto neutros — senão a cascata por ordem ganharia. */
+.ui-btn.track__cancel {
+  border-color: var(--border-strong);
+  color: var(--body2);
+  font-weight: 600;
+}
+.ui-btn.track__cancel:not(:disabled):hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+/* Confirmação inline armada (2 toques, §4): o botão declara o perigo. */
+.ui-btn.track__cancel.is-confirming {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.ui-btn.track__cancel.is-confirming:not(:disabled):hover {
+  color: #fff;
+}
+
+/* ---- Controle (demo) (demobox) — segregado da UX do passageiro ---- */
 .demobox {
   display: grid;
   gap: 10px;
@@ -388,25 +606,18 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
+  color: var(--body2);
 }
 .demobox__head svg {
   color: var(--urban-teal);
 }
-.demobox__tag {
-  margin-left: auto;
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 500;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: var(--r-pill);
-  background: var(--track);
+.demobox__info {
+  display: inline-flex;
+  align-items: center;
   color: var(--muted);
+  cursor: help;
 }
 .demobox__grid {
   display: grid;

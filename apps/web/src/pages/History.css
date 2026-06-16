@@ -1,6 +1,6 @@
-/* Histórico de corridas (§6.3) — lista filtrável à esquerda + sidebar de resumo
-   à direita. Estilos do feature inteiro co-locados (FleetTag e SegTabs incluídos),
-   espelhando o padrão do Track.css. */
+/* Histórico de corridas (§6.3 + refino §6) — timeline agrupada por dia à
+   esquerda + sidebar de resumo à direita. Estilos do feature inteiro co-locados
+   (FleetTag incluído), espelhando o padrão do Track.css. */
 
 .history {
   display: grid;
@@ -38,20 +38,66 @@
   letter-spacing: -0.01em;
 }
 
-.history__rows {
-  display: grid;
-  gap: 10px;
-  list-style: none;
-}
 .history__skeletons {
   display: grid;
   gap: 10px;
 }
+.history-row--skeleton {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  cursor: default;
+}
 
 .history__more {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   padding-top: 4px;
+}
+.history__more-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Faixa offline não-bloqueante (§6 P2): a lista cacheada continua visível. */
+.history__stale {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 13px;
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--amber) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--amber) 38%, var(--border));
+  font-size: 12.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--amber) 70%, var(--ink));
+}
+.history__stale > svg {
+  flex: none;
+  color: var(--amber);
+}
+.history__stale-btn {
+  margin-left: auto;
+  flex: none;
+  padding: 3px 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--border));
+  background: var(--surface);
+  color: var(--body2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms var(--ease);
+}
+.history__stale-btn:hover {
+  background: var(--track);
+}
+.history__stale-btn:focus-visible {
+  outline: 2px solid var(--bridge-orange);
+  outline-offset: 2px;
 }
 
 .history__error {
@@ -78,31 +124,80 @@
   color: var(--muted);
 }
 
-/* ---- Linha de corrida ---- */
+/* ---- Timeline agrupada por dia (§6 P1) ---- */
+.history__days {
+  display: grid;
+  gap: 14px;
+  list-style: none;
+}
+.history-day {
+  display: grid;
+  gap: 0;
+}
+.history-day__label {
+  position: sticky;
+  top: 76px; /* logo abaixo do header do app */
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--body2);
+  padding: 8px 14px;
+  background: var(--canvas);
+}
+/* "Hoje" quente (assinatura §6): dot laranja semântico no cabeçalho do 1º grupo. */
+.history-day--today .history-day__label::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--bridge-orange);
+}
+/* O GRUPO do dia é o card (1 borda, 1 sombra) — as linhas são densas dentro dele. */
+.history-day__rows {
+  list-style: none;
+  /* Zera o padding-inline-start padrão do <ul> (40px): sem isto, as linhas
+     tintadas do grupo "Hoje" deixavam uma faixa branca quebrada à esquerda. */
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--sh-1);
+  overflow: hidden;
+}
+
+/* ---- Linha de corrida (densa — sem .ui-card por item) ---- */
 .history-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 18px;
   align-items: center;
   gap: 16px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
   cursor: pointer;
-  transition:
-    border-color 140ms var(--ease),
-    box-shadow 140ms var(--ease),
-    transform 140ms var(--ease);
+  transition: background 140ms var(--ease);
 }
+.history-day__rows > li:last-child .history-row {
+  border-bottom: none;
+}
+/* Hover assenta (tinta), não levanta (sem sombra/elevação por item). */
 .history-row:hover {
-  border-color: color-mix(in srgb, var(--bridge-orange) 40%, var(--border));
-  box-shadow: var(--sh-2);
+  background: color-mix(in srgb, var(--bridge-orange) 5%, var(--surface));
 }
 .history-row:focus-visible {
   outline: 2px solid var(--bridge-orange);
-  outline-offset: 2px;
+  outline-offset: -2px; /* o card do grupo tem overflow:hidden */
 }
-.history-row--skeleton {
-  cursor: default;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+/* Itens de hoje levemente tintados (calor semântico, não decorativo). */
+.history-day--today .history-row {
+  background: var(--tint);
+}
+.history-day--today .history-row:hover {
+  background: color-mix(in srgb, var(--bridge-orange) 10%, var(--tint));
 }
 
 .history-row__main {
@@ -123,7 +218,13 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
   max-width: 38%;
+}
+/* O destino é o que importa: trunca por último (flex proporcional, §6 obs.). */
+.history-row__loc--dest {
+  flex: 1 1 auto;
+  max-width: none;
 }
 .history-row__arrow {
   flex: none;
@@ -141,8 +242,10 @@
   font-size: 11px;
   font-weight: 700;
 }
+/* Pin A herda a cor da frota (§6 assinatura 2): local = laranja, entrada = azul,
+   saída = âmbar — a federação visível na geometria (FleetTag segue como texto). */
 .history-row__pin--a {
-  background: var(--bridge-orange);
+  background: var(--fleet-color, var(--bridge-orange));
 }
 .history-row__pin--b {
   background: var(--graphite);
@@ -183,47 +286,7 @@
   flex: none;
 }
 
-/* ---- SegTabs ---- */
-.segtabs {
-  display: inline-flex;
-  padding: 3px;
-  gap: 3px;
-  background: var(--track);
-  border-radius: var(--r-pill);
-}
-.segtabs__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 0;
-  background: transparent;
-  padding: 6px 14px;
-  border-radius: var(--r-pill);
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--muted);
-  transition:
-    background 140ms var(--ease),
-    color 140ms var(--ease);
-}
-.segtabs__tab.is-active {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--sh-1);
-}
-.segtabs__count {
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--muted) 16%, transparent);
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-}
-.segtabs__tab.is-active .segtabs__count {
-  background: color-mix(in srgb, var(--bridge-orange) 16%, transparent);
-  color: var(--bridge-orange);
-}
+/* (SegTabs removido — unificado no PillSelect com `count`, §0.5.) */
 
 /* ---- Sidebar de resumo ---- */
 .history__side {
@@ -235,36 +298,69 @@
 }
 
 .history-summary__title {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  margin-bottom: 14px;
+  color: var(--ink);
+  margin-bottom: 12px;
 }
-.history-summary__tiles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+
+/* Total como único elemento numérico dominante (§6 P1). */
+.history-summary__total {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 10px;
 }
-.history-tile {
-  display: grid;
-  gap: 2px;
-  padding: 12px 14px;
-  border-radius: var(--r-card);
-  background: color-mix(in srgb, var(--tile-color) 8%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--tile-color) 22%, var(--border));
-}
-.history-tile__value {
-  font-size: 26px;
+.history-summary__total-num {
+  font-size: 32px;
   font-weight: 700;
   line-height: 1;
-  color: var(--tile-color);
+  letter-spacing: -0.02em;
+  color: var(--ink);
 }
-.history-tile__label {
-  font-size: 12px;
+.history-summary__total-label {
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
+}
+
+/* Barra de composição honesta: segmentos proporcionais de UMA barra (8px). */
+.history-summary__bar {
+  display: flex;
+  height: 8px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--track);
+  margin-bottom: 12px;
+}
+.history-summary__bar-seg {
+  height: 100%;
+}
+.history-summary__legend {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0; /* zera o padding-inline-start padrão do <ul> (40px) — alinha à esquerda */
+}
+.history-summary__legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--body2);
+}
+.history-summary__legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--seg-color, var(--muted));
+}
+.history-summary__legend-num {
+  min-width: 22px;
+  font-weight: 700;
+  color: var(--ink);
 }
 .history-summary__note {
   display: inline-flex;
@@ -282,12 +378,13 @@
   font-size: 11.5px;
 }
 
-/* ---- Cartão de transparência ---- */
+/* ---- Cartão de transparência (sem side-stripe, §0.4A) ---- */
 .history-transparency {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  border-left: 4px solid var(--urban-teal);
+  background: color-mix(in srgb, var(--urban-teal) 5%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--urban-teal) 24%, var(--border));
 }
 .history-transparency__icon {
   display: inline-flex;
@@ -341,5 +438,8 @@
   }
   .history-row__loc {
     max-width: 34%;
+  }
+  .history-row__loc--dest {
+    max-width: none;
   }
 }

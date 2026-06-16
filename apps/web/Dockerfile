@@ -9,6 +9,11 @@ COPY packages packages
 RUN pnpm install --no-frozen-lockfile
 
 FROM deps AS build
+# Token público do Mapbox (build-time): o SPA é estático servido por Nginx, então
+# o VITE_* precisa estar presente no `vite build` (F8 / §7.4). Sem o build-arg o
+# build PASSA, mas o mapa renderiza a mensagem de degradação em runtime (§7.3).
+ARG VITE_MAPBOX_TOKEN
+ENV VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN
 COPY apps apps
 RUN pnpm --filter @ridefleet/web build
 
