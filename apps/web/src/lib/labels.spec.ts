@@ -21,8 +21,10 @@ describe('delegationInfo (§6.2/§6.3)', () => {
       delegatedToService: 'partner-comfortcar', // ignorado quando há "from"
     });
     expect(info.kind).toBe('in');
-    expect(info.service).toBe('partner-citygo');
-    expect(info.label).toContain('partner-citygo');
+    expect(info.service).toBe('partner-citygo'); // slug cru preservado na lógica
+    // §6.3: o texto exibe o nome humanizado; o slug cru NUNCA vaza no label.
+    expect(info.label).toBe('Motorista da Frota Partner Citygo');
+    expect(info.label).not.toContain('partner-citygo');
   });
 
   it('reports outgoing delegation (out) when only delegatedToService is set', () => {
