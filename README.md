@@ -30,13 +30,13 @@ Com a API rodando via `pnpm dev`, suba Prometheus e Grafana:
 docker compose -f infra/compose/docker-compose.yml up -d prometheus grafana
 ```
 
-Prometheus: `http://localhost:9090`
+Prometheus: `http://localhost:9091`
 
-Grafana: `http://localhost:3001` (`admin` / `admin`)
+Grafana: `http://localhost:3001` (`admin` / `123456`)
 
-Prometheus rules/alerts: `http://localhost:9090/rules` e `http://localhost:9090/alerts`
+Prometheus rules/alerts: `http://localhost:9091/rules` e `http://localhost:9091/alerts`
 
-Dashboard provisionado: `RideFleet / RideFleet Semana 2 - Observability`.
+Dashboard provisionado: `RideFleet / RideFleet Semana 5 - Observability`.
 
 ## Verificação
 

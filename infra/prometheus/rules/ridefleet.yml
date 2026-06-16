@@ -23,6 +23,18 @@ groups:
       - record: ridefleet:nodejs:heap_used_bytes
         expr: sum(ridefleet_nodejs_heap_size_used_bytes)
 
+      - record: ridefleet:http_requests:rate1m
+        expr: sum(rate(ridefleet_http_requests_total[1m]))
+
+      - record: ridefleet:http_errors:rate1m
+        expr: sum(rate(ridefleet_http_requests_total{status_code=~"5.."}[1m]))
+
+      - record: ridefleet:http_latency:p95_seconds
+        expr: histogram_quantile(0.95, sum by (le) (rate(ridefleet_http_request_duration_seconds_bucket[5m])))
+
+      - record: ridefleet:http_latency:p99_seconds
+        expr: histogram_quantile(0.99, sum by (le) (rate(ridefleet_http_request_duration_seconds_bucket[5m])))
+
   - name: ridefleet-alerts
     interval: 5s
     rules:
@@ -33,8 +45,8 @@ groups:
           severity: critical
           service: ridefleet
         annotations:
-          summary: "RideFleet API target is down"
-          description: "Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }}."
+          summary: 'RideFleet API target is down'
+          description: 'Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }}.'
 
       - alert: RideFleetServiceDegraded
         expr: ridefleet_service_available == 0
@@ -43,8 +55,8 @@ groups:
           severity: warning
           service: ridefleet
         annotations:
-          summary: "RideFleet service is degraded"
-          description: "The API reported service_available=0 for {{ $labels.job }}."
+          summary: 'RideFleet service is degraded'
+          description: 'The API reported service_available=0 for {{ $labels.job }}.'
 
       - alert: RideFleetQueueBacklog
         expr: ridefleet:queue_size:total > 0
@@ -53,8 +65,8 @@ groups:
           severity: warning
           service: ridefleet
         annotations:
-          summary: "RideFleet queue backlog detected"
-          description: "Inbound plus outbound queues have pending jobs for more than 2 minutes."
+          summary: 'RideFleet queue backlog detected'
+          description: 'Inbound plus outbound queues have pending jobs for more than 2 minutes.'
 
       - alert: RideFleetHighLatency
         expr: ridefleet_recent_average_latency_ms >= 1000
@@ -63,8 +75,8 @@ groups:
           severity: warning
           service: ridefleet
         annotations:
-          summary: "RideFleet HTTP latency is high"
-          description: "{{ $labels.job }} recent average latency is {{ $value }} ms."
+          summary: 'RideFleet HTTP latency is high'
+          description: '{{ $labels.job }} recent average latency is {{ $value }} ms.'
 
       - alert: RideFleetScrapeSlow
         expr: scrape_duration_seconds{job=~"ridefleet-api.*"} > 1
@@ -73,5 +85,15 @@ groups:
           severity: warning
           service: ridefleet
         annotations:
-          summary: "RideFleet metrics scrape is slow"
-          description: "Scraping {{ $labels.job }} is taking more than 1 second."
+          summary: 'RideFleet metrics scrape is slow'
+          description: 'Scraping {{ $labels.job }} is taking more than 1 second.'
+
+      - alert: RideFleetHttpErrors
+        expr: ridefleet:http_errors:rate1m > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: ridefleet
+        annotations:
+          summary: 'RideFleet is returning HTTP 5xx responses'
+          description: 'The API has returned server errors continuously for more than 1 minute.'

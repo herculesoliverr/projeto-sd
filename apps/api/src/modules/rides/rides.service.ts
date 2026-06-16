@@ -73,6 +73,13 @@ export class RidesService {
 
   async receiveDelegatedRide(data: any) {
     const rideId = data.rideId || data.rideUuid;
+    const passengerId = data.passengerId;
+    if (typeof rideId !== 'string' || rideId.trim().length === 0) {
+      throw new BadRequestException('Delegated ride payload is missing rideUuid');
+    }
+    if (typeof passengerId !== 'string' || passengerId.trim().length === 0) {
+      throw new BadRequestException('Delegated ride payload is missing passengerId');
+    }
 
     // Idempotência (decisions.md): `receiveDelegatedRide` é um `upsert` por
     // `rideUuid`, então re-entregas da MESMA delegação não criam linhas novas.
@@ -83,13 +90,17 @@ export class RidesService {
       select: { id: true },
     });
 
+    await this.ensureDelegatedPassenger(passengerId);
+    const origin = this.toLocalGeoPoint(data.origin);
+    const destination = this.toLocalGeoPoint(data.destination);
+
     const ride = await this.prisma.ride.upsert({
       where: { id: rideId },
       create: {
         id: rideId,
-        passengerId: data.passengerId,
-        origin: data.origin as any,
-        destination: data.destination as any,
+        passengerId,
+        origin: origin as any,
+        destination: destination as any,
         status: RideStatus.REQUESTED as any,
         delegatedFromService: data.delegatedFromService,
       },
@@ -113,14 +124,76 @@ export class RidesService {
     await this.queues.enqueueInboundRide(ride.id);
     await this.broadcastRideUpdate(ride.id);
 
-    return ride;
+    return this.normalizeRide(ride);
   }
 
-  findAll() {
-    return this.prisma.ride.findMany({
+  private ensureDelegatedPassenger(passengerId: string) {
+    return this.prisma.passenger.upsert({
+      where: { id: passengerId },
+      create: {
+        id: passengerId,
+        name: `Passageiro delegado ${passengerId.slice(0, 8)}`,
+      },
+      update: {},
+    });
+  }
+
+  private toLocalGeoPoint(point: any): GeoPoint {
+    const lat = Number(point?.lat);
+    const lng = Number(point?.lng);
+    const label =
+      this.buildLocationLabel(point) ||
+      (Number.isFinite(lat) && Number.isFinite(lng)
+        ? `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+        : 'Local informado pelo Core');
+
+    return {
+      label,
+      ...(Number.isFinite(lat) ? { lat } : {}),
+      ...(Number.isFinite(lng) ? { lng } : {}),
+    };
+  }
+
+  private buildLocationLabel(point: any) {
+    if (typeof point?.label === 'string' && point.label.trim().length > 0) {
+      return point.label.trim();
+    }
+
+    const street =
+      typeof point?.street === 'string' && point.street.trim().length > 0
+        ? point.street.trim()
+        : null;
+    const number =
+      typeof point?.number === 'string' && point.number.trim().length > 0
+        ? point.number.trim()
+        : null;
+    const city =
+      typeof point?.city === 'string' && point.city.trim().length > 0
+        ? point.city.trim()
+        : null;
+    const state =
+      typeof point?.state === 'string' && point.state.trim().length > 0
+        ? point.state.trim()
+        : null;
+
+    return [street, number, city, state].filter(Boolean).join(', ');
+  }
+
+  private normalizeRide<T extends Record<string, any>>(ride: T) {
+    return {
+      ...ride,
+      origin: this.toLocalGeoPoint(ride.origin),
+      destination: this.toLocalGeoPoint(ride.destination),
+    };
+  }
+
+  async findAll() {
+    const rides = await this.prisma.ride.findMany({
       orderBy: { createdAt: 'desc' },
       include: { assignedDriver: true, passenger: true },
     });
+
+    return rides.map((ride) => this.normalizeRide(ride));
   }
 
   async findById(id: string) {
@@ -137,7 +210,7 @@ export class RidesService {
       throw new NotFoundException(`Ride ${id} not found`);
     }
 
-    return ride;
+    return this.normalizeRide(ride);
   }
 
   /**
@@ -171,22 +244,30 @@ export class RidesService {
   }
 
   async confirmRide(id: string) {
-    const ride = await this.transitionRide(id, RideStatus.CONFIRMED, 'ride_confirmed');
-    
+    const ride = await this.transitionRide(
+      id,
+      RideStatus.CONFIRMED,
+      'ride_confirmed',
+    );
+
     if (ride.delegatedFromService) {
       await this.coreClient.notifyStatus(id, 'confirm');
     }
-    
+
     return ride;
   }
 
   async startRide(id: string) {
-    const ride = await this.transitionRide(id, RideStatus.IN_TRANSIT, 'ride_started');
-    
+    const ride = await this.transitionRide(
+      id,
+      RideStatus.IN_TRANSIT,
+      'ride_started',
+    );
+
     if (ride.delegatedFromService) {
       await this.coreClient.notifyStatus(id, 'in_transit');
     }
-    
+
     return ride;
   }
 
@@ -195,13 +276,18 @@ export class RidesService {
       id,
       RideStatus.COMPLETED,
       'ride_completed',
+      {},
+      undefined,
+      { broadcast: false },
     );
     if (ride.assignedDriverId) {
       await this.drivers.markAvailable(ride.assignedDriverId);
     }
+    await this.broadcastRideUpdate(id);
 
     if (ride.delegatedFromService) {
       await this.coreClient.notifyStatus(id, 'complete');
+      await this.coreClient.releaseLock(id);
     }
 
     return ride;
@@ -209,10 +295,9 @@ export class RidesService {
 
   /**
    * Cancels a non-terminal, locally-owned ride (`*→CANCELLED`). Routes through
-   * `transitionRide`, so it inherits the persisted `RideEvent` and the
-   * `ride.updated` WS broadcast for free (T-BE1) — no separate broadcast here.
-   * Frees the assigned driver, mirroring `completeRide`. `reason` is only logged
-   * (`motivo`), never persisted: `RideEvent` has no reason column (no migration).
+   * `transitionRide`, so it inherits the persisted `RideEvent`. The WS broadcast
+   * happens after freeing the assigned driver, mirroring `completeRide`.
+   * `reason` is only logged (`motivo`), never persisted: `RideEvent` has no reason column (no migration).
    * `DELEGATED_OUT` rides are rejected by the state machine on purpose (cancelling
    * them needs Core-coordinated compensation — see `ride-state.ts`).
    */
@@ -223,13 +308,16 @@ export class RidesService {
       'ride_cancelled',
       {},
       reason,
+      { broadcast: false },
     );
     if (ride.assignedDriverId) {
       await this.drivers.markAvailable(ride.assignedDriverId);
     }
+    await this.broadcastRideUpdate(id);
 
     if (ride.delegatedFromService) {
-      await this.coreClient.notifyStatus(id, 'cancel');
+      await this.coreClient.notifyStatus(id, 'cancelled');
+      await this.coreClient.releaseLock(id);
     }
 
     return ride;
@@ -267,7 +355,7 @@ export class RidesService {
     );
     await this.broadcastRideUpdate(id);
 
-    return updated;
+    return this.normalizeRide(updated);
   }
 
   countPendingRides() {
@@ -392,11 +480,14 @@ export class RidesService {
         assignedDriverId: driver.id,
         etaMinutes,
       },
+      undefined,
+      { broadcast: false },
     );
     await this.drivers.markBusy(driver.id);
 
     // M4/T-BE5: corrida atendida pela frota local.
     this.safeMetric(() => this.metrics.incrementLocalRide());
+    await this.broadcastRideUpdate(id);
 
     return ride;
   }
@@ -464,7 +555,7 @@ export class RidesService {
     // M4/T-BE5: corrida delegada para parceiro (overflow OU sem motorista).
     this.safeMetric(() => this.metrics.incrementDelegatedOutRide());
 
-    return updated;
+    return this.normalizeRide(updated);
   }
 
   private async transitionRide(
@@ -473,6 +564,7 @@ export class RidesService {
     event: string,
     extraData: Record<string, unknown> = {},
     reason?: string,
+    options: { broadcast?: boolean } = {},
   ) {
     const ride = await this.findById(id);
     const previousStatus = ride.status as RideStatus;
@@ -507,9 +599,11 @@ export class RidesService {
       undefined,
       reason,
     );
-    await this.broadcastRideUpdate(id);
+    if (options.broadcast ?? true) {
+      await this.broadcastRideUpdate(id);
+    }
 
-    return updated;
+    return this.normalizeRide(updated);
   }
 
   private async recordRideEvent(

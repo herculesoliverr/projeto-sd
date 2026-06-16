@@ -2,16 +2,14 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ridefleet
       POSTGRES_USER: ridefleet
       POSTGRES_PASSWORD: ridefleet
+      POSTGRES_DB: ridefleet
     ports:
       - '5432:5432'
-    volumes:
-      - ridefleet-postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ridefleet -d ridefleet']
-      interval: 10s
+      test: ['CMD-SHELL', 'pg_isready -U ridefleet']
+      interval: 5s
       timeout: 5s
       retries: 5
     networks:
@@ -21,12 +19,9 @@ services:
     image: redis:7-alpine
     ports:
       - '6379:6379'
-    volumes:
-      - ridefleet-redis:/data
-    command: ['redis-server', '--appendonly', 'yes']
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 10s
+      interval: 5s
       timeout: 5s
       retries: 5
     networks:
@@ -37,30 +32,19 @@ services:
       context: ../..
       dockerfile: apps/api/Dockerfile
     environment:
-      NODE_ENV: production
-      PORT: 3000
-      SERVICE_ID: ridefleet-client
+      SERVICE_ID: group-17
+      SERVICE_NAME: Grupo 17 - Sistemas Distribuídos
+      SERVICE_CONTACT_EMAIL: grupo-17@ufv.br
+      PUBLIC_SERVICE_URL: http://10.226.0.159:8081
       DATABASE_URL: postgresql://ridefleet:ridefleet@postgres:5432/ridefleet
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CORE_BASE_URL: http://ridefleet-core:8080
+      CORE_BASE_URL: http://10.226.0.45:8080
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command:
-      [
-        'sh',
-        '-c',
-        'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start',
-      ]
-    healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']
-      interval: 15s
-      timeout: 5s
-      retries: 3
-    restart: unless-stopped
     networks:
       - ridefleet-net
 
@@ -69,43 +53,42 @@ services:
       context: ../..
       dockerfile: apps/api/Dockerfile
     environment:
-      NODE_ENV: production
-      PORT: 3000
-      SERVICE_ID: ridefleet-client
+      SERVICE_ID: group-17
+      SERVICE_NAME: Grupo 17 - Sistemas Distribuídos
+      SERVICE_CONTACT_EMAIL: grupo-17@ufv.br
+      PUBLIC_SERVICE_URL: http://10.226.0.159:8081
       DATABASE_URL: postgresql://ridefleet:ridefleet@postgres:5432/ridefleet
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CORE_BASE_URL: http://ridefleet-core:8080
+      CORE_BASE_URL: http://10.226.0.45:8080
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command:
-      [
-        'sh',
-        '-c',
-        'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start',
-      ]
-    healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']
-      interval: 15s
-      timeout: 5s
-      retries: 3
-    restart: unless-stopped
     networks:
       - ridefleet-net
 
-  api-lb:
-    image: nginx:1.27-alpine
-    container_name: ridefleet-client-lb
-    ports:
-      - '8081:8080'
+  client-lb:
+    image: nginx:stable-alpine
     volumes:
       - ../docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - '8081:80'
     depends_on:
       - api-1
       - api-2
+    networks:
+      - ridefleet-net
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        - VITE_API_BASE_URL=http://10.226.0.159:8081
+    ports:
+      - '8080:80'
     restart: unless-stopped
     networks:
       - ridefleet-net
@@ -113,41 +96,25 @@ services:
   prometheus:
     image: prom/prometheus:v2.55.1
     ports:
-      - '9091:9090'
+      - '9090:9090'
     volumes:
-      - ../prometheus:/etc/prometheus:ro
-      - ridefleet-prometheus:/prometheus
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
-    restart: unless-stopped
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     networks:
       - ridefleet-net
 
   grafana:
-    image: grafana/grafana:11.3.0
+    image: grafana/grafana:11.2.2
     ports:
       - '3001:3000'
-    environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
-      GF_USERS_DEFAULT_THEME: light
     volumes:
-      - ridefleet-grafana:/var/lib/grafana
       - ../grafana/provisioning:/etc/grafana/provisioning:ro
       - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
-    depends_on:
-      - prometheus
-    restart: unless-stopped
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
     networks:
       - ridefleet-net
 
 networks:
   ridefleet-net:
-    external: true
-    name: infra_ridefleet-net
-
-volumes:
-  ridefleet-postgres:
-  ridefleet-redis:
-  ridefleet-prometheus:
-  ridefleet-grafana:
+    driver: bridge

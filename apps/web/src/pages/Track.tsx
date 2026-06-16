@@ -197,7 +197,7 @@ const DRIVER_VISIBLE_STATUSES: readonly RideStatus[] = [
 export function Track() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { activeRide, drivers, loading, upsertRide, connection, setActiveRide } = useRide();
+  const { activeRide, drivers, loading, upsertRide, connection, setActiveRide, refreshFleetStatus } = useRide();
   const reducedMotion = usePrefersReducedMotion();
   // Painel rolável com barra escondida + fade interativo de "ainda há conteúdo".
   const panelRef = useScrollFade<HTMLElement>();
@@ -676,6 +676,7 @@ export function Track() {
               ? await api.completeRide(rideId)
               : await api.cancelRide(rideId);
       upsertRide(updated);
+      void refreshFleetStatus();
       const done = {
         confirm: 'Corrida confirmada.',
         start: 'Viagem iniciada.',

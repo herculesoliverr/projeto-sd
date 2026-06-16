@@ -52,8 +52,8 @@ O **RideBridge** é um **serviço de transporte por aplicativo** (estilo Uber/99
 ele **delega** a corrida para outro serviço da federação, através de um leilão mediado pelo **Core**.
 
 > **Nota de marca:** o produto chama-se **RideBridge** na UI (marca aprovada, logo "ponte"/`BridgeMark`). O
-> **nome técnico do projeto e dos pacotes permanece `ridefleet`** (`@ridefleet/shared`, `SERVICE_ID =
-> 'ridefleet-client'`, repo `projeto-sd`). Não renomear pacotes/serviços; trocar só a marca textual e o logo. Ver F7 (§4) e §16.
+> **nome técnico do projeto e dos pacotes permanece `ridefleet`** (`@ridefleet/shared`, repo `projeto-sd`); o
+> **id anunciado ao Core** passou a ser `SERVICE_ID = 'group-17'`. Não renomear pacotes; trocar só a marca textual e o logo. Ver F7 (§4) e §16.
 
 O front-end tem **dois objetivos que coexistem**:
 
@@ -263,7 +263,7 @@ passageiro. O `tweaks-panel.jsx` do protótipo **não** foi portado (§16.6).
 ## 7. Painel da Federação (observabilidade dos mecanismos de SD) — `Federation.tsx`
 
 Torna **verificáveis** os mecanismos de SD. Cada card declara procedência (`[REAL]`/`[SIM]`) via **`SdCard`**
-(selo + rodapé). Links para Grafana (`:3001`) e Prometheus (`:9090`). Reestruturado no pente-fino (§15.4 F1–F4)
+(selo + rodapé). Links para Grafana (`:3001`) e Prometheus (`:9091`). Reestruturado no pente-fino (§15.4 F1–F4)
 para conter o sprawl vertical (página caiu ~34%): **banner de overflow no topo**, **faixa causal de 1 linha**
 (*"Frota esgota → Delega ao Core → Circuit breaker protege → Lamport ordena os eventos"*, termos clicáveis),
 dois grupos **Operação × Mecanismos**, grade masonry equilibrada e 5 KPIs.
@@ -322,7 +322,7 @@ depende de `availableDrivers === 0`.
 - **`ConnectionIndicator`** no header mostra o modo ativo (cor + ícone + texto).
 
 > **Nota de infra (resolvida):** o LB Nginx é round-robin **sem sticky session e sem upgrade de WS**. Por isso o
-> socket conecta **direto à instância** (`VITE_WS_URL`, default `:3000`), fora do LB. No `docker compose` cheio
+> socket conecta **direto à instância** (`VITE_WS_URL`, default `:3000`), fora do LB (host `:8081` / Docker `api-lb:8080`). No `docker compose` cheio
 > (instância sem `:3000` publicado) o socket não conecta e o front cai para polling — fallback honesto, não bug.
 
 ---
@@ -427,7 +427,8 @@ fabricar a visão do Core. Movimento do motorista, locks e propostas/vencedor do
 
 ## 11. Contrato de dados (endpoints e tipos reais)
 
-Base da API: `VITE_API_BASE_URL`. Tipos em `@ridefleet/shared`. Cliente HTTP: `apps/web/src/api.ts`.
+Base da API: `VITE_API_BASE_URL` (dev direto em `:3000`; stack Compose expõe o LB no host em `:8081`, e dentro
+da rede Docker ele é `api-lb:8080`; `api.ts` faz fallback p/ `:3000`). Tipos em `@ridefleet/shared`. Cliente HTTP: `apps/web/src/api.ts`.
 Mapa: **`VITE_MAPBOX_TOKEN`** (público `pk.*`, restrito por URL; sem ele o `RideMap` degrada com mensagem
 `ridemap--notoken`, sem tela branca). Serviços OSM `[EXT]` sem token: OSRM (`router.project-osrm.org`),
 Nominatim (`nominatim.openstreetmap.org`), ambos com fallback.

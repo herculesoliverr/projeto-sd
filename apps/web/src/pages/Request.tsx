@@ -59,7 +59,7 @@ function toGeoPoint(point: GeoPoint & { lat: number; lng: number }): GeoPoint {
 export function Request() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { health, drivers, setActiveRide, upsertRide } = useRide();
+  const { health, drivers, setActiveRide, upsertRide, refreshFleetStatus } = useRide();
 
   const [origin, setOrigin] = useState<GeoPoint | null>(null);
   const [destination, setDestination] = useState<GeoPoint | null>(null);
@@ -291,6 +291,7 @@ export function Request() {
       });
       setActiveRide(ride);
       upsertRide(ride);
+      void refreshFleetStatus();
       toast.push('Corrida solicitada! Acompanhe em tempo real.', 'success');
       navigate('/acompanhar');
     } catch (err) {

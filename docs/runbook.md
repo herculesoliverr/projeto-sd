@@ -23,7 +23,7 @@ Metrics: `http://localhost:3000/metrics`
 
 Web: `http://localhost:5173`
 
-Load balancer: `http://localhost:8080`
+Load balancer: `http://localhost:8081`
 
 Postgres: localhost:5432
 Database: ridefleet
@@ -38,24 +38,27 @@ Prometheus and Grafana can run alongside `pnpm dev`. Prometheus scrapes the loca
 docker compose -f infra/compose/docker-compose.yml up -d prometheus grafana
 ```
 
-Prometheus: `http://localhost:9090`
+Prometheus: `http://localhost:9091`
 
-Prometheus targets: `http://localhost:9090/targets`
+Prometheus targets: `http://localhost:9091/targets`
 
-Prometheus rules: `http://localhost:9090/rules`
+Prometheus rules: `http://localhost:9091/rules`
 
-Prometheus alerts: `http://localhost:9090/alerts`
+Prometheus alerts: `http://localhost:9091/alerts`
 
 Grafana: `http://localhost:3001`
 
-Grafana login: `admin` / `admin`
+Grafana login: `admin` / `123456`
 
-Dashboard: `Dashboards -> RideFleet -> RideFleet Semana 2 - Observability`
+If an old `ridefleet-grafana` volume already exists, Grafana may keep the previous password. Use the password already set in that volume, or recreate/reset the volume intentionally before the demo.
+
+Dashboard: `Dashboards -> RideFleet -> RideFleet Semana 5 - Observability`
 
 Expected Prometheus targets during local `pnpm dev`:
 
 - `ridefleet-api-dev` should be `UP`.
-- `ridefleet-api-compose` may be `DOWN` unless the full compose stack with `api-lb` is running.
+- `ridefleet-api-compose` has one target for `api-1:3000` and one for `api-2:3000`; both require the full compose stack.
+- `nginx` scrapes `nginx-exporter:9113` and requires the full compose stack.
 
 Useful Prometheus queries:
 
@@ -66,6 +69,16 @@ ridefleet:queue_size:total
 ridefleet_service_available
 ridefleet_inbound_queue_size
 ridefleet_outbound_queue_size
+ridefleet_rides_total
+ridefleet_rides_delegated_in_total
+ridefleet_core_breaker_state
+ridefleet_core_breaker_transitions_total
+ridefleet:http_requests:rate1m
+ridefleet:http_errors:rate1m
+ridefleet:http_latency:p95_seconds
+ridefleet:http_latency:p99_seconds
+sum by (instance) (rate(ridefleet_http_requests_total{job="ridefleet-api-compose"}[1m]))
+rate(nginx_http_requests_total[1m])
 up{job=~"ridefleet-api.*"}
 ```
 
@@ -76,6 +89,8 @@ Call health and metrics a few times to create latency samples and update queue g
 ```bash
 curl http://localhost:3000/health
 curl http://localhost:3000/metrics
+curl http://localhost:3000/api/rides/stats
+curl http://localhost:3000/api/federation/breakers
 ```
 
 Create a passenger:
@@ -94,15 +109,15 @@ curl -X POST http://localhost:3000/api/drivers \
   -d '{"name":"Grace Hopper","vehiclePlate":"SD-1426"}'
 ```
 
-Request a ride using a real passenger id returned by the passenger creation call:
+Request a ride using a real passenger id returned by the passenger creation call. Keep `lat`/`lng` in the payload: local matching can fall back without coordinates, but outbound delegation to the Core now validates coordinates before requesting an auction.
 
 ```bash
 curl -X POST http://localhost:3000/api/rides \
   -H 'Content-Type: application/json' \
   -d '{
     "passengerId":"PASTE_PASSENGER_ID_HERE",
-    "origin":{"label":"UFV CRP"},
-    "destination":{"label":"Centro"}
+    "origin":{"label":"UFV CRP","lat":-19.2045,"lng":-46.2366},
+    "destination":{"label":"Centro","lat":-19.1906,"lng":-46.2454}
   }'
 ```
 
@@ -141,6 +156,7 @@ When the API is running through `pnpm dev`, API logs appear in the terminal runn
 ```bash
 pnpm build
 pnpm test
+pnpm --filter @ridefleet/api test:contract
 pnpm typecheck
 pnpm --filter @ridefleet/api db:generate
 pnpm --filter @ridefleet/api db:push
@@ -165,4 +181,4 @@ node -e "JSON.parse(require('fs').readFileSync('infra/grafana/dashboards/ridefle
 docker compose -f infra/compose/docker-compose.yml up --build
 ```
 
-The Core should target `api-lb:8080` inside the compose network, not the individual API instances.
+The Core should target `api-lb:8080` inside the compose network, or `http://10.226.0.121:8081`/host `:8081` from outside the compose network, not the individual API instances.

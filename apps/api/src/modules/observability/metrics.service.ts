@@ -1,6 +1,12 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { type CircuitBreakerState } from '@ridefleet/shared';
-import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
+import {
+  collectDefaultMetrics,
+  Counter,
+  Gauge,
+  Histogram,
+  Registry,
+} from 'prom-client';
 
 @Injectable()
 export class MetricsService implements OnModuleInit {
@@ -26,6 +32,25 @@ export class MetricsService implements OnModuleInit {
   readonly recentAverageLatencyMs = new Gauge({
     name: 'ridefleet_recent_average_latency_ms',
     help: 'Average latency in milliseconds for recent HTTP requests',
+    registers: [this.registry],
+  });
+
+  /**
+   * HTTP Metrics (Week 5).
+   * Throughput and latency histograms for fine-grained observability.
+   */
+  readonly httpRequestsTotal = new Counter({
+    name: 'ridefleet_http_requests_total',
+    help: 'Total number of HTTP requests, labelled by method, route and status code',
+    labelNames: ['method', 'route', 'status_code'] as const,
+    registers: [this.registry],
+  });
+
+  readonly httpRequestDurationSeconds = new Histogram({
+    name: 'ridefleet_http_request_duration_seconds',
+    help: 'Duration of HTTP requests in seconds, labelled by method, route and status code',
+    labelNames: ['method', 'route', 'status_code'] as const,
+    buckets: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
     registers: [this.registry],
   });
 
@@ -97,6 +122,26 @@ export class MetricsService implements OnModuleInit {
   /** Counts a Core breaker transition by the state it moved into. */
   incrementCoreBreakerTransition(to: CircuitBreakerState) {
     this.coreBreakerTransitionsTotal.inc({ to });
+  }
+
+  recordHttpRequest(method: string, route: string, statusCode: number) {
+    this.httpRequestsTotal.inc({
+      method,
+      route,
+      status_code: statusCode.toString(),
+    });
+  }
+
+  recordHttpRequestDuration(
+    method: string,
+    route: string,
+    statusCode: number,
+    durationSeconds: number,
+  ) {
+    this.httpRequestDurationSeconds.observe(
+      { method, route, status_code: statusCode.toString() },
+      durationSeconds,
+    );
   }
 
   recordRequestLatency(latencyMs: number) {

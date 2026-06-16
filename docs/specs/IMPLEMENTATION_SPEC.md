@@ -34,7 +34,7 @@ Ele deve responder, a qualquer momento, com base em evidências do repositório:
 
 ## 2. Estado atual do projeto
 
-Snapshot atualizado em 02/06/2026, após integração com o Core e Relógios de Lamport da Semana 3.
+Snapshot atualizado em 12/06/2026, após o fechamento técnico da Semana 5 (exceto deploy automático).
 
 ### 2.1 Stack confirmada
 
@@ -46,7 +46,7 @@ Snapshot atualizado em 02/06/2026, após integração com o Core e Relógios de 
 | ORM | Prisma 6.8 + PostgreSQL 16 | `apps/api/prisma/schema.prisma`, `infra/compose/docker-compose.yml:2` |
 | Fila | BullMQ 5.53 + Redis 7 | `apps/api/src/modules/queues/ride-queue.service.ts`, `infra/compose/docker-compose.yml:18` |
 | Frontend | React 19 + Vite 6 | `apps/web/package.json:13-20` |
-| WebSocket | `@nestjs/platform-socket.io` (stub) | `apps/api/src/modules/realtime/ride-status.gateway.ts` |
+| WebSocket | `@nestjs/platform-socket.io` + `socket.io-client` | `apps/api/src/modules/realtime/ride-status.gateway.ts`, `apps/web/src/lib/socket.ts` |
 | Relógios Lógicos | Lamport Clock | `apps/api/src/modules/core-client/lamport-clock.service.ts` |
 | Métricas | `prom-client` 15.1 | `apps/api/src/modules/observability/metrics.service.ts` |
 | Prometheus local | `prom/prometheus:v2.55.1` | `infra/prometheus/prometheus.yml`, `infra/prometheus/rules/ridefleet.yml` |
@@ -55,7 +55,7 @@ Snapshot atualizado em 02/06/2026, após integração com o Core e Relógios de 
 | Doc API | Swagger via `@nestjs/swagger` 11 | `apps/api/src/main.ts:16-22` |
 | Validação env | `zod` (via `@ridefleet/config`) | `packages/config/src/index.ts` |
 | Load balancer | Nginx 1.27-alpine (round-robin) | `infra/docker/nginx/nginx.conf` |
-| CI | GitHub Actions (build/test/typecheck) | `.github/workflows/ci.yml` |
+| CI | GitHub Actions (lint/build/unit/contract/E2E/typecheck) | `.github/workflows/ci.yml` |
 
 ### 2.2 Estrutura do monorepo
 
@@ -70,8 +70,8 @@ projeto-sd/
 │   │   └── src/modules/{rides,drivers,passengers,queues,
 │   │                    core-client,delegation,health,
 │   │                    observability,realtime}
-│   └── web/              React/Vite — front-end
-│       └── src/{App.tsx, api.ts, main.tsx, styles.css}
+│   └── web/              React/Vite — front-end RideBridge
+│       └── src/{routes.tsx, api.ts, context, pages, components, lib, styles}
 ├── packages/
 │   ├── shared/           Tipos e enums compartilhados API <-> Web
 │   ├── config/           parseEnv (zod), thresholds, queue names
@@ -92,12 +92,12 @@ projeto-sd/
 ### 2.3 Apps existentes
 
 - **`apps/api`** — API NestJS com 9 módulos (ver Seção 7). Compila via `prisma generate` + `tsc -p tsconfig.build.json`.
-- **`apps/web`** — SPA React 19 com Vite 6, uma única tela (`App.tsx`) usando `lucide-react` para ícones e CSS puro em `styles.css`.
+- **`apps/web`** — SPA React 19 com Vite 6, rotas reais (`/`, `/solicitar`, `/acompanhar`, `/historico`, `/federacao`), mapa Leaflet/OSM, WebSocket com fallback para polling e design system RideBridge.
 
 ### 2.4 Packages compartilhados
 
 - **`@ridefleet/shared`** — enums (`RideStatus`, `DriverAvailability`, `ServiceHealthStatus`), tipos (`Ride`, `Driver`, `Passenger`, `RideEvent`), DTOs (`CreateRideDto`, `DelegatedRideDto`, `CoreDelegationProposal`) e `HealthResponse`. Reutilizado por API e Web.
-- **`@ridefleet/config`** — `SERVICE_ID = 'ridefleet-client'`, `OVERFLOW_THRESHOLDS = { maxPendingRides: 5, degradedAverageLatencyMs: 1000 }`, `QUEUE_NAMES = { inbound: 'ride-inbound', outbound: 'ride-outbound' }`, e `parseEnv()` validando env com zod.
+- **`@ridefleet/config`** — `SERVICE_ID = 'group-17'`, `SERVICE_NAME = 'Grupo 17 - Sistemas Distribuídos'`, `SERVICE_CONTACT_EMAIL = 'grupo-17@ufv.br'`, `PUBLIC_SERVICE_URL`, `CORE_HTTP_TIMEOUT_MS` (default 5000), `OVERFLOW_THRESHOLDS = { maxPendingRides: 5, degradedAverageLatencyMs: 1000 }`, `QUEUE_NAMES = { inbound: 'ride-inbound', outbound: 'ride-outbound' }`, e `parseEnv()` validando env com zod. O pacote também carrega `.env` da raiz/apps quando chamado com `process.env`, sem sobrescrever variáveis já definidas.
 - **`@ridefleet/tsconfig`** — presets TS (`base`, `nest`, `react`).
 - **`@ridefleet/eslint-config`** — preset compartilhado.
 
@@ -106,9 +106,9 @@ projeto-sd/
 - `postgres` 16-alpine — porta 5432, healthcheck `pg_isready`.
 - `redis` 7-alpine — porta 6379, append-only on, healthcheck `redis-cli ping`.
 - `api-1`, `api-2` — duas instâncias do back-end com mesma config, rodando `db:push && start`, healthcheck via `wget http://localhost:3000/health`.
-- `api-lb` — Nginx round-robin entre `api-1:3000` e `api-2:3000`, exposto em `:8080`.
-- `prometheus` — coleta `/metrics` da API local (`host.docker.internal:3000`) e da API via compose (`api-lb:8080`, quando disponível), exposto em `:9090`.
-- `grafana` — dashboard local provisionado automaticamente, exposto em `:3001`.
+- `api-lb` — Nginx round-robin entre `api-1:3000` e `api-2:3000`, exposto no host em `:8081` e acessível dentro da rede Docker como `api-lb:8080`.
+- `prometheus` — coleta `/metrics` da API local (`host.docker.internal:3000`), de `api-1:3000` e `api-2:3000` separadamente e do `nginx-exporter:9113`; exposto no host em `:9091`. O `/metrics` não é raspado novamente pelo LB para evitar duplicar counters de uma instância.
+- `grafana` — dashboard local da Semana 5 provisionado automaticamente, com throughput, p95/p99, status HTTP, carga por instância, Nginx e fluxo de corridas; exposto em `:3001` (`admin` / `123456` em ambiente novo).
 
 ### 2.6 Banco de dados
 
@@ -131,28 +131,29 @@ Estado: schema aplicado via `prisma db push`; **sem migrations versionadas**. `d
 
 Job carrega apenas `{ rideId, reason }`. Dado durável vive em PostgreSQL.
 
-Worker registrado em `InboundRideProcessor` consome `ride-inbound` e chama `RidesService.processInboundRide`. Worker registrado em `OutboundRideProcessor` consome `ride-outbound`, chama o boundary `CoreClientService.requestDelegation` e dispara compensação em falha final do job.
+Worker registrado em `InboundRideProcessor` consome `ride-inbound` e chama `RidesService.processInboundRide`. Worker registrado em `OutboundRideProcessor` consome `ride-outbound`, chama `CoreClientService.requestAuction` e dispara compensação em falha final do job (`DELEGATED_OUT → FAILED`) quando o Core não aceita o leilão após as tentativas.
 
 ### 2.8 Observabilidade
 
 - `/health` retorna `HealthResponse` com `availableDrivers`, `inboundQueueSize`, `outboundQueueSize`, `pendingRideQueueSize`, `recentAverageLatencyMs` e `status` (`UP|DEGRADED`). A latência vem da média móvel coletada pelo interceptor HTTP.
-- `/metrics` expõe gauges custom (`ridefleet_service_available`, `ridefleet_inbound_queue_size`, `ridefleet_outbound_queue_size`, `ridefleet_recent_average_latency_ms`), counters de domínio (`ridefleet_rides_total{type=local|delegated_out}`, `ridefleet_rides_delegated_in_total` — T-BE5) + métricas default do Node via `prom-client`. O agregado de domínio para a UI ao vivo (robusto a restart) sai em `GET /api/rides/stats`.
-- Prometheus local coleta métricas e carrega 7 recording rules + 5 alertas; Grafana local provisiona o dashboard `RideFleet Semana 2 - Observability`.
+- `/metrics` expõe gauges custom, counters de domínio, `ridefleet_http_requests_total{method,route,status_code}`, histogram `ridefleet_http_request_duration_seconds{method,route,status_code}`, sinais do breaker e métricas default do Node via `prom-client`. Rotas usam templates do Express, evitando IDs/query strings como labels; exceções registram o status HTTP real.
+- Prometheus local carrega 11 recording rules + 6 alertas. Grafana provisiona o dashboard `RideFleet Semana 5 - Observability` com 20 painéis.
 - Logs estruturados via `StructuredLogger` (pino) com campos `evento`, `corrida_id`, `servico_origem`, `estado_anterior`, `estado_novo`, `motivo`.
 
 ### 2.9 CI
 
-`.github/workflows/ci.yml`: setup pnpm 10.15 + Node 22, `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm test`, `pnpm typecheck`. **Sem job de deploy, sem teste de integração com Postgres/Redis, sem teste de contrato.**
+`.github/workflows/ci.yml`: executa lint; instala com lockfile; faz build e testes unitários; sobe PostgreSQL/Redis; aplica o schema; inicia a API e exige `/health` 2xx; executa os contratos locais do Core e os E2E; finaliza com typecheck. **A única etapa intencionalmente ausente é deploy automático.**
 
 ### 2.10 Frontend
 
-`App.tsx` em React 19 com:
+Front-end RideBridge em React 19 com:
 
-- Formulário `Solicitar corrida` (passageiro, telefone, origem/destino — apenas labels textuais, sem mapa).
-- Painel `Status` com etapa atual, ETA fixo (8 min se não houver), barra de progresso linear, exibição de `delegatedFromService` / `delegatedToService` (transparência de delegação).
-- Botões manuais `Confirmar / Iniciar / Concluir` para avançar a state machine.
-- Lista `Histórico` simples (clique seleciona corrida ativa).
-- Atualização via **polling a cada 2,5 s** (`window.setInterval`) enquanto a corrida não está em estado terminal. WebSocket gateway do backend **não está conectado** no front.
+- Shell roteado em `routes.tsx` e estado global em `RideContext` (`activeRide`, `rides`, `drivers`, `health`, `connection`).
+- Tela **Solicitar** com mapa Leaflet/OpenStreetMap, pinos A/B, campos de endereço, passageiro/telefone e pré-aviso de delegação quando a frota está zerada/degradada.
+- Tela **Acompanhar** com mapa, stepper da saga, ETA, badge visual de delegação, modo demo segregado e ações reais `confirm/start/complete/cancel`.
+- Tela **Histórico** com filtros locais/delegadas, `FleetTag` visual e resumo.
+- Tela **Federação** com saúde/frota reais, KPIs de fluxo (`/api/rides/stats`), timeline de Lamport real, tentativas reais de delegação, breaker real do Core e locks marcados honestamente como `[SIM]`.
+- Tempo real via Socket.IO (`ride.updated`) com fallback automático para polling quando o socket cai.
 
 ---
 
@@ -161,8 +162,8 @@ Worker registrado em `InboundRideProcessor` consome `ride-inbound` e chama `Ride
 Mapa do que **realmente existe**, confirmado pelo código:
 
 ```txt
-        Web (React 19)
-          |  polling 2.5s / fetch /api
+        Web RideBridge (React 19)
+          |  fetch /api + Socket.IO direto :3000 (fallback polling)
           v
    +----------------+     +----------------+
    |   api-lb       |---->| api-1, api-2   |---> Prisma -> PostgreSQL
@@ -178,10 +179,10 @@ Mapa do que **realmente existe**, confirmado pelo código:
                                   v
                             CORE_BASE_URL (Integração Semana 3)
 
-        Prometheus (:9090) ---> /metrics
+        Prometheus (:9091 host / :9090 container) ---> /metrics
               |
               v
-        Grafana (:3001) ---> Dashboard Semana 2
+        Grafana (:3001) ---> Dashboard Semana 5
 ```
 
 ### Validação item a item
@@ -190,19 +191,19 @@ Mapa do que **realmente existe**, confirmado pelo código:
 |------|--------|----------------|
 | Monorepo pnpm + Turborepo | `DONE` | `package.json:5`, `pnpm-workspace.yaml`, `turbo.json` |
 | API NestJS | `DONE` | `apps/api/src/app.module.ts`, `apps/api/src/main.ts` |
-| Web React/Vite | `DONE` | `apps/web/src/App.tsx`, `apps/web/vite.config.ts` |
+| Web React/Vite | `DONE` | `apps/web/src/routes.tsx`, `apps/web/src/pages/*`, `apps/web/vite.config.ts` |
 | Prisma + PostgreSQL | `DONE` (sem migrations) | `apps/api/prisma/schema.prisma`, `infra/compose/docker-compose.yml:2` |
 | Redis + BullMQ | `DONE` (inbound e outbound consumindo) | `apps/api/src/modules/queues/ride-queue.service.ts`, `apps/api/src/modules/rides/{inbound,outbound}-ride.processor.ts` |
 | Nginx como LB | `DONE` (round-robin 2 instâncias) | `infra/docker/nginx/nginx.conf`, `infra/compose/docker-compose.yml:91-100` |
 | Health check | `DONE` (latência, filas e service availability reais) | `apps/api/src/modules/health/health.service.ts` |
 | Relógio de Lamport | `DONE` | `lamport-clock.service.ts`, `rides.service.ts` |
 | Cliente Core HTTP | `DONE` | `core-client.service.ts` (chamadas REAIS) |
-| Métricas Prometheus | `PARTIAL` (gauges, runtime e counters de domínio T-BE5 OK; falta histogram por rota/status e throughput) | `apps/api/src/modules/observability/metrics.service.ts`, `infra/prometheus/*` |
-| Grafana local | `DONE` (dashboard Semana 2 provisionado) | `infra/grafana/dashboards/ridefleet-overview.json` |
+| Métricas Prometheus | `DONE` | `metrics.service.ts`, `http-latency.interceptor.ts`, `infra/prometheus/*` |
+| Grafana local | `DONE` (dashboard Semana 5, 20 painéis) | `infra/grafana/dashboards/ridefleet-overview.json` |
 | Logs estruturados Pino | `DONE` | `apps/api/src/common/logging/structured-logger.service.ts` |
 | Swagger | `DONE` em `/docs` | `apps/api/src/main.ts:16-22` |
 | Docker Compose | `DONE` (postgres + redis + api-1 + api-2 + api-lb) | `infra/compose/docker-compose.yml` |
-| Pipeline GitHub Actions | `PARTIAL` (sem deploy, sem teste de contrato) | `.github/workflows/ci.yml` |
+| Pipeline GitHub Actions | `PARTIAL` somente pelo deploy excluído; CI técnico completo | `.github/workflows/ci.yml` |
 
 ---
 
@@ -214,12 +215,12 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 
 | Requisito esperado | Status | Evidência | Pendências | Responsável sugerido |
 |--------------------|--------|-----------|------------|----------------------|
-| Máquina de estados da corrida (`request → match → confirm → in_transit → complete`) | `DONE` | `apps/api/src/modules/rides/ride-state.ts`, `ride-state.spec.ts` | Adicionar transição de cancelamento explícito acessível pelo controller/UI | Hercules |
-| Gestão de motoristas (CRUD, disponibilidade, atribuição) | `DONE` | `apps/api/src/modules/drivers/drivers.service.ts`, `drivers.controller.ts` | Falta endpoint para colocar driver `OFFLINE`/`AVAILABLE` via UI | Hercules |
+| Máquina de estados da corrida (`request → match → confirm → in_transit → complete`) | `DONE` | `apps/api/src/modules/rides/ride-state.ts`, `ride-state.spec.ts`, `cancel-delegation.e2e-spec.ts` | Cancelamento real já existe; validar cenários extremos com Core real | Hercules |
+| Gestão de motoristas (CRUD, disponibilidade, atribuição) | `DONE` | `apps/api/src/modules/drivers/drivers.service.ts`, `drivers.controller.ts`, `apps/web/src/components/federation/FleetTable.tsx` | UI já alterna disponibilidade; faltam testes de service/controller | Hercules |
 | Gestão de passageiros (criar, lookup) | `DONE` | `apps/api/src/modules/passengers/passengers.service.ts`, `passengers.controller.ts` | — | Hercules |
 | Pool de corridas (fila local pendente) | `DONE` | `RidesService.countPendingRides`, `RideQueueService`, `InboundRideProcessor`, `OutboundRideProcessor` | Pool de `REQUESTED` fica no DB; filas BullMQ fazem buffer de entrada/saída | Luiz |
 | Política de overflow | `DONE` (3 critérios: drivers=0, fila ≥ `maxPendingRides`, latência ≥ `degradedAverageLatencyMs`) | `apps/api/src/modules/rides/overflow-policy.ts`, `packages/config/src/index.ts:5-8`, `MetricsService.getRecentAverageLatencyMs()` | Validar thresholds com stress real | Luiz |
-| Testes unitários no CI | `PARTIAL` (state machine + overflow policy cobertos; rides service e drivers service sem testes) | `apps/api/src/modules/rides/ride-state.spec.ts` | Adicionar testes para `RidesService.requestRide`, `markForDelegation`, `compensateDelegationFailure` | Hercules / Luiz |
+| Testes unitários no CI | `PARTIAL` (cobertura cresceu, mas service/domain ainda não está completa) | `ride-state.spec.ts`, `eta.spec.ts`, `ride-event-sort.spec.ts`, `circuit-breaker.spec.ts`, `ride-status.gateway.spec.ts`, `apps/web/src/api.spec.ts` | Adicionar testes diretos para `RidesService.requestRide`, `markForDelegation`, `compensateDelegationFailure` e `receiveDelegatedRide` | Hercules / Luiz |
 
 ### Semana 2 — 15/05 a 21/05 — Logging, monitoramento, fila, load balancer
 
@@ -244,37 +245,37 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 | Lógica de delegação de saída | `DONE` (Leilão disparado pelo CoreClient) | `RidesService.processOutboundRide` | — | Arthur + Luiz |
 | Lógica de delegação de entrada | `DONE` (Idempotência com upsert, submissão de proposta) | `RidesService.receiveDelegatedRide`, `DelegationController.receiveIncomingDelegation` | — | Arthur + Hercules |
 | Compensação ao falhar delegação | `DONE` | `RidesService.compensateDelegationFailure` | — | Arthur |
-| Testes de contrato locais | `BLOCKED_BY_CORE` | — | Aguardar testes do Core | Arthur |
+| Testes de contrato locais | `DONE` (consumer/provider local) | `core-client.contract.spec.ts`, `delegation.contract.spec.ts` | Executar também o bundle oficial quando o Core publicar | Arthur |
 | Containerização para `docker compose up` do Core | `DONE` | `infra/compose/docker-compose.yml` | — | Arthur |
 
 ### Semana 4 — 29/05 a 04/06 — Front-end
 
 | Requisito esperado | Status | Evidência | Pendências | Responsável sugerido |
 |--------------------|--------|-----------|------------|----------------------|
-| Solicitar corrida (origem, destino) | `DONE` (campos textuais, sem mapa) | `apps/web/src/App.tsx:179-232` | Validar inputs; trocar por geocoding ou autocomplete | Julio |
-| Status em tempo real | `PARTIAL` (polling 2,5 s; WS desconectado) | `apps/web/src/App.tsx:74-93` | Conectar ao `RideStatusGateway` ou manter polling com nota explícita | Julio |
-| Indicação de delegação | `DONE` (texto "Motorista vindo de X" / "Delegação via Y" / "Atendimento local") | `apps/web/src/App.tsx:261-267` | Reforçar visualmente (badge, cor) | Julio |
-| Acompanhamento do motorista (mapa ou progresso) | `PARTIAL` (barra de progresso linear; ETA fixo 8 min) | `apps/web/src/App.tsx:58-68, 243-250` | Decisão `decisions.md` confirma progress sem mapa para v1; ETA precisa vir do backend | Julio |
-| Histórico de corridas (desejável) | `DONE` (lista clicável) | `apps/web/src/App.tsx:301-315` | Paginação se virar muitas corridas | Julio |
-| Qualidade visual / responsividade | `NEEDS_VALIDATION` | `apps/web/src/styles.css` (não inspecionado a fundo) | Avaliar em mobile; revisar contraste/acessibilidade | Julio |
-| Feedback visual de espera/erro | `PARTIAL` (loading no botão + `<p class="error">`) | `apps/web/src/App.tsx:227-231` | Skeleton / toast para erros assíncronos | Julio |
+| Solicitar corrida (origem, destino) | `DONE` | `apps/web/src/pages/Request.tsx`, `AddressField`, `RideMap` | Geocoding externo continua fora de escopo; clique/drag no mapa gera `lat/lng` | Julio |
+| Status em tempo real | `DONE` | `apps/web/src/context/RideContext.tsx`, `apps/web/src/lib/socket.ts`, `RideStatusGateway` | WS conecta direto à instância `:3000`; pelo LB continua fallback polling sem sticky/upgrade | Julio |
+| Indicação de delegação | `DONE` | `DelegationBadge`, `FleetTag`, `History.tsx`, `Track.tsx` | Validar delegação de entrada com parceiro real na Semana 6 | Julio |
+| Acompanhamento do motorista (mapa ou progresso) | `DONE` | `RideMap`, `RideStatusStepper`, `EtaPill`, `DriverCard` | Posição do motorista é `[SIM]`; backend ainda não emite GPS real | Julio |
+| Histórico de corridas (desejável) | `DONE` | `apps/web/src/pages/History.tsx`, `SegTabs`, `FleetTag` | Paginação já existe via "Carregar mais"; sem busca textual | Julio |
+| Qualidade visual / responsividade | `DONE` | `ENTREGA_SEMANA4_FRONTEND.md`, `E2E_TEST_SPEC.md`, CSS por tela/componentes | App é desktop/projetor-first; mobile estreito não é prioridade de avaliação | Julio |
+| Feedback visual de espera/erro | `DONE` | `Skeleton`, `EmptyState`, `Toast`, estados de erro nas telas de federação/solicitação | Manter screenshots atualizados se mudar layout | Julio |
 
 ### Semana 5 — 05/06 a 11/06 — Observabilidade + CI/CD
 
 | Requisito esperado | Status | Evidência | Pendências | Responsável sugerido |
 |--------------------|--------|-----------|------------|----------------------|
-| Endpoint `/metrics` Prometheus | `PARTIAL` | `apps/api/src/modules/observability/metrics.controller.ts`, `metrics.service.ts` | Gauges, runtime e **counters de domínio (T-BE5)** OK; falta histogram por rota/status e throughput | Luiz |
-| Métrica: corridas locais vs. delegadas para fora | `DONE` (T-BE5) | `metrics.service.ts` (`ridesTotal{type=local\|delegated_out}`), `rides.service.ts` (`tryMatchRide`/`markForDelegation`) | Cumulativo desde o start (zera no restart); UI ao vivo lê o agregado do banco em `GET /api/rides/stats` | Luiz |
-| Métrica: corridas recebidas por delegação | `DONE` (T-BE5) | `metrics.service.ts` (`ridesDelegatedInTotal`), `rides.service.ts` (`receiveDelegatedRide`, só no create) | `findUnique` prévio ao `upsert` evita dupla contagem em re-entrega | Luiz |
-| Métrica: latência dos endpoints | `PARTIAL` | `HttpLatencyInterceptor`, `ridefleet_recent_average_latency_ms` | Média móvel existe; falta histogram por rota/status | Luiz |
-| Métrica: throughput (rps) | `PENDING` | — | Counter incrementado por interceptor | Luiz |
+| Endpoint `/metrics` Prometheus | `DONE` | `apps/api/src/modules/observability/metrics.controller.ts`, `metrics.service.ts` | — | Luiz |
+| Métrica: corridas locais vs. delegadas para fora | `DONE` (T-BE5) | `metrics.service.ts` (`ridesTotal{type=local\|delegated_out}`), `rides.service.ts` (`tryMatchRide`/`markForDelegation`) | — | Luiz |
+| Métrica: corridas recebidas por delegação | `DONE` (T-BE5) | `metrics.service.ts` (`ridesDelegatedInTotal`), `rides.service.ts` (`receiveDelegatedRide`, só no create) | — | Luiz |
+| Métrica: latência dos endpoints | `DONE` | `HttpLatencyInterceptor`, `ridefleet_http_request_duration_seconds` | — | Luiz |
+| Métrica: throughput (rps) | `DONE` | `ridefleet_http_requests_total` | — | Luiz |
 | Métrica: estado do serviço | `DONE` | `HealthService` chama `metrics.setServiceAvailability()` | — | Luiz |
-| Métrica: tamanho das filas | `DONE` | `HealthService` chama `metrics.setQueueSizes()` | Atualiza quando `/health` é consultado; considerar timer automático na Semana 5 | Luiz |
-| Distribuição de carga entre instâncias | `NEEDS_VALIDATION` | — | Adicionar label `instance` ou expor via Nginx stub_status | Luiz |
-| Dashboard Grafana local | `DONE` | `infra/grafana/dashboards/ridefleet-overview.json` | Dashboard oficial do Core continua bloqueado | Luiz |
+| Métrica: tamanho das filas | `DONE` | `HealthService` chama `metrics.setQueueSizes()` | — | Luiz |
+| Distribuição de carga entre instâncias | `DONE` | Prometheus coleta `api-1`/`api-2` separadamente; painel compara RPS por `instance`; Nginx exporter mede o LB | — | Luiz |
+| Dashboard Grafana local | `DONE` (20 painéis) | `infra/grafana/dashboards/ridefleet-overview.json` | — | Luiz |
 | Métricas no Grafana do Core | `BLOCKED_BY_CORE` | — | Aguardar endpoint/format definido pelo Core | Arthur |
-| Pipeline build → testes unitários → testes de integração → deploy | `PARTIAL` | `.github/workflows/ci.yml` | Falta: testes de integração com DB/Redis, deploy automatizado (decidir destino) | Luiz |
-| Testes de contrato do Core no pipeline | `BLOCKED_BY_CORE` | — | Esperar pacote de testes do Core | Arthur |
+| Pipeline build → testes unitários → testes de integração | `DONE` | `.github/workflows/ci.yml` | Deploy mantido fora do escopo desta correção | Luiz |
+| Testes de contrato do Core no pipeline | `DONE` local / `BLOCKED_BY_CORE` oficial | `test:contract`, `.github/workflows/ci.yml` | Trocar/complementar pelo bundle oficial quando publicado | Arthur |
 | Deploy automático na branch principal | `PENDING` | — | Não há ambiente alvo definido | Luiz |
 
 ### Semana 6 — 12/06 a 18/06 — Integração entre grupos + resiliência
@@ -284,7 +285,7 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 | Sobe via Compose do Core sem intervenção | `NEEDS_VALIDATION` | `infra/compose/docker-compose.yml` | Validar contra Compose final do Core | Arthur |
 | Fallback gracioso a partir do Circuit Breaker do Core | `PARTIAL` (T-BE6) | `core-client/circuit-breaker.ts` (+ `.spec.ts`, 8 casos); estado em `GET /api/federation/breakers` + métricas Prometheus | **Breaker client-side sobre o Core DONE** (Req. 4): short-circuita as chamadas ao Core quando a dependência cai e degrada sem quebrar o fluxo. Falta o passo "receber sinal de parceiro fora e **tentar outro**" — depende do contrato do Core (`BLOCKED_BY_CORE`) | Arthur |
 | Degradação sob carga | `PARTIAL` (overflow → delegação) | `RidesService.requestRide` | Falta validar com stress real | Luiz |
-| Compensação visível pro cliente | `DONE` (mecanismo existe) | `RidesService.compensateDelegationFailure` | Falta UI/visualização da compensação | Julio + Arthur |
+| Compensação visível pro cliente | `DONE` | `RidesService.compensateDelegationFailure`, `Track.tsx`, `E2E_TEST_SPEC.md` T-E2E8 | Validar a narrativa com Core/parceiro real; sem Core, a UI mostra falha terminal honesta | Julio + Arthur |
 
 ### Semana 7 — 19/06 — Apresentação
 
@@ -298,7 +299,9 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 
 ---
 
-## 5. Checkpoint atual
+## 5. Checkpoint inicial histórico
+
+> Este bloco preserva o checkpoint inicial que originou a spec viva. O estado atual consolidado está nas Seções 2, 4, 8, 10, 11 e 15.
 
 ### Checkpoint 000 — Estado inicial documentado após Semana 1
 
@@ -343,8 +346,8 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 
 - Spec do Core não publicada → bloqueia Reqs. 1, 3, 4 e parte de 2 e 5.
 - Avaliador pode aplicar a régua do enunciado oficial em vez do cronograma do cliente, custando até 18 pontos.
-- Métricas de domínio ainda incompletas para a Semana 5 (corridas locais/delegadas, throughput e erros).
-- `CoreClientService` ainda stubado cria sucesso aparente de delegação sem chamada real ao Core.
+- **SUPERSEDED após Checkpoint 005:** métricas de domínio/HTTP e dashboards locais da Semana 5 estão completos.
+- **SUPERSEDED após Checkpoint 003:** `CoreClientService` era stubado neste checkpoint inicial; hoje chama o Core via HTTP real, com circuit breaker.
 
 #### Próximas ações recomendadas (prioridade)
 
@@ -378,15 +381,16 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 | D1 | Monorepo pnpm + Turborepo | "Mantém o projeto acadêmico compreensível e ainda permite builds independentes" (`docs/decisions.md:3-5`) | Build/test/typecheck unificados via Turbo; compartilhamento de tipos sem duplicação | Curva de aprendizado pnpm/workspaces para quem não conhece | `DONE` |
 | D2 | Persistência Prisma + Postgres | "Tabelas explícitas para inspeção em demo" (`docs/decisions.md:11-13`) | Demonstrar eventos e estado durante apresentação é trivial via `psql` | `db:push` sem migrations versionadas dificulta evolução em equipe; migrar para `db:migrate` antes da Semana 5 | `DONE` (sem migrations) |
 | D3 | Fila Redis + BullMQ, job carrega apenas `rideId` | "Dado durável fica em PostgreSQL" (`docs/decisions.md:7-9`) | Workers idempotentes; fila funciona como sinal, não como storage | BullMQ adiciona dependência operacional do Redis | `DONE` |
-| D4 | `CoreClientService` como boundary do protocolo Core | "`/core/*` provisório pode mudar quando o contrato real chegar sem espalhar pelo domínio" (`docs/decisions.md:15-17`) | Domínio (`RidesService`) isolado de mudança de protocolo | Stub atual retorna `PENDING_CONTRACT` — fácil esquecer de plugar de verdade | `DONE` (stub) |
+| D4 | `CoreClientService` como boundary do protocolo Core | "`/core/*` provisório pode mudar quando o contrato real chegar sem espalhar pelo domínio" (`docs/decisions.md:15-17`) | Domínio (`RidesService`) isolado de mudança de protocolo; hoje registra grupo, pede leilão, adquire/libera lock e notifica status via HTTP real | Contrato final do Core ainda pode mudar payloads/rotas; métodos legados (`requestDelegation`, `registerProposal`) continuam só para compatibilidade/admin | `DONE` |
 | D5 | Nginx round-robin como LB com 2 instâncias da API | Atende item explícito do cronograma da Semana 2 | Atende Req. de "Core enxerga apenas o LB"; permite stress test entre instâncias | Round-robin não considera estado; **WS via LB sem sticky** — com T-BE1 pronto, T-FE8 deve conectar direto à instância (`:3000`) ou configurar `ip_hash` no Nginx para a demo | `DONE` |
-| D6 | Front-end v1 com progresso + ETA, sem mapa real | "Evitar tokens externos durante a integração" (`docs/decisions.md:19-21`) | Reduz dependências externas no demo; perde ponto visual no Req. T5 | Pode soar pobre na arguição se o ETA for sempre 8 min | `DONE` |
+| D6 | Front-end RideBridge com mapa Leaflet/OSM e fallback sem tokens pagos | Semana 4 evoluiu a decisão inicial sem depender de Mapbox/Google | Cumpre T5 com mapa real, pinos/rota, status e federação visível | GPS do motorista segue `[SIM]`; geocoding externo não foi implementado | `DONE` |
 | D7 | Mecanismos de SD são responsabilidade do Core | "Locks, saga, circuit breaker, consenso, relógios lógicos são consumidos via Core" (`docs/architecture.md:3`) | Reduz drasticamente escopo do cliente | **Em conflito com enunciado oficial Seção 6** — pode custar 18 pontos. Ver [`PROJECT_SPEC.md`](PROJECT_SPEC.md) §12.1 | `NEEDS_VALIDATION` |
 | D8 | Política de overflow com 3 critérios (drivers, fila, latência) | `apps/api/src/modules/rides/overflow-policy.ts` + `OVERFLOW_THRESHOLDS` em `@ridefleet/config` | Determinística, configurável e testada; latência média agora vem do interceptor HTTP | Validar em stress test real antes da apresentação | `DONE` (precisa validação manual) |
-| D9 | `RideEvent.serviceOrigin` e `logicalTimestamp` (string) já no schema | Reservar campos para Req. 5 (relógios lógicos) | Não há migração necessária quando o relógio entrar | Formato do `logicalTimestamp` (Lamport int vs. vetor JSON) ainda não definido — depende do Core | `PARTIAL` / `NEEDS_VALIDATION` |
+| D9 | `RideEvent.serviceOrigin` e `logicalTimestamp` (string) com Lamport local | Req. 5 exige ordenação causal; LamportClockService já carimba eventos e atualiza com mensagens do Core | Timeline real em `/api/rides/:id/events`, ordenada numericamente por Lamport, alimenta o painel da Federação | Correlação multi-serviço completa ainda depende do formato/endpoint oficial do Core | `DONE` local / `BLOCKED_BY_CORE` global |
 | D10 | Logs estruturados pelo padrão definido em `docs/client.md` (`evento`, `corrida_id`, `servico_origem`, `estado_anterior`, `estado_novo`) | Item explícito do cronograma Semana 2 | Logs já estão preparados para correlação com log causal do Core | Sem nível `DEBUG`; sem correlation id global ainda | `DONE` |
 | D11 | Jobs BullMQ com 3 tentativas, backoff exponencial e retenção limitada | Evita descarte imediato em falha transitória e impede acúmulo infinito de jobs antigos | `ride-inbound` e `ride-outbound` passam a ter política básica de reprocessamento/descarte | Ainda falta teste automatizado e ajuste fino com carga real | `DONE` (precisa validação manual) |
 | D12 | Observabilidade local com Prometheus + Grafana provisionados no compose | Permite testar Semana 2 sem depender da stack oficial do Core | Dashboard local mostra health, filas, latência, runtime Node, targets e alertas; Prometheus carrega recording rules e alertas básicos | Não substitui Grafana/Alertmanager oficial do Core; logs continuam via stdout/Docker, não Loki | `DONE` |
+| D13 | Identidade externa do grupo parametrizada (`group-17`) | Core precisa registrar grupo real, nome, contato e URL pública | `.env.example`, `@ridefleet/config` e Compose anunciam `SERVICE_ID`, `SERVICE_NAME`, `SERVICE_CONTACT_EMAIL` e `PUBLIC_SERVICE_URL` | `PUBLIC_SERVICE_URL` precisa bater com IP/porta da rede de integração real no dia da demo | `DONE` / `NEEDS_VALIDATION` em campo |
 
 ---
 
@@ -398,8 +402,8 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 
 - **Função:** núcleo do domínio — solicita, encaminha, transita e completa corridas.
 - **Arquivos:** `apps/api/src/modules/rides/{rides.controller.ts, rides.service.ts, ride-state.ts, ride-state.spec.ts, overflow-policy.ts, inbound-ride.processor.ts, outbound-ride.processor.ts, rides.module.ts}`.
-- **O que já faz:** criação de ride, decisão de overflow, matching local (driver disponível mais antigo), transições com validação por state machine, compensação ao falhar delegação, processor consumindo `ride-inbound`, processor consumindo `ride-outbound` e chamando o boundary `CoreClientService`. **(T-BE2, DONE)** `cancelRide(id, reason?)` + `POST /api/rides/:id/cancel`: cancela de qualquer estado não-terminal de **posse local** (`REQUESTED/MATCHED/CONFIRMED/IN_TRANSIT`) roteando pelo chokepoint `transitionRide` (herda `RideEvent` `ride_cancelled` + broadcast WS `ride.updated`), libera o motorista (`markAvailable`) e notifica o Core se delegada-in. `DELEGATED_OUT→CANCELLED` é rejeitado de propósito (exige compensação coordenada com o Core — T-BE6); `reason` é só logado (`motivo`), sem migration. **(T-BE4, DONE)** `getRideEvents(id)` + `GET /api/rides/:id/events`: expõe o log causal da corrida — consulta dedicada `rideEvent.findMany({ where: { rideId } })` ordenada **numericamente** por `logicalTimestamp` (Lamport) com fallback `createdAt` para eventos legados sem relógio. Read-only (sem broadcast/transição); 404 se a corrida não existe. Mesmo critério do `sortByLamport` do front (`apps/web/src/lib/sim-data.ts`). **(T-BE3, DONE)** `etaMinutes` populado no **match local** (`tryMatchRide`): `estimateRideEta(id)` → `haversineKm(origin, destination)` ÷ `AVERAGE_URBAN_SPEED_KMH` (30 km/h) × 60, arredondado; **default 8 min** quando faltam `lat/lng` ou a distância degenera. Passado como `extraData` no `transitionRide` existente (sem migration/endpoint/broadcast/state machine novos) e exposto em `GET /api/rides/:id`. Corridas delegadas seguem com ETA nulo (não passam por `tryMatchRide`). **(T-BE5, DONE)** counters de domínio (M4): `RidesService` incrementa, via helper defensivo `safeMetric`, os Counters Prometheus `ridefleet_rides_total{type=local|delegated_out}` (em `tryMatchRide`/`markForDelegation`) e `ridefleet_rides_delegated_in_total` (em `receiveDelegatedRide`, **só no create** — `findUnique` prévio ao `upsert` evita contar 2× em re-entrega). Para a UI ao vivo, `getRideFlowStats()` + `GET /api/rides/stats` devolvem `RideFlowStats { local, delegatedOut, delegatedIn }` **derivado do banco** (`prisma.ride.count`, buckets mutuamente exclusivos in→out→local), robusto a restart. `@Get('stats')` é declarado antes de `@Get(':id')`. Side-effect de instrumentação: sem tocar na state machine nem em `recordRideEvent`.
-- **O que ainda falta:** integração real com Core, idempotência completa em `receiveDelegatedRide` (o `upsert` + guard do counter já cobrem a contagem; falta validar o caminho de status/reprocessamento), cobrir caminhos críticos com testes.
+- **O que já faz:** criação de ride, decisão de overflow, matching local (driver disponível mais antigo), transições com validação por state machine, compensação ao falhar delegação, processor consumindo `ride-inbound`, processor consumindo `ride-outbound` e chamando `CoreClientService.requestAuction`. **(T-BE2, DONE)** `cancelRide(id, reason?)` + `POST /api/rides/:id/cancel`: cancela estados não-terminais de **posse local** (`REQUESTED/MATCHED/CONFIRMED/IN_TRANSIT`), libera motorista e, se a corrida foi delegada para nós, notifica o Core como `cancelled` e chama `releaseLock`. **(T-BE4, DONE)** `getRideEvents(id)` + `GET /api/rides/:id/events`: expõe log causal ordenado numericamente por Lamport. **(T-BE3, DONE)** `etaMinutes` é calculado no match local por heurística haversine / 30 km/h, com fallback 8 min quando faltam coordenadas. **(T-BE5, DONE)** counters Prometheus de fluxo local/delegado e agregado DB em `GET /api/rides/stats`. **Integração Semana 5:** `receiveDelegatedRide` valida `rideUuid`/`passengerId`, cria passageiro delegado se necessário, normaliza payloads do Core (`street/number/city/state` ou `lat/lng`) para `GeoPoint` local e devolve rides normalizadas em `findAll`/`findById`.
+- **O que ainda falta:** testes diretos de `RidesService` com Prisma mock/container; validar idempotência e reprocessamento com Core real/parceiro real; definir se corridas delegadas receberão ETA do Core.
 - **Relação com requisitos:** REQ 2 (Saga light — state machine + compensação), parte de REQ 5 (campo `logicalTimestamp` reservado), Semana 1 inteira, Semana 3 (delegação de entrada/saída).
 
 ### 7.2 `drivers`
@@ -430,7 +434,7 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 
 - **Função:** endpoints de delegação `/rides/*` (entrada do leilão, assignment, status) que integram com o Core.
 - **Arquivos:** `apps/api/src/modules/delegation/{delegation.controller.ts, delegation.module.ts}`.
-- **O que já faz:** receber delegação de entrada (`POST /rides/incoming` — responde uma proposta **fixa** `eta 300/price 25` se houver motorista, 204 senão), receber assignment (`POST /rides/:rideUuid/assigned` — cria a corrida delegada + `acquireLock`), além de proposta/status manuais.
+- **O que já faz:** receber leilão de entrada (`POST /rides/incoming` — responde proposta **fixa** `eta 300/price 25` se houver motorista, 204 senão), registrar logs estruturados para leilão/proposta/assignment e receber assignment (`POST /rides/:rideUuid/assigned`). O assignment exige lock do Core antes de persistir; falha de lock retorna 409 sem criar corrida, e falha local após lock tenta liberá-lo.
 - **Leitura (T-BE6):** o histórico **real** das nossas tentativas de delegação (`DelegationAttempt`) é exposto pelo módulo `federation` (`GET /api/federation/delegations`) — ver §7.12.
 - **O que falta:** proposta de entrada **calculada** (hoje fixa) e propostas de parceiro/vencedor do leilão dependem do contrato do Core (`BLOCKED_BY_CORE`); validar payloads com zod/DTO.
 - **Relação com requisitos:** Semana 3 (integração com o Core).
@@ -439,16 +443,16 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 
 - **Função:** boundary única para chamar o Core (D4).
 - **Arquivos:** `apps/api/src/modules/core-client/{core-client.service.ts, circuit-breaker.ts, circuit-breaker.spec.ts, lamport-clock.service.ts, core-client.module.ts}`.
-- **O que já faz:** chamadas HTTP **reais** ao Core — `registerGroup` (auto-registro + `X-API-Key`), `requestAuction` (`POST /api/v1/rides`), `acquireLock` (`POST /api/v1/locks/:id`), `notifyStatus` (`PATCH /api/v1/rides/:id/status`), com atualização do relógio de Lamport. **(T-BE6)** Todas as chamadas passam por um **circuit breaker client-side hand-rolled** (`CircuitBreaker`, sem dependência externa): CLOSED/OPEN/HALF-OPEN, `failureThreshold=5`, `cooldownSeconds=30` — **1 breaker sobre a dependência Core** (não por parceiro). É defensivo (re-lança o erro original → o `try/catch` existente degrada para `null`/`undefined`, fluxo da corrida intacto). `getBreakerState()` expõe a leitura (→ `GET /api/federation/breakers`, §7.12). Instrumentado no Prometheus (Gauge `ridefleet_core_breaker_state`, Counter `ridefleet_core_breaker_transitions_total{to}`) via hook defensivo.
-- **O que falta:** retry policy/backoff e timeouts explícitos por chamada; alinhar formatos de resposta quando o contrato do Core fechar.
+- **O que já faz:** chamadas HTTP **reais** ao Core — registro, leilão, aquisição/liberação de lock e notificação de status. Todas usam `X-API-Key` quando autenticadas, circuit breaker e timeout real via `AbortSignal.timeout(CORE_HTTP_TIMEOUT_MS)`, default 5s. A suíte `core-client.contract.spec.ts` fixa rotas, métodos, headers e payloads consumidos.
+- **O que falta:** alinhar formatos de resposta/erro e idempotência quando o contrato oficial do Core fechar; decidir se `toCoreLocation` deve aceitar payload sem `lat/lng`.
 - **Relação com requisitos:** Semana 3 (consumir API do Core), **Req. 4 (circuit breaker se for do cliente) — DONE (T-BE6)**.
 
 ### 7.7 `observability`
 
 - **Função:** expor `/metrics` Prometheus e alimentar sinais básicos de dashboard.
 - **Arquivos:** `apps/api/src/modules/observability/{metrics.service.ts, metrics.controller.ts, http-latency.interceptor.ts, observability.module.ts}`, `infra/prometheus/*`, `infra/grafana/*`.
-- **O que já faz:** registra `collectDefaultMetrics` (CPU, memória, GC etc.) com prefixo `ridefleet_`; expõe gauges custom (`service_available`, `inbound_queue_size`, `outbound_queue_size`, `recent_average_latency_ms`); **(T-BE5)** Counters de domínio `ridefleet_rides_total{type=local|delegated_out}` e `ridefleet_rides_delegated_in_total` (pré-inicializados em 0 no `onModuleInit` para aparecerem antes da 1ª corrida; incrementados nos pontos de transição de `RidesService`); **(T-BE6)** sinais do circuit breaker do Core — Gauge `ridefleet_core_breaker_state` (0 closed / 1 half-open / 2 open, boot em 0) e Counter `ridefleet_core_breaker_transitions_total{to}`, alimentados pelo `CoreClientService` via hook defensivo; coleta média móvel de latência HTTP; provisiona Prometheus local com 7 recording rules e 5 alertas; provisiona dashboard Grafana local da Semana 2.
-- **O que falta:** histogram por rota/status; contador de throughput e erros 4xx/5xx; integração no Grafana oficial do Core. *(Counters de corridas locais/delegadas entregues na T-BE5 — Counter é cumulativo e zera no restart; a UI ao vivo lê o agregado do banco em `GET /api/rides/stats`.)*
+- **O que já faz:** registra métricas default, gauges de serviço/filas, counters de domínio, breaker, throughput HTTP e histogram de latência por método/rota/status. O interceptor usa templates de rota e registra corretamente exceções 4xx/5xx. Prometheus coleta as duas APIs separadamente e o Nginx exporter; possui 11 recording rules e 6 alertas. Grafana local possui 20 painéis da Semana 5.
+- **O que falta:** somente integração no Grafana oficial do Core (`BLOCKED_BY_CORE`). Counters de domínio zeram no restart; a UI ao vivo usa o agregado persistido em `GET /api/rides/stats`.
 - **Relação com requisitos:** Semana 2 (monitoramento/alertas locais) e Semana 5 (observabilidade — 3,0 pts).
 
 ### 7.8 `health`
@@ -465,7 +469,7 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 - **Arquivos:** `apps/api/src/modules/realtime/{ride-status.gateway.ts, realtime.module.ts}`.
 - **O que já faz (T-BE1, DONE):** `RideStatusGateway` com `emitRideUpdated(rideId, payload)` (emite `ride.updated` na sala `ride:${rideId}`) **e** handlers `@SubscribeMessage('ride.subscribe'|'ride.unsubscribe')` para o cliente entrar/sair da sala. `RealtimeModule` é importado em `RidesModule` e o gateway é **injetado em `RidesService`**, que faz broadcast do `Ride` completo (mesma forma do `GET /api/rides/:id`) após **cada transição** (`match/confirm/start/complete/delegated_out/delegated_in/compensate`). Broadcast é defensivo: falha de emit não quebra a transição HTTP.
 - **Nota de tipagem:** `socket.io` é dependência apenas transitiva (via `@nestjs/platform-socket.io`), por isso o gateway usa **tipos estruturais** para `server`/cliente em vez de importar de `'socket.io'` (evita falha de resolução sob o pnpm estrito).
-- **O que falta:** front migrar do polling para WS (**T-FE8**, ainda `PENDING`); cuidar do LB sem sticky session na demo (ver D5 / §8).
+- **O que falta:** nada no caminho básico; para WS via `api-lb` ainda seria necessário configurar upgrade/sticky session. Hoje o front conecta direto à instância `:3000` e cai para polling se isso não estiver disponível.
 - **Relação com requisitos:** Semana 4 (status em tempo real).
 
 ### 7.10 `common`
@@ -493,66 +497,67 @@ Configurado em `apps/api/src/main.ts:16-22`, exposto em `/docs`. Models em `apps
 
 | Item | Status | Observações |
 |------|--------|-------------|
-| Tela única `App.tsx` | `DONE` | SPA com formulário + status + histórico |
-| Solicitar corrida | `DONE` (campos textuais) | `apps/web/src/App.tsx:179-232` — sem mapa, sem autocomplete |
-| Status da corrida em tempo real | `PARTIAL` | Front ainda em polling 2,5 s; **backend WS já pronto (T-BE1 DONE)** — gateway conectado, emite `ride.updated` por transição e aceita `ride.subscribe`. Falta o front migrar (**T-FE8**, `PENDING`) |
-| Indicação de delegação | `DONE` | Texto "Motorista vindo de X" / "Delegação via Y" / "Atendimento local" (`apps/web/src/App.tsx:261-267`) |
-| Acompanhamento — mapa ou progresso | `PARTIAL` | Barra de progresso linear; ETA hardcoded em 8 min quando ausente (`apps/web/src/App.tsx:243`) |
-| Ações manuais (Confirmar/Iniciar/Concluir) | `DONE` | Botões desabilitam conforme `canAdvanceRide` (`apps/web/src/App.tsx:42-48`) |
-| Histórico de corridas | `DONE` | Lista clicável seleciona a corrida ativa |
-| Polling vs. WS | `DECIDED` | **WS + fallback para polling.** Backend habilitado em T-BE1; front consome em T-FE8 (com fallback automático ao polling se o socket cair) |
-| Feedback de erro | `PARTIAL` | `<p class="error">` simples |
-| Qualidade visual / responsividade | `NEEDS_VALIDATION` | `styles.css` não revisado em profundidade |
+| Shell roteado RideBridge | `DONE` | `routes.tsx`, `AppShell`, header persistente, health-pill e `RideContext` |
+| Solicitar corrida | `DONE` | `Request.tsx` + `RideMap` Leaflet/OSM + `AddressField`; exige passageiro e pinos A/B com coordenadas |
+| Status da corrida em tempo real | `DONE` | `RideContext` assina `ride.updated`; `Track` desliga polling quando `connection === 'websocket'` |
+| Indicação de delegação | `DONE` | `DelegationBadge` na Track e `FleetTag` no Histórico; local/in/out com ícone + cor + texto |
+| Acompanhamento — mapa ou progresso | `DONE` | Mapa real + stepper + ETA; posição do motorista é `[SIM]` enquanto não há GPS backend |
+| Ações manuais/demo | `DONE` | Confirmar/Iniciar/Concluir/Cancelar reais; simulação visual de delegação segregada |
+| Histórico de corridas | `DONE` | Filtros Todas/Locais/Delegadas, resumo e "Carregar mais" |
+| Painel Federação | `DONE` / `BLOCKED_BY_CORE` parcial | Saúde/frota/KPIs/timeline/delegações/breaker reais; locks e visão global de propostas/vencedor seguem `[SIM]`/`BLOCKED_BY_CORE` |
+| Feedback de erro | `DONE` | `Skeleton`, `EmptyState`, `Toast`, retry em cards de federação e estados vazios por rota |
+| Qualidade visual / responsividade | `DONE` | Validado em `ENTREGA_SEMANA4_FRONTEND.md` e `E2E_TEST_SPEC.md`; foco em desktop/projetor |
 
 **Limitações atuais conhecidas:**
 
 - Não há autenticação (qualquer um pode criar passageiro e solicitar).
-- Não há separação visual entre "ride do meu serviço" e "ride delegada de outro serviço" no histórico.
-- ETA: `etaMinutes` agora é populado no match local (T-BE3 — haversine ÷ 30 km/h, default 8 min sem coords); o front mantém `?? 8` como rede de segurança até o passe de fiação (T-FE4). Corridas delegadas ainda ficam com ETA nulo.
-- Sem `cancelar corrida` na UI, apesar de `CANCELLED` existir na state machine.
+- Geocoding externo não existe; texto digitado vira rótulo, coordenadas vêm do mapa.
+- Posição contínua do motorista é simulação visual; backend não emite GPS.
+- Corridas delegadas ainda podem ficar sem ETA vindo do Core e usam fallback visual.
+- Delegação de entrada real e visão global de leilão/locks dependem do Core/parceiros.
 
 ---
 
 ## 9. Status da integração com Core
 
-### 9.1 Rotas provisórias encontradas
+### 9.1 Rotas de delegação expostas ao Core
 
-`apps/api/src/modules/delegation/delegation.controller.ts` expõe sob prefixo `/core`:
+`apps/api/src/modules/delegation/delegation.controller.ts` expõe rotas sem prefixo global `/api`:
 
 | Verbo | Rota | Função |
 |-------|------|--------|
-| POST | `/core/delegations/incoming` | Recebe ride delegada de outro serviço (cria local com `delegatedFromService`) |
-| POST | `/core/delegations/proposal` | Registra proposta de delegação (atual: stub) |
-| POST | `/core/delegations/accepted` | Aceita delegação por id (atual: stub) |
-| POST | `/core/rides/:id/status` | Notifica status de corrida ao Core (atual: stub) |
+| POST | `/rides/incoming` | Recebe pedido de leilão do Core; responde proposta fixa `estimatedEta=300`, `estimatedPrice=25` quando há motorista disponível, ou `204` quando não há |
+| POST | `/rides/:rideUuid/assigned` | Core informa que vencemos; exige lock antes do upsert e retorna 409 se a posse não for confirmada |
+| POST | `/rides/proposal` | Endpoint manual/admin para registrar proposta via método legado |
+| POST | `/rides/:id/status/notify` | Endpoint manual/admin para notificar status ao Core |
 
 ### 9.2 `CoreClientService`
 
-**Faz chamadas HTTP reais** ao Core (`registerGroup`/`requestAuction`/`acquireLock`/`notifyStatus`, com `X-API-Key` e propagação de Lamport) — não é mais stub. **(T-BE6)** Todas as chamadas passam por um **circuit breaker client-side** (`circuit-breaker.ts`, hand-rolled, sem dependência externa): 1 breaker sobre a dependência Core, defensivo (re-lança o erro original → callers degradam para `null`/`undefined`), com estado legível via `getBreakerState()` (exposto em `GET /api/federation/breakers`) e métricas Prometheus. Cumpre **Req. 4 (circuit breaker se for do cliente)**. As respostas concretas do leilão/lock ainda dependem do contrato final do Core.
+**Faz chamadas HTTP reais** ao Core com `X-API-Key`, Lamport, circuit breaker e timeout configurável (`CORE_HTTP_TIMEOUT_MS`). O registro usa a identidade `group-17` e a URL pública do LB. `requestAuction` exige coordenadas válidas. A aquisição de lock retorna um booleano usado pelo callback de assignment, impedindo persistência sem posse confirmada.
 
 ### 9.3 Contratos existentes ou ausentes
 
-- **Existentes (lado do cliente, especulativos):** `DelegatedRideDto`, `CoreDelegationProposal` em `packages/shared/src/index.ts`.
-- **Ausentes:** definição oficial do Core — schema final de payloads, headers (correlation id, logical timestamp), códigos de erro, política de retry.
+- **Existentes (lado do cliente, especulativos/implementados):** `DelegatedRideDto`, `CoreDelegationProposal`, `CircuitBreakerSnapshot`, `DelegationAttemptView` em `packages/shared/src/index.ts`; payload de registro/leilão/lock em `CoreClientService`.
+- **Ausentes:** definição oficial final do Core — schema fechado de payloads, headers (correlation id/idempotency key), códigos de erro, política de retry, listagem de locks e visibilidade global de propostas/vencedor.
 
 ### 9.4 Dependências para finalizar
 
 - Spec da API do Core (texto + OpenAPI/protobuf/IDL conforme decisão Core).
-- Schema de eventos para `logicalTimestamp` (formato Lamport int vs. vetorial JSON).
+- Confirmação do formato de `logicalTimestamp` com o Core. Localmente já usamos Lamport numérico persistido como string.
 - Endpoint de auditoria do Core (Req. 5).
-- Testes de contrato do Core para rodar no nosso CI.
+- Bundle oficial de testes de contrato do Core para complementar a suíte local já executada no CI.
 
 ### 9.5 O que Arthur Neto precisa validar
 
 1. **Divergência de escopo dos mecanismos** (ver `PROJECT_SPEC.md` §12.1).
 2. Formato e propagação de `logicalTimestamp`.
-3. Política de timeout para `requestDelegation` (quantos ms até desistir e tentar outro).
-4. Estratégia de retry e idempotência (`Idempotency-Key` header? `externalRideId` suficiente?).
+3. Confirmar com o Core se o timeout HTTP local de 5s e o `auctionTimeoutSeconds=10` do protocolo devem permanecer diferentes.
+4. Estratégia de retry e idempotência (`Idempotency-Key` header? `rideUuid` suficiente?).
 5. Como o Core notifica o cliente de **falhas em parceiros** (webhook? polling? evento via fila do Core?).
 
 ### 9.6 Riscos de quebra futura
 
-- Mudanças de rota no Core (`/core/delegations/proposal` é nosso, não dele) podem forçar refactor.
+- Mudanças de rota no Core (`/api/v1/groups/register`, `/api/v1/rides`, `/api/v1/locks/:id`, `/api/v1/rides/:id/status`) podem forçar refactor.
 - Mudança de protocolo (REST → gRPC, p.ex.) quebra `core-client.service.ts` e `CoreClientModule`.
 - Formato do `logicalTimestamp` ainda livre — qualquer formato escolhido vai afetar `RideEvent` e o endpoint de auditoria.
 
@@ -563,14 +568,24 @@ Configurado em `apps/api/src/main.ts:16-22`, exposto em `/docs`. Models em `apps
 | Item | Status | Evidência | Pendência |
 |------|--------|-----------|-----------|
 | Endpoint `/health` | `DONE` (`UP`/`DEGRADED`) | `apps/api/src/modules/health/{health.controller.ts, health.service.ts}` | Adicionar caminho `DOWN` real |
-| Endpoint `/metrics` | `PARTIAL` | `apps/api/src/modules/observability/{metrics.controller.ts, metrics.service.ts,http-latency.interceptor.ts}` | Gauges, runtime e counters de domínio (T-BE5) OK; falta histogram por rota/status e throughput |
+| Endpoint `/metrics` | `DONE` | `apps/api/src/modules/observability/{metrics.controller.ts, metrics.service.ts,http-latency.interceptor.ts}` | — |
 | Logs estruturados Pino JSON | `DONE` | `apps/api/src/common/logging/structured-logger.service.ts` | Adicionar `correlation_id` |
-| Eventos de corrida persistidos | `DONE` (com `serviceOrigin`, `logicalTimestamp?`) | `apps/api/src/modules/rides/rides.service.ts:272-297` (recordRideEvent), `prisma/schema.prisma:74-88` | Popular `logicalTimestamp` de verdade (Req. 5) |
-| Prometheus local | `DONE` | `infra/prometheus/prometheus.yml`, `infra/prometheus/rules/ridefleet.yml` | Target compose pode ficar `DOWN` no modo `pnpm dev`, esperado |
-| Dashboard Grafana local | `DONE` | `infra/grafana/dashboards/ridefleet-overview.json` | Evoluir com métricas de domínio na Semana 5 |
+| Eventos de corrida persistidos | `DONE` | `recordRideEvent`, `LamportClockService`, `GET /api/rides/:id/events`, `prisma/schema.prisma` | Correlacionar com log causal multi-serviço do Core quando existir |
+| Prometheus local | `DONE` | `infra/prometheus/prometheus.yml`, `infra/prometheus/rules/ridefleet.yml` | Alvos compose ficam `DOWN` no modo `pnpm dev`, esperado |
+| Dashboard Grafana local | `DONE` (20 painéis) | `infra/grafana/dashboards/ridefleet-overview.json` | — |
 | Dashboards Grafana do Core | `BLOCKED_BY_CORE` | — | Aguardar configuração Core |
 | Alertas locais | `DONE` | `infra/prometheus/rules/ridefleet.yml` | Alertmanager/Grafana oficial depende do Core |
-| Métricas-chave (rides locais vs. delegadas, throughput, latência endpoint, fila) | `PARTIAL` | Ver Seção 4, Semana 5 | Rides locais/delegadas in/out **DONE (T-BE5)** (`/metrics` + `GET /api/rides/stats`); falta throughput e histogram por rota/status |
+| Métricas-chave (rides, throughput, latência, status, filas, instâncias, Nginx) | `DONE` | Ver Seção 4, Semana 5 | — |
+
+### 10.1 Semana 5 — checklist objetivo
+
+Estado objetivo em 12/06/2026:
+
+1. **Métricas HTTP:** `DONE`.
+2. **Distribuição por instância e Nginx:** `DONE`.
+3. **Dashboard Grafana local:** `DONE`.
+4. **CI com lint, contratos e E2E:** `DONE` no código; execução completa do E2E depende de runner com Docker/services.
+5. **Deploy automático:** `PENDING`, explicitamente fora do escopo desta correção.
 
 ---
 
@@ -580,11 +595,11 @@ Configurado em `apps/api/src/main.ts:16-22`, exposto em `/docs`. Models em `apps
 |------|--------|-----------|-----------|
 | Workflow de CI no GitHub Actions | `DONE` | `.github/workflows/ci.yml` | — |
 | Build via Turbo | `DONE` | `pnpm build` no workflow | — |
-| Testes Vitest | `DONE` (estreito) | `apps/api/src/modules/rides/ride-state.spec.ts`; `apps/web` usa `--passWithNoTests` | Aumentar cobertura |
+| Testes Vitest | `DONE` | API: 56 testes; Web: 23 testes (`pnpm test` em 2026-06-12) | Aumentar cobertura direta de `RidesService` |
 | Typecheck | `DONE` | `pnpm typecheck` no workflow | — |
-| Lint | `PARTIAL` (existe `pnpm lint` mas não está no CI) | `package.json`, `apps/*/package.json` | Adicionar step `pnpm lint` ao workflow |
-| Testes de integração (DB/Redis) | `PENDING` | — | Levantar Postgres+Redis com `services:` no Actions ou usar `docker compose` |
-| Testes de contrato do Core | `BLOCKED_BY_CORE` | — | Aguardar bundle do Core |
+| Lint | `DONE` | Job `lint` em `.github/workflows/ci.yml` | — |
+| Testes de integração (DB/Redis) | `DONE` no workflow | Services PostgreSQL/Redis + `db:push` + API + E2E | Validar uma execução remota do Actions |
+| Testes de contrato do Core | `DONE` local / `BLOCKED_BY_CORE` oficial | `test:contract` no workflow | Adicionar bundle oficial quando publicado |
 | Deploy automatizado | `PENDING` | — | Decidir alvo (GitHub Pages? Registry? VM?) |
 | Verificação `prettier --check` | `PENDING` | `format` existe no `package.json:12`, não rodado em CI | Adicionar step opcional |
 
@@ -607,6 +622,33 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 ## 13. Próximos checkpoints
 
 > Use [`CHECKPOINT_TEMPLATE.md`](CHECKPOINT_TEMPLATE.md) ao registrar cada checkpoint novo. Mantenha em ordem cronológica decrescente abaixo desta linha (mais recente no topo).
+
+### Checkpoint 005 — Fechamento técnico da Semana 5 sem deploy
+
+- **Data:** 2026-06-12
+- **Responsável:** Codex + Hercules Oliveira
+- **Semana do cronograma:** Semana 5 (05/06-11/06)
+- **Contexto:** O CI já havia sido corrigido para iniciar a API antes dos E2E; restavam dashboard das novas métricas, prova de carga por instância, testes locais do contrato Core, timeout HTTP real e garantia de lock antes do aceite de assignment.
+- **Alterações implementadas:** Prometheus passou a coletar `api-1` e `api-2` separadamente e o Nginx exporter, sem duplicar counters via LB; Grafana recebeu painéis de throughput, p95/p99, status HTTP, distribuição por instância, Nginx e corridas; CoreClient ganhou timeout configurável; assignment exige lock antes da persistência e libera o lock em falha local; CI executa `test:contract` e usa healthcheck HTTP estrito.
+- **Testes adicionados:** contratos consumer/provider do Core (10 casos), exportação das métricas HTTP e comportamento do interceptor em sucesso/erro.
+- **Validação:** `PASS` — build, lint e typecheck do monorepo; `PASS` — 79 testes (API 56, Web 23); `PASS` — parse do dashboard (20 IDs únicos); `PASS` — YAML e `docker compose config`.
+- **Pendência intencional:** deploy automático, retirado do escopo por decisão do solicitante. O bundle oficial de contrato e o dashboard oficial continuam dependentes do Core, mas a suíte local e o dashboard local estão completos.
+- **Próximo passo:** executar o workflow no GitHub Actions e realizar a sessão da Semana 6 com o Core/parceiros reais.
+
+### Checkpoint 004 — Varredura Semana 5 e sincronização das specs
+
+- **Data:** 2026-06-11
+- **Responsável:** Codex + Hercules Oliveira
+- **Semana do cronograma:** Semana 5 (05/06-11/06)
+- **Contexto:** O código já continha a entrega de front-end, QA, identidade `group-17`, ajustes de CoreClient/delegação e fiação WebSocket, mas partes das specs ainda descreviam o estado antigo (`App.tsx`, polling, `ridefleet-client`, Prometheus `:9090`, LB `:8080` no host).
+- **Alterações implementadas:** `IMPLEMENTATION_SPEC.md` atualizado como fonte viva; `FRONTEND_SPEC.md` reconciliado com T-FE/T-BE atuais; relatório da Semana 4 corrigido para porta/identidade atuais; `runbook.md` e `README.md` sincronizados com Prometheus `:9091`, LB host `:8081` e Grafana `admin/123456`; Compose passou a usar `GF_SECURITY_ADMIN_PASSWORD=123456`.
+- **Arquivos alterados:** `docs/specs/IMPLEMENTATION_SPEC.md`, `docs/specs/FRONTEND_SPEC.md`, `docs/specs/ENTREGA_SEMANA4_FRONTEND.md`, `docs/runbook.md`, `README.md`, `infra/compose/docker-compose.yml`.
+- **Decisões tomadas:** manter `PROJECT_SPEC.md` e `docs/client.md` como referências oficiais/cronograma; documentar estado real no `IMPLEMENTATION_SPEC`; preservar logs históricos de E2E mesmo quando citam dados/portas antigas.
+- **Testes executados:** `PASS` — `pnpm typecheck`; `PASS` — `pnpm test` (API 43 testes, Web 23 testes); `PASS` — `pnpm lint`; `PASS` — `docker compose -f infra/compose/docker-compose.yml config`.
+- **Evidências:** status Git mostra apenas alterações esperadas; `docker compose config` confirma `api-lb` publicado em `8081`, Prometheus em `9091` e Grafana com senha inicial `123456`.
+- **Pendências:** Semana 5 ainda precisa de histogram/throughput HTTP, distribuição de carga por instância, E2E no CI e definição de deploy automático.
+- **Riscos:** Grafana guarda credencial em volume; se o volume antigo já existe com senha anterior, a variável `GF_SECURITY_ADMIN_PASSWORD` só vale para ambiente novo ou volume recriado.
+- **Próximo passo:** implementar H6/H7 do mapa de pendências antes da integração da Semana 6.
 
 ### Checkpoint 003 — Integração com Core e Relógios de Lamport
 
@@ -633,7 +675,7 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 - **Arquivos alterados:** `infra/compose/docker-compose.yml`, `infra/prometheus/prometheus.yml`, `infra/prometheus/rules/ridefleet.yml`, `infra/grafana/provisioning/datasources/prometheus.yml`, `infra/grafana/provisioning/dashboards/dashboards.yml`, `infra/grafana/dashboards/ridefleet-overview.json`, `README.md`, `docs/runbook.md`.
 - **Decisões tomadas:** usar Prometheus local para métricas/alertas e Grafana local para visualização; manter logs estruturados via stdout/Docker por enquanto, sem Loki.
 - **Testes executados:** `PASS` — `docker compose -f infra/compose/docker-compose.yml config`; `PASS` — `promtool check config`; `PASS` — parse JSON do dashboard; `PASS` — Prometheus carregou `ridefleet-recording-rules:7` e `ridefleet-alerts:5`.
-- **Evidências:** Prometheus em `http://localhost:9090`; Grafana em `http://localhost:3001`; target `ridefleet-api-dev` fica `UP` quando a API roda via `pnpm dev`.
+- **Evidências:** Prometheus em `http://localhost:9091`; Grafana em `http://localhost:3001`; target `ridefleet-api-dev` fica `UP` quando a API roda via `pnpm dev`.
 - **Pendências:** métricas de domínio da Semana 5 ainda faltam (`rides_total`, throughput, erros e histogram por rota/status); dashboard oficial do Core continua bloqueado.
 - **Riscos:** target `ridefleet-api-compose` aparece `DOWN` no modo local sem `api-lb`; isso é esperado mas pode confundir na apresentação se não for explicado.
 - **Próximo passo:** usar o runbook para gerar dados de health, filas e latência antes da demo; depois evoluir métricas de domínio na Semana 5.
@@ -677,7 +719,7 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 | Core / Integração externa / Contrato Core / `core-client` / `delegation` | **Arthur Neto** | Hercules (para validações de domínio na delegação) | Único representante no subgrupo Core. Responsável por trazer a decisão da divergência §12.1 do `PROJECT_SPEC.md`. |
 | Domínio Rides (state machine, overflow, compensação) / Drivers / Passengers / Testes de domínio | **Hercules Oliveira** | Luiz (integração com fila) | Backend 1. Tudo que envolve regra de negócio da corrida e dos atores. |
 | Fila (BullMQ) / Workers / Observabilidade (`/metrics`, gauges, counters) / Health (`/health`) / CI/CD / Infra Compose / Nginx LB | **Luiz Davi** | Arthur (quando tocar Core) | Backend 2. Tudo que é infraestrutura distribuída do cliente (Semana 2 inteira é dele em primeira mão). |
-| Frontend (`apps/web`) / UX da delegação visível / Cancelamento na UI / Conectar (ou não) ao WebSocket gateway | **Julio Cezar** | Hercules (para entender estados) | Frontend. Responsável também por demos visuais na Semana 7. |
+| Frontend (`apps/web`) / UX da delegação visível / mapas / WebSocket / telas de demo | **Julio Cezar** | Hercules (para entender estados) | Frontend. Responsável também por demos visuais na Semana 7. |
 
 > Esta matriz é **sugestão inicial** baseada nos papéis informados; cada PR deve confirmar o responsável real. Não atribui contribuição artificial a ninguém — `docs/CONTRIBUTIONS.md` (a preencher) é a fonte final.
 
@@ -697,30 +739,24 @@ Pendências priorizadas. Cada item tem **descrição**, **motivo**, **requisito 
 
 | # | Descrição | Motivo | Requisito | Responsável | Critério de aceite |
 |---|-----------|--------|-----------|-------------|-------------------|
-| M1 | Decidir polling vs. WebSocket no front e implementar/documentar | `RideStatusGateway` existe mas não é injetado nem consumido | Semana 4 (status em tempo real) | Julio Cezar | ✅ **Backend resolvido (T-BE1):** gateway injetado em `RidesService`, emite após cada transição, `ride.subscribe` adicionado. Resta o front conectar (**T-FE8**) |
 | M3 | Migrar `db:push` para `db:migrate` versionado | Schema vai evoluir; sem migration vira artigo de fé | Boa prática + Semana 5 (deploy) | Hercules Oliveira | Pelo menos 1 migration em `apps/api/prisma/migrations/`; CI roda `prisma migrate deploy` em job de integração futuro |
-| M4 | Implementar counters / histograms de domínio Prometheus | Métricas-chave da Semana 5 ainda não existem | Req. T1 | Luiz Davi | `ridefleet_rides_total{type=local|delegated_out|delegated_in}`, histogram de latência por rota, counter de erros 4xx/5xx |
-| M5 | Adicionar `pnpm lint` ao workflow CI | Lint local existe mas não é executado no PR | Req. T2 | Luiz Davi | Job CI falha quando `eslint` quebra |
-| M6 | Testes de integração com Postgres+Redis no CI | Hoje só state machine é testada | Req. T2 | Luiz Davi | Step do CI levanta `services: postgres` e `services: redis` e roda um teste e2e contra `/api/rides` |
-| M7 | UI: badge/cor para corridas delegadas no histórico | Transparência da delegação fica fraca como texto pequeno | Req. T5 (Front-end) | Julio Cezar | Card do histórico mostra origem visualmente (cor/ícone) quando `delegatedFromService` está preenchido |
-| M8 | UI: ação de cancelar corrida | State machine suporta `CANCELLED` mas UI não usa | Req. T5 + Semana 1 | Julio Cezar + Hercules Oliveira | ✅ **Backend resolvido (T-BE2):** `POST /api/rides/:id/cancel` + `cancelRide` + `IN_TRANSIT→CANCELLED` (não-terminais locais; `DELEGATED_OUT` fora de propósito → T-BE6). Resta o **passe de fiação no front (T-FE4):** habilitar o botão "Cancelar" e ligar à rota |
-| M9 | ETA dinâmico no backend | `etaMinutes` nunca é populado — front faz fallback hardcoded de 8 min | Req. T5 / arguição | Hercules Oliveira | ✅ **Resolvido (T-BE3):** `tryMatchRide` grava `etaMinutes` via heurística haversine ÷ 30 km/h (`AVERAGE_URBAN_SPEED_KMH`), default 8 min sem coords, passado no `transitionRide`. Exposto em `GET /api/rides/:id`. Resta o **passe de fiação no front (T-FE4):** remover o `?? 8` onde já vier real |
 | M10 | Documentar em `decisions.md` thresholds atuais e por quê | `maxPendingRides=5` e `degradedAverageLatencyMs=1000` ainda não foram justificados em ata | Boa prática + arguição | Luiz Davi | Entrada nova em `docs/decisions.md` com valores e racional |
+| M11 | Definir alvo de deploy automatizado | O CI existe, mas "deploy automático" segue sem destino real | T2 CI/CD | Todos / Luiz | Decisão documentada e job de deploy condicional na `main` ou justificativa formal caso o Core aceite Compose manual |
 
 ### 15.3 Baixa prioridade
 
 | # | Descrição | Motivo | Requisito | Responsável | Critério de aceite |
 |---|-----------|--------|-----------|-------------|-------------------|
-| L1 | Limpar módulo `realtime` se decisão M1 for "manter polling" | Código órfão polui repo | — | Julio Cezar | `realtime.module.ts` removido ou marcado como reservado |
 | L2 | Substituir `as any` em `rides.service.ts` por tipos Prisma corretos | Reduz risco de runtime bug | — | Hercules Oliveira | `as any` removido nos `data: {...}` do Prisma |
 | L3 | `correlation_id` global propagado nos logs | Facilita arguição/observabilidade fina | Req. T1 | Luiz Davi | Middleware Nest adiciona `req.id`, `StructuredLogger` aceita campo |
 | L4 | Tradução total de `docs/architecture.md` para PT-BR ou padronização EN | Mistura de idiomas no repo | — | Julio Cezar | Doc consistente em um idioma |
+| L5 | ETA de corrida delegada vindo do Core | Hoje corridas delegadas podem usar fallback visual de 8 min | T5 / Integração | Arthur + Julio | Payload de assignment/status do Core traz ETA ou front explica ausência sem fallback ambíguo |
 
 ### 15.4 Bloqueado pelo Core
 
 | # | Descrição | Bloqueio |
 |---|-----------|----------|
-| BC2 | Testes de contrato do Core no CI | Bundle de testes não disponível |
+| BC2 | Bundle oficial de testes de contrato do Core | Bundle não disponível; a suíte consumer/provider local já roda no CI |
 | BC3 | Dashboards Grafana oficiais do Core | Stack de observabilidade Core não disponível |
 | BC6 | Sessão de integração com pelo menos 1 grupo parceiro | Cronograma da Semana 6 |
 

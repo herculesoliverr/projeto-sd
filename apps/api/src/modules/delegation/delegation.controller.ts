@@ -1,4 +1,13 @@
-import { Body, Controller, HttpCode, Param, Post, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  HttpCode,
+  Param,
+  Post,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import {
   ApiBody,
@@ -13,6 +22,26 @@ import { CoreClientService } from '../core-client/core-client.service';
 import { RidesService } from '../rides/rides.service';
 import { LamportClockService } from '../core-client/lamport-clock.service';
 import { DriversService } from '../drivers/drivers.service';
+import { StructuredLogger } from '../../common/logging/structured-logger.service';
+
+type CoreMessage = {
+  logicalTimestamp?: number | string;
+  originServiceId?: string;
+  serviceId?: string;
+};
+
+type IncomingAuctionRequest = CoreMessage & {
+  rideUuid?: string;
+  rideId?: string;
+  id?: string;
+};
+
+type AssignmentRequest = CoreMessage & {
+  passengerId?: string;
+  origin?: unknown;
+  destination?: unknown;
+  [key: string]: unknown;
+};
 
 @ApiTags('Delegation')
 @Controller('rides')
@@ -22,6 +51,7 @@ export class DelegationController {
     private readonly core: CoreClientService,
     private readonly lamport: LamportClockService,
     private readonly drivers: DriversService,
+    private readonly logger: StructuredLogger,
   ) {}
 
   @Post('incoming')
@@ -30,14 +60,32 @@ export class DelegationController {
   @ApiCreatedResponse({ description: 'Proposal submitted' })
   @ApiNoContentResponse({ description: 'No drivers available, passing leilão' })
   async receiveIncomingDelegation(
-    @Body() body: any, // Usando any para facilitar o match com o body dinâmico do Core
+    @Body() body: IncomingAuctionRequest,
     @Res() res: Response,
   ) {
-    this.lamport.update(body.logicalTimestamp);
-    
+    this.updateLamport(body.logicalTimestamp);
+
+    const rideUuid = this.requireString(body, ['rideUuid', 'rideId', 'id']);
+    const originServiceId = this.readString(body, [
+      'originServiceId',
+      'serviceId',
+    ]);
     const availableDrivers = await this.drivers.countAvailableDrivers();
-    
+
+    this.logger.log('incoming auction received from Core', {
+      evento: 'ride_incoming_auction_received',
+      corrida_id: rideUuid,
+      servico_origem: originServiceId,
+      motivo: `available_drivers=${availableDrivers}`,
+    });
+
     if (availableDrivers === 0) {
+      this.logger.warn('incoming auction skipped: no available drivers', {
+        evento: 'ride_incoming_auction_skipped',
+        corrida_id: rideUuid,
+        servico_origem: originServiceId,
+        motivo: 'no-available-drivers',
+      });
       return res.status(204).send();
     }
 
@@ -48,24 +96,67 @@ export class DelegationController {
       logicalTimestamp: this.lamport.tick(),
     };
 
+    this.logger.log('incoming auction proposal returned to Core', {
+      evento: 'ride_incoming_proposal_sent',
+      corrida_id: rideUuid,
+      servico_origem: originServiceId,
+      motivo: `eta_seconds=${proposal.estimatedEta};price=${proposal.estimatedPrice}`,
+    });
+
     return res.status(200).json(proposal);
   }
 
   @Post(':rideUuid/assigned')
   @HttpCode(200)
   @ApiOperation({ summary: 'Core notified that we won the auction' })
-  async receiveAssignment(@Param('rideUuid') rideUuid: string, @Body() body: any) {
-    this.lamport.update(body.logicalTimestamp);
-    
-    // 1. Criar a corrida localmente (se ainda não existir)
-    await this.rides.receiveDelegatedRide({
-      ...body,
-      rideId: rideUuid,
-      delegatedFromService: body.originServiceId,
+  async receiveAssignment(
+    @Param('rideUuid') rideUuid: string,
+    @Body() body: AssignmentRequest,
+  ) {
+    this.updateLamport(body.logicalTimestamp);
+    const originServiceId = this.requireString(body, [
+      'originServiceId',
+      'serviceId',
+    ]);
+    this.requireString(body, ['passengerId']);
+
+    this.logger.log('incoming ride assignment received from Core', {
+      evento: 'ride_incoming_assignment_received',
+      corrida_id: rideUuid,
+      servico_origem: originServiceId,
+      motivo: 'core-assignment',
     });
 
-    // 2. Tentar adquirir o lock para confirmar posse
-    await this.core.acquireLock(rideUuid);
+    const lockAcquired = await this.core.acquireLock(rideUuid);
+    if (!lockAcquired) {
+      this.logger.warn('incoming ride assignment rejected', {
+        evento: 'ride_incoming_assignment_rejected',
+        corrida_id: rideUuid,
+        servico_origem: originServiceId,
+        motivo: 'lock-not-acquired',
+      });
+      throw new ConflictException(
+        `Ride ${rideUuid} assignment rejected because the Core lock was not acquired`,
+      );
+    }
+
+    try {
+      await this.rides.receiveDelegatedRide({
+        ...body,
+        rideId: rideUuid,
+        delegatedFromService: originServiceId,
+      });
+    } catch (error) {
+      await this.core.releaseLock(rideUuid);
+      throw error;
+    }
+
+    this.logger.log('incoming ride assignment accepted', {
+      evento: 'ride_incoming_assignment_accepted',
+      corrida_id: rideUuid,
+      servico_origem: originServiceId,
+      motivo: 'lock-acquired',
+    });
 
     return { status: 'accepted' };
   }
@@ -81,5 +172,35 @@ export class DelegationController {
   @ApiOperation({ summary: 'Manually notify core about status' })
   notifyRideStatus(@Param('id') id: string, @Body() body: { status: string }) {
     return this.core.notifyStatus(id, body.status);
+  }
+
+  private readString(body: object, keys: string[]) {
+    const values = body as Record<string, unknown>;
+    for (const key of keys) {
+      const value = values[key];
+      if (typeof value === 'string' && value.trim().length > 0) {
+        return value.trim();
+      }
+    }
+
+    return 'unknown';
+  }
+
+  private requireString(body: object, keys: string[]) {
+    const value = this.readString(body, keys);
+    if (value === 'unknown') {
+      throw new BadRequestException(
+        `Missing required field: ${keys.join(' or ')}`,
+      );
+    }
+    return value;
+  }
+
+  private updateLamport(timestamp: number | string | undefined) {
+    if (timestamp === undefined) {
+      this.lamport.tick();
+      return;
+    }
+    this.lamport.update(timestamp);
   }
 }

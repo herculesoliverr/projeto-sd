@@ -38,8 +38,8 @@ export class FederationController {
     return this.federation.getBreakers();
   }
 
-  // Locks (§7.4) are intentionally NOT exposed. `CoreClientService.acquireLock`
-  // discards the Core's response and there is no list/read on the Core, so there
-  // is no honest local lock state to return. Locks stay BLOCKED_BY_CORE and the
-  // front keeps `LocksTable` as `[SIM]` until the Core exposes a read surface.
+  // Locks (§7.4) are enforced during assignment, but intentionally not exposed.
+  // The Core contract has no list/read endpoint, so there is no honest global
+  // lock table to return. The frontend keeps its simulated view until that read
+  // surface exists.
 }
