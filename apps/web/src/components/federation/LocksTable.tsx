@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Badge } from '../ui';
 import type { LockState } from '../../lib/sim-data';
 import { simLocks } from '../../lib/sim-data';
+import { rideTag } from '../../lib/format';
 import { SdCard } from './SdCard';
 
 /** Cor + ÍCONE por estado do lock (nunca cor sozinha, §9.3). */
@@ -33,7 +34,10 @@ export function LocksTable() {
           return (
             <li key={lock.rideId} className="locks__row">
               <div className="locks__top">
-                <code className="locks__ride">{lock.rideId}</code>
+                {/* Tag curto consistente entre os cards (§5 P2); id completo no title. */}
+                <code className="locks__ride" title={lock.rideId}>
+                  {rideTag(lock.rideId)} · {lock.rideId}
+                </code>
                 <Badge color={meta.color} dot>
                   <Icon size={12} aria-hidden="true" />
                   {meta.label}

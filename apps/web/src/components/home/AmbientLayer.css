@@ -1,70 +1,115 @@
-/* AmbientLayer — fundo animado da Home (§6.0 / §10.4).
-   Pacotes de delegação ([SIM] decorativo) entre hubs de frota. */
+/* AmbientLayer — net decorativo da Home (§6.0 / §10.7).
+   SVGs espalhados pelos cantos, sob o conteúdo. O movimento (pulsos + pings +
+   respiro) é sutil mas perceptível; some sob prefers-reduced-motion (net estático). */
 
-.ambient {
+.home-net {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  z-index: 0;
   pointer-events: none;
-  /* Esmaece nas bordas para integrar ao cartão do hero. */
-  mask-image: radial-gradient(120% 100% at 50% 45%, #000 55%, transparent 100%);
-  -webkit-mask-image: radial-gradient(120% 100% at 50% 45%, #000 55%, transparent 100%);
+  overflow: hidden;
 }
 
-/* Arcos entre hubs — traço sutil. */
-.ambient__arc {
-  fill: none;
-  stroke: color-mix(in srgb, var(--urban-teal) 30%, transparent);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-dasharray: 2 9;
-  opacity: 0.55;
+.home-net__svg {
+  position: absolute;
+}
+.home-net__svg--tl {
+  top: 0;
+  left: -40px;
+  opacity: 0.72;
+}
+.home-net__svg--br {
+  bottom: 0;
+  right: -40px;
+  opacity: 0.68;
 }
 
-/* Pacotes de delegação percorrendo os arcos via offset-path. */
-.ambient__packet {
-  fill: var(--urban-teal);
-  offset-rotate: 0deg;
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--urban-teal) 75%, transparent));
-  animation-name: ambient-flow;
-  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
-  animation-iteration-count: infinite;
+/* Estado estático (= fallback de reduced-motion): pulsos e pings invisíveis,
+   sobra o net pontilhado + nós. Ganham vida só com movimento permitido. */
+.home-net__pulse,
+.home-net__ping {
+  opacity: 0;
 }
 
-/* Sem movimento: pacote parado num ponto do arco (degrada para estático). */
-.ambient__packet.is-static {
-  animation: none;
+@media (prefers-reduced-motion: no-preference) {
+  /* pulso de sinal: segmento curto viaja pela linha (pacotes roteando) */
+  .home-net__pulse {
+    opacity: 1;
+    animation: home-net-pulse 5.2s linear infinite;
+  }
+  .home-net__pulse--2 {
+    animation-duration: 6.8s;
+    animation-delay: -2.6s;
+  }
+  .home-net__pulse--3 {
+    animation-duration: 6s;
+    animation-delay: -4s;
+  }
+
+  /* ping de radar: anel que expande e some a partir do nó */
+  .home-net__ping {
+    fill: none;
+    stroke-width: 1.6;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: home-net-ping 3.6s ease-out infinite;
+  }
+  .home-net__ping--2 {
+    animation-duration: 4.4s;
+    animation-delay: -1.8s;
+  }
+  .home-net__ping--3 {
+    animation-duration: 4s;
+    animation-delay: -2.9s;
+  }
+
+  /* respiro dos nós */
+  .home-net__node {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: home-net-breathe 4.4s ease-in-out infinite;
+  }
+  .home-net__node--2 {
+    animation-duration: 5.2s;
+    animation-delay: -1.6s;
+  }
+  .home-net__node--3 {
+    animation-duration: 6s;
+    animation-delay: -3.1s;
+  }
 }
 
-@keyframes ambient-flow {
+@keyframes home-net-pulse {
   from {
-    offset-distance: 0%;
+    stroke-dashoffset: 1;
   }
   to {
-    offset-distance: 100%;
+    stroke-dashoffset: 0;
   }
 }
 
-/* Hubs de frota. */
-.ambient__hub-dot {
-  fill: var(--bridge-orange);
-}
-.ambient__hub-ring {
-  fill: none;
-  stroke: color-mix(in srgb, var(--bridge-orange) 40%, transparent);
-  stroke-width: 1.5;
-}
-.ambient__hub.is-center .ambient__hub-dot {
-  fill: var(--graphite);
-}
-.ambient__hub.is-center .ambient__hub-ring {
-  stroke: color-mix(in srgb, var(--graphite) 35%, transparent);
+@keyframes home-net-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70% {
+    opacity: 0;
+  }
+  100% {
+    transform: scale(3.6);
+    opacity: 0;
+  }
 }
 
-/* Backstop ao hook JS: garante que nada anima sob prefers-reduced-motion. */
-@media (prefers-reduced-motion: reduce) {
-  .ambient__packet {
-    animation: none !important;
+@keyframes home-net-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.35);
   }
 }

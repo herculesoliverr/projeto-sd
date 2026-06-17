@@ -1,128 +1,97 @@
-import { useEffect, useState } from 'react';
 import './AmbientLayer.css';
 
 /**
- * AmbientLayer — camada decorativa de fundo da Home (§6.0).
+ * AmbientLayer — net decorativo de fundo da Home (§6.0 / §10.7).
  *
- * "Pacotes de delegação" percorrendo arcos entre hubs de frota da federação,
- * usando CSS `offset-path` + `@keyframes` (ver AmbientLayer.css). Os pacotes
- * usam `--urban-teal` (§10.2). É puramente decorativa: `aria-hidden`, sem
- * interação, e não representa dados reais ([SIM] visual — §10.7).
+ * Dois SVGs nos cantos (topo-esquerdo e base-direita) espalhados pelo fundo:
+ * linhas pontilhadas conectando nós teal/laranja, evocando a topologia da
+ * federação. Puramente decorativo ([SIM] visual): `aria-hidden`, sob o conteúdo,
+ * sem interação e sem representar dados reais.
  *
- * Acessibilidade/movimento (§10.4 / armadilha T-FE2): respeita
- * `prefers-reduced-motion`. Quando o usuário prefere menos movimento,
- * NÃO renderizamos pacotes animados — os arcos e hubs ficam estáticos.
- * O media query global em base.css é apenas um backstop.
+ * Movimento: um "pulso de sinal" viaja pelas linhas (`stroke-dashoffset`), os nós
+ * de marca disparam um "ping" de radar (anel que expande e some) e respiram de
+ * leve — evocando corridas/pacotes roteando pela federação em tempo real. Sob
+ * `prefers-reduced-motion: reduce` tudo congela e a camada volta ao net estático.
  */
-
-type Point = { x: number; y: number };
-
-const VIEW_W = 1200;
-const VIEW_H = 520;
-
-/** Hub central da nossa frota + hubs parceiros ao redor. */
-const CENTER: Point = { x: 600, y: 285 };
-const PARTNERS: Point[] = [
-  { x: 150, y: 120 },
-  { x: 1055, y: 140 },
-  { x: 215, y: 430 },
-  { x: 1010, y: 410 },
-  { x: 600, y: 70 },
-];
-
-/** Arco quadrático entre dois pontos, abaulado pela perpendicular ao segmento. */
-function arcPath(a: Point, b: Point, bow = 0.22): string {
-  const mx = (a.x + b.x) / 2;
-  const my = (a.y + b.y) / 2;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const cx = mx - dy * bow;
-  const cy = my + dx * bow;
-  return `M ${a.x} ${a.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x} ${b.y}`;
-}
-
-type PacketSpec = {
-  d: string;
-  /** Duração do loop (s). */
-  duration: number;
-  /** Atraso inicial (s) — desencontra os pacotes. */
-  delay: number;
-  /** Sentido: false = center→parceiro (delegação de saída), true = volta. */
-  reverse: boolean;
-  /** Posição estática (%) quando o movimento está desligado. */
-  staticAt: number;
-};
-
-const HUBS: Point[] = [CENTER, ...PARTNERS];
-
-const PACKETS: PacketSpec[] = PARTNERS.flatMap((partner, i): PacketSpec[] => {
-  const d = arcPath(CENTER, partner, i % 2 === 0 ? 0.22 : -0.2);
-  return [
-    { d, duration: 7 + i * 0.9, delay: i * 1.1, reverse: false, staticAt: 32 + i * 9 },
-    { d, duration: 9 + i * 0.7, delay: 2 + i * 0.8, reverse: true, staticAt: 68 - i * 7 },
-  ];
-});
-
-/** Lê e observa `prefers-reduced-motion` (SSR-safe). */
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return reduced;
-}
-
 export function AmbientLayer() {
-  const reducedMotion = usePrefersReducedMotion();
-
   return (
-    <svg
-      className="ambient"
-      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-      preserveAspectRatio="xMidYMid slice"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {/* Arcos entre os hubs */}
-      {PARTNERS.map((partner, i) => (
-        <path
-          key={`arc-${i}`}
-          className="ambient__arc"
-          d={arcPath(CENTER, partner, i % 2 === 0 ? 0.22 : -0.2)}
-        />
-      ))}
-
-      {/* Pacotes de delegação percorrendo os arcos */}
-      {PACKETS.map((packet, i) => (
-        <circle
-          key={`pkt-${i}`}
-          className={`ambient__packet${reducedMotion ? ' is-static' : ''}`}
-          r={4.5}
-          style={
-            reducedMotion
-              ? { offsetPath: `path('${packet.d}')`, offsetDistance: `${packet.staticAt}%` }
-              : {
-                  offsetPath: `path('${packet.d}')`,
-                  animationDuration: `${packet.duration}s`,
-                  animationDelay: `${packet.delay}s`,
-                  animationDirection: packet.reverse ? 'reverse' : 'normal',
-                }
-          }
-        />
-      ))}
-
-      {/* Hubs de frota (central + parceiros) */}
-      {HUBS.map((hub, i) => (
-        <g key={`hub-${i}`} className={`ambient__hub${i === 0 ? ' is-center' : ''}`}>
-          <circle className="ambient__hub-ring" cx={hub.x} cy={hub.y} r={i === 0 ? 16 : 11} />
-          <circle className="ambient__hub-dot" cx={hub.x} cy={hub.y} r={i === 0 ? 7 : 5} />
+    <div className="home-net" aria-hidden="true">
+      <svg
+        className="home-net__svg home-net__svg--tl"
+        width="430"
+        height="484"
+        viewBox="0 0 320 360"
+        fill="none"
+      >
+        <g stroke="#cfd6d2" strokeWidth="1.4" strokeDasharray="3 7">
+          <path d="M40 300 Q120 150 230 60" />
+          <path d="M40 300 Q200 260 280 200" />
+          <path d="M230 60 Q270 130 280 200" />
         </g>
-      ))}
-    </svg>
+        {/* pulsos de sinal viajando pela rede */}
+        <g fill="none" strokeWidth="2.8" strokeLinecap="round">
+          <path
+            className="home-net__pulse"
+            pathLength={1}
+            strokeDasharray="0.085 0.915"
+            stroke="var(--urban-teal)"
+            d="M40 300 Q120 150 230 60"
+          />
+          <path
+            className="home-net__pulse home-net__pulse--2"
+            pathLength={1}
+            strokeDasharray="0.075 0.925"
+            stroke="var(--bridge-orange)"
+            d="M230 60 Q270 130 280 200"
+          />
+        </g>
+        {/* pings de radar nos nós de marca */}
+        <circle className="home-net__ping" cx="40" cy="300" r="5" stroke="var(--urban-teal)" />
+        <circle className="home-net__ping home-net__ping--2" cx="230" cy="60" r="5" stroke="var(--bridge-orange)" />
+        {/* nós */}
+        <circle className="home-net__node" cx="40" cy="300" r="5.5" fill="var(--urban-teal)" opacity="0.75" />
+        <circle className="home-net__node home-net__node--2" cx="230" cy="60" r="5.5" fill="var(--bridge-orange)" opacity="0.7" />
+        <circle className="home-net__node home-net__node--3" cx="280" cy="200" r="4.5" fill="var(--urban-teal)" opacity="0.6" />
+        <circle cx="120" cy="150" r="3.5" fill="#c4cbd1" />
+      </svg>
+
+      <svg
+        className="home-net__svg home-net__svg--br"
+        width="400"
+        height="426"
+        viewBox="0 0 300 320"
+        fill="none"
+      >
+        <g stroke="#cfd6d2" strokeWidth="1.4" strokeDasharray="3 7">
+          <path d="M60 40 Q180 120 260 90" />
+          <path d="M60 40 Q90 220 200 280" />
+          <path d="M260 90 Q280 200 200 280" />
+        </g>
+        {/* pulsos de sinal viajando pela rede */}
+        <g fill="none" strokeWidth="2.8" strokeLinecap="round">
+          <path
+            className="home-net__pulse home-net__pulse--3"
+            pathLength={1}
+            strokeDasharray="0.085 0.915"
+            stroke="var(--bridge-orange)"
+            d="M60 40 Q90 220 200 280"
+          />
+          <path
+            className="home-net__pulse home-net__pulse--2"
+            pathLength={1}
+            strokeDasharray="0.075 0.925"
+            stroke="var(--urban-teal)"
+            d="M60 40 Q180 120 260 90"
+          />
+        </g>
+        {/* pings de radar nos nós de marca */}
+        <circle className="home-net__ping home-net__ping--3" cx="60" cy="40" r="5" stroke="var(--bridge-orange)" />
+        <circle className="home-net__ping" cx="200" cy="280" r="5" stroke="var(--bridge-orange)" />
+        {/* nós */}
+        <circle className="home-net__node home-net__node--2" cx="60" cy="40" r="5.5" fill="var(--bridge-orange)" opacity="0.7" />
+        <circle className="home-net__node home-net__node--3" cx="260" cy="90" r="4.5" fill="var(--urban-teal)" opacity="0.65" />
+        <circle className="home-net__node" cx="200" cy="280" r="5.5" fill="var(--bridge-orange)" opacity="0.6" />
+      </svg>
+    </div>
   );
 }

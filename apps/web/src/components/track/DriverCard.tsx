@@ -1,4 +1,4 @@
-import { Car, MapPin } from 'lucide-react';
+import { Car, CircleDot } from 'lucide-react';
 import type { Driver } from '@ridefleet/shared';
 import type { DelegationInfo } from '../../lib/labels';
 
@@ -38,10 +38,12 @@ export function DriverCard({ driver, delegation }: DriverCardProps) {
         <span className="driver-card__fleet" style={{ ['--fleet-color' as string]: delegation.color }}>
           {fleet}
         </span>
-        {/* Localização é [SIM] — não há GPS real no backend (§6.2 / §7.6). */}
+        {/* Localização é [SIM] — não há GPS real no backend (§6.2 / §7.6).
+            Marca "◉ Localização aproximada · demo" (ponto-médio, fiel ao mockup);
+            sem sugerir precisão que não existe. */}
         <span className="driver-card__loc">
-          <MapPin size={13} aria-hidden="true" />
-          Localização aproximada (demo)
+          <CircleDot size={13} aria-hidden="true" />
+          Localização aproximada <span className="driver-card__loc-sep" aria-hidden="true">·</span> demo
         </span>
       </div>
     </div>

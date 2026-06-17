@@ -1,5 +1,7 @@
 /* RideMap — estilo dos marcadores/rota portado do protótipo (SVG) para cima
-   do Leaflet real (decisão F1 / §16.2). Coerente com a marca RideBridge (§10). */
+   do Mapbox GL real (decisão F8 — reverte a F1). Coerente com a marca RideBridge
+   (§10). Os marcadores/rota são os mesmos do Leaflet; só os seletores dos
+   controles mudam de .leaflet-* → .mapboxgl-* (T-MB6). */
 
 .ridemap {
   position: relative;
@@ -11,34 +13,247 @@
   background: var(--track);
 }
 
-.ridemap__canvas {
+/* O <Map> do react-map-gl não aceita className no container — o style já fixa
+   100%/100%; aqui só garantimos que o canvas WebGL preencha o cartão. */
+.ridemap .mapboxgl-map {
   width: 100%;
   height: 100%;
-  min-height: inherit;
-}
-
-/* Tipografia/contraste dos controles e attribution do Leaflet (§10). */
-.ridemap .leaflet-container {
   font-family: var(--font);
   background: var(--canvas);
 }
-.ridemap .leaflet-control-attribution {
+
+/* Degradação sem token (§7.3): mensagem clara, nunca tela branca. */
+.ridemap--notoken {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ridemap--notoken code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* ---- Atribuição + logo Mapbox (§7.6): obrigatórios no free tier — NÃO ocultar,
+   só estilizar discretamente coerente com a marca. ---- */
+.ridemap .mapboxgl-ctrl-attrib {
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   color: var(--muted);
   font-size: 11px;
 }
-.ridemap .leaflet-bar a {
-  color: var(--ink);
-  border-radius: 0;
+.ridemap .mapboxgl-ctrl-attrib a {
+  color: var(--muted);
 }
-.ridemap .leaflet-bar {
+.ridemap .mapboxgl-ctrl-logo {
+  opacity: 0.7;
+}
+
+/* ---- Controle de zoom (NavigationControl) ---- */
+.ridemap .mapboxgl-ctrl-group {
   border-radius: var(--r-ctrl);
   overflow: hidden;
   box-shadow: var(--sh-2);
+  background: var(--surface);
+}
+.ridemap .mapboxgl-ctrl-group button {
+  color: var(--ink);
+  width: 30px;
+  height: 30px;
+}
+.ridemap .mapboxgl-ctrl-group button + button {
+  border-top: 1px solid var(--border);
 }
 
-/* O divIcon não deve ter fundo/borda próprios. */
-.ridemap-divicon {
+/* ---- Barra de escala métrica (bottom-left, S4) ---- */
+.ridemap .mapboxgl-ctrl-scale {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  border: 1px solid var(--border-strong);
+  border-top: none;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 11px;
+  padding: 1px 6px;
+}
+
+/* ---- Hint on-map: "Clique no mapa para definir…" (S4) ---- */
+.ridemap__hint {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  /* Acima do canvas e dos controles Mapbox (que usam z-index baixo); o
+     isolation:isolate do .request__map mantém tudo abaixo do painel (S4).
+     pointer-events: none deixa o clique passar para o mapa. */
+  z-index: 650;
+  pointer-events: none;
+  max-width: calc(100% - 32px);
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--graphite) 92%, transparent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--sh-2);
+}
+
+/* ---- Card on-map "Frota local disponível" (S4) ---- */
+/* À ESQUERDA do controle de zoom (inferior-direito), com a base alinhada ao zoom —
+   grupo [card] [zoom] lado a lado (harmonia da referência). */
+.ridemap__fleet {
+  position: absolute;
+  right: 48px; /* à esquerda do zoom (~30px @ right:10) + folga */
+  bottom: 10px; /* mesma base do zoom */
+  z-index: 650;
+  pointer-events: none;
+  display: grid;
+  gap: 6px;
+  width: 220px;
+  max-width: calc(100% - 24px);
+  padding: 11px 12px;
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  box-shadow: var(--sh-pop);
+}
+.ridemap__fleet-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ridemap__fleet-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--success);
+}
+.ridemap__fleet-sub {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--body2);
+}
+/* (.ridemap__fleet-pipe removido no refino §3: o pipeline canônico vive só no
+   painel do /solicitar.) */
+/* Telas estreitas: o card não pode colidir com o painel (armadilha S4). */
+@media (max-width: 960px) {
+  .ridemap__fleet {
+    display: none;
+  }
+}
+
+/* ---- Card on-map do track "Corrida local · RideBridge" (T-PF-T8) ---- */
+/* Espelha o .ridemap__fleet: à ESQUERDA do zoom (inferior-direito), base alinhada
+   ao zoom — grupo [card] [zoom] lado a lado (harmonia da referência). */
+.ridemap__track-card {
+  position: absolute;
+  right: 48px; /* à esquerda do zoom */
+  bottom: 10px; /* mesma base do zoom */
+  z-index: 650;
+  pointer-events: none;
+  display: grid;
+  gap: 5px;
+  width: 232px;
+  max-width: calc(100% - 24px);
+  padding: 11px 12px;
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  box-shadow: var(--sh-pop);
+}
+.ridemap__track-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ridemap__track-sub {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--body2);
+}
+.ridemap__track-conn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ridemap__track-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--conn-color, var(--success));
+}
+.ridemap__track-sim {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+}
+.ridemap__track-sim svg {
+  color: var(--urban-teal);
+  flex: none;
+}
+/* Telas estreitas: segue acima do zoom (inferior-direito); só estreita o card. */
+@media (max-width: 960px) {
+  .ridemap__track-card {
+    width: 200px;
+  }
+}
+
+/* ---- Balão [SIM] do motorista (T-PF-T8): Popup permanente do Mapbox ---- */
+/* O Popup recebe a classe `ridemap__driver-tip` no container `.mapboxgl-popup`.
+   Estilizamos o conteúdo (`-content`) e a seta (`-tip`) para reproduzir o balão
+   grafite — vencendo o tema branco default do Mapbox por especificidade. O
+   `pointer-events: none` deixa o balão "vazado" ao clique do mapa. */
+.ridemap__driver-tip {
+  pointer-events: none;
+}
+.ridemap__driver-tip .mapboxgl-popup-content {
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--r-ctrl, 10px);
+  background: color-mix(in srgb, var(--graphite) 92%, transparent);
+  color: #fff;
+  box-shadow: var(--sh-2);
+  font-family: var(--font);
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1.25;
+}
+/* Seta apontando para BAIXO (anchor="bottom": balão acima do carro) → tip no topo
+   da ponta, colorida pelo `border-top-color`. */
+.ridemap__driver-tip.mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip {
+  border-top-color: color-mix(in srgb, var(--graphite) 92%, transparent);
+}
+.ridemap__driver-tip-title {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.ridemap__driver-tip-eta {
+  display: block;
+  font-size: 11.5px;
+  color: color-mix(in srgb, #fff 80%, transparent);
+}
+
+/* O container do <Marker> do Mapbox não deve aplicar fundo/borda/cursor próprios
+   por cima dos pinos (o cursor de arrasto vem do próprio Marker draggable). */
+.ridemap .mapboxgl-marker {
   background: transparent;
   border: 0;
 }
@@ -67,6 +282,16 @@
 }
 .ridemap-pin--destination {
   background: var(--graphite, #1f2328);
+}
+/* Ponto F (T-PF-T11): drop-off [SIM] da outra corrida — cinza neutro e menor. */
+.ridemap-pin--dropoff {
+  width: 24px;
+  height: 24px;
+  background: #8a9099;
+  opacity: 0.92;
+}
+.ridemap-pin--dropoff .ridemap-pin__label {
+  font-size: 11px;
 }
 
 /* ---- Marcador do motorista ([SIM]) ---- */
@@ -97,6 +322,28 @@
   opacity: 0.55;
   animation: ridemap-pulse 1.8s var(--ease, ease-out) infinite;
 }
+/* Chegada celebrada (COMPLETED, §4): UM anel verde expande e some — não é loop. */
+.ridemap-driver--arrived .ridemap-driver__dot {
+  background: var(--success, #15803d);
+}
+.ridemap-driver__arrive {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--success, #15803d);
+  opacity: 0;
+  animation: ridemap-arrive 900ms var(--ease, ease-out) 1 forwards;
+}
+@keyframes ridemap-arrive {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
 @keyframes ridemap-pulse {
   0% {
     transform: scale(1);
@@ -112,28 +359,20 @@
   }
 }
 
-/* ---- Rota ---- */
-.ridemap__route {
-  stroke-linecap: round;
-}
-/* Pulso da rota no modo track (§6.2) — tracejado em movimento. */
-.ridemap__route--pulse {
-  stroke-dasharray: 1 12;
-  animation: ridemap-route-flow 1.4s linear infinite;
-}
-@keyframes ridemap-route-flow {
-  to {
-    stroke-dashoffset: -26;
-  }
-}
+/* ---- Rota ----
+   No Mapbox a rota é WebGL (camada `line`), não SVG: cor/peso/tracejado vivem no
+   `paint` do <Layer> e as animações (desenhar no request, fluxo/pulso no track,
+   fluxo da aproximação) são loops rAF via setPaintProperty no RideMap (§6.4).
+   Logo não há mais classes `.ridemap__route*` de stroke aqui. O respeito ao
+   prefers-reduced-motion também é feito no JS (os loops rAF não iniciam) — o que
+   resta no CSS é só o do MARCADOR do motorista (children React do <Marker>). */
 
-/* Acessibilidade: respeita prefers-reduced-motion (§9.3 / §10.4). */
+/* Acessibilidade: respeita prefers-reduced-motion no marcador do motorista
+   (§9.3 / §10.4). As animações de ROTA já são desligadas no JS. */
 @media (prefers-reduced-motion: reduce) {
   .ridemap-driver__pulse,
-  .ridemap__route--pulse {
+  .ridemap-driver__arrive {
     animation: none;
-  }
-  .ridemap-driver__pulse {
     opacity: 0;
   }
 }

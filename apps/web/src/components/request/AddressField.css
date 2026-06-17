@@ -10,9 +10,7 @@
 .addr__label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--body2);
 }
 
 .addr__control {
@@ -28,6 +26,8 @@
 }
 .addr__control:focus-within {
   border-color: var(--bridge-orange);
+  /* Anel da marca em vez do outline azul global (base.css :focus-visible). */
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bridge-orange) 16%, transparent);
 }
 
 .addr__marker {
@@ -52,6 +52,12 @@
   padding: 8px 0;
   font-size: 15px;
 }
+/* O anel de foco vive no `.addr__control` (acima); o input não repete o outline
+   azul global (`:focus-visible` precisa vencer base.css por especificidade). */
+.addr__input:focus,
+.addr__input:focus-visible {
+  outline: none;
+}
 .addr__input::placeholder {
   color: var(--muted);
 }
@@ -64,6 +70,23 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--success);
+}
+
+/* Spinner de busca de endereço (T-PF-S6). */
+.addr__spin {
+  flex: none;
+  color: var(--bridge-orange);
+  animation: addr-spin 0.8s linear infinite;
+}
+@keyframes addr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .addr__spin {
+    animation: none;
+  }
 }
 
 /* ---- Dropdown ---- */
@@ -101,11 +124,40 @@
   color: var(--bridge-orange);
 }
 
-.addr__hint {
-  padding: 8px 10px 4px;
+/* ---- Sugestões reais do Nominatim (T-PF-S6) ---- */
+.addr__sug {
+  align-items: flex-start;
+}
+.addr__sug svg {
+  margin-top: 2px;
+}
+.addr__sug-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.addr__sug-name {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.addr__sug-full {
   font-size: 12px;
-  line-height: 1.4;
+  font-weight: 400;
   color: var(--muted);
-  border-top: 1px solid var(--border);
-  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Linha de status (buscando / nada encontrado). */
+.addr__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
 }

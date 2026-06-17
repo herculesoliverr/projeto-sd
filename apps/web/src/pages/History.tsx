@@ -10,14 +10,14 @@ import {
   RotateCw,
   Satellite,
   ShieldCheck,
+  WifiOff,
 } from 'lucide-react';
 import { RideStatus } from '@ridefleet/shared';
 import type { CSSProperties } from 'react';
 import type { Ride } from '@ridefleet/shared';
-import { Badge, Button, Card, EmptyState, Skeleton } from '../components/ui';
+import { Badge, Button, Card, EmptyState, PillSelect, Skeleton } from '../components/ui';
 import { FleetTag } from '../components/history/FleetTag';
-import { SegTabs } from '../components/history/SegTabs';
-import { rideStatusColor, rideStatusLabels } from '../lib/labels';
+import { delegationInfo, rideStatusColor, rideStatusLabels } from '../lib/labels';
 import { useRide } from '../context/RideContext';
 import './History.css';
 
@@ -34,10 +34,56 @@ function isDelegated(ride: Ride): boolean {
 const dayFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' });
 const timeFmt = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-function formatWhen(iso: string): { day: string; time: string } {
+function formatTime(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return { day: '—', time: '' };
-  return { day: dayFmt.format(date), time: timeFmt.format(date) };
+  return Number.isNaN(date.getTime()) ? '' : timeFmt.format(date);
+}
+
+/** Chave de calendário local (YYYY-MM-DD) — agrupa por DIA, não por 24h. */
+function dayKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+type DayGroup = {
+  key: string;
+  label: string;
+  isToday: boolean;
+  rides: Ride[];
+};
+
+/**
+ * Agrupa corridas (já ordenadas, mais recentes primeiro) por dia de calendário —
+ * âncora temporal que dá ritmo à lista (§6 P1). Rótulo relativo: Hoje/Ontem/data.
+ */
+function groupByDay(rides: Ride[]): DayGroup[] {
+  const now = new Date();
+  const todayKey = dayKey(now);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayKey = dayKey(yesterday);
+
+  const groups: DayGroup[] = [];
+  const byKey = new Map<string, DayGroup>();
+  for (const ride of rides) {
+    const date = new Date(ride.createdAt);
+    const invalid = Number.isNaN(date.getTime());
+    const key = invalid ? 'unknown' : dayKey(date);
+    let group = byKey.get(key);
+    if (!group) {
+      const label = invalid
+        ? 'Data desconhecida'
+        : key === todayKey
+          ? `Hoje · ${dayFmt.format(date)}`
+          : key === yesterdayKey
+            ? `Ontem · ${dayFmt.format(date)}`
+            : dayFmt.format(date);
+      group = { key, label, isToday: key === todayKey, rides: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.rides.push(ride);
+  }
+  return groups;
 }
 
 const EMPTY_BY_FILTER: Record<Filter, { title: string; description: string }> = {
@@ -54,15 +100,6 @@ const EMPTY_BY_FILTER: Record<Filter, { title: string; description: string }> = 
     description: 'Quando uma corrida for delegada a um parceiro da federação, ela aparece aqui.',
   },
 };
-
-function SummaryTile({ label, value, color }: { label: string; value: number; color: string }) {
-  return (
-    <div className="history-tile" style={{ ['--tile-color' as string]: color } as CSSProperties}>
-      <span className="history-tile__value tnum">{value}</span>
-      <span className="history-tile__label">{label}</span>
-    </div>
-  );
-}
 
 export function History() {
   const navigate = useNavigate();
@@ -107,6 +144,7 @@ export function History() {
 
   const shown = filtered.slice(0, visible);
   const hasMore = filtered.length > visible;
+  const groups = useMemo(() => groupByDay(shown), [shown]);
 
   function openRide(ride: Ride) {
     setActiveRide(ride);
@@ -114,6 +152,21 @@ export function History() {
   }
 
   const offline = connection === 'offline';
+
+  // Barra de composição honesta do Resumo (§6 P1): segmentos proporcionais ao
+  // total REAL. "Outras" cobre o resto (solicitada/confirmada/delegada/falhou)
+  // para a barra nunca mentir a proporção.
+  const others = Math.max(
+    0,
+    counts.total - counts.completed - counts.inTransit - counts.cancelled,
+  );
+  const compositionSegments = [
+    { key: 'completed', label: 'Concluídas', value: counts.completed, color: 'var(--success)' },
+    { key: 'transit', label: 'Em trânsito', value: counts.inTransit, color: 'var(--bridge-orange)' },
+    { key: 'cancelled', label: 'Canceladas', value: counts.cancelled, color: 'var(--danger)' },
+    { key: 'others', label: 'Outras', value: others, color: 'var(--border-strong)' },
+  ];
+  const compositionTotal = counts.total || 1;
 
   return (
     <div className="history">
@@ -123,11 +176,11 @@ export function History() {
             <HistoryIcon size={20} aria-hidden="true" />
             <h1>Histórico de corridas</h1>
           </div>
-          <SegTabs
+          <PillSelect
             ariaLabel="Filtrar corridas"
             value={filter}
             onChange={setFilter}
-            tabs={[
+            options={[
               { value: 'all', label: 'Todas', count: counts.total },
               { value: 'local', label: 'Locais', count: counts.local },
               { value: 'delegated', label: 'Delegadas', count: counts.delegated },
@@ -135,10 +188,21 @@ export function History() {
           />
         </header>
 
+        {/* Offline com lista cacheada (§6 P2): faixa não-bloqueante, sem derrubar a lista. */}
+        {offline && rides.length > 0 ? (
+          <div className="history__stale" role="status">
+            <WifiOff size={14} aria-hidden="true" />
+            <span>Offline — mostrando o último histórico carregado.</span>
+            <button type="button" className="history__stale-btn" onClick={() => void refresh()}>
+              Atualizar
+            </button>
+          </div>
+        ) : null}
+
         {loading && rides.length === 0 ? (
           <div className="history__skeletons">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Card key={i} className="history-row history-row--skeleton">
+              <Card key={i} className="history-row--skeleton">
                 <div className="history-row__main">
                   <Skeleton width="70%" height={16} />
                   <Skeleton width={140} height={20} />
@@ -151,8 +215,8 @@ export function History() {
           <Card className="history__error">
             <AlertTriangle size={22} aria-hidden="true" />
             <div className="history__error-text">
-              <strong>Não foi possível carregar o histórico</strong>
-              <span>A API parece estar fora do ar. Verifique a conexão e tente de novo.</span>
+              <strong>Não foi possível atualizar o histórico</strong>
+              <span>A API não respondeu. Verifique a conexão e tente de novo.</span>
             </div>
             <Button variant="ghost" size="sm" onClick={() => void refresh()}>
               <RotateCw size={15} aria-hidden="true" />
@@ -178,59 +242,83 @@ export function History() {
           </Card>
         ) : (
           <>
-            <ul className="history__rows">
-              {shown.map((ride) => {
-                const when = formatWhen(ride.createdAt);
-                return (
-                  <li key={ride.id}>
-                    <Card
-                      className="history-row"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openRide(ride)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          openRide(ride);
-                        }
-                      }}
-                    >
-                      <div className="history-row__main">
-                        <div className="history-row__route">
-                          <span className="history-row__pin history-row__pin--a" aria-hidden="true">
-                            A
-                          </span>
-                          <span className="history-row__loc">{ride.origin.label}</span>
-                          <ArrowRight className="history-row__arrow" size={15} aria-hidden="true" />
-                          <span className="history-row__pin history-row__pin--b" aria-hidden="true">
-                            B
-                          </span>
-                          <span className="history-row__loc">{ride.destination.label}</span>
-                        </div>
-                        <FleetTag ride={ride} />
-                      </div>
+            {/* Timeline agrupada por dia (§6 P1): cabeçalho sticky + linhas densas
+                dentro de UM card por grupo — sem cartão clonado por item. */}
+            <ul className="history__days">
+              {groups.map((group) => (
+                <li
+                  key={group.key}
+                  className={['history-day', group.isToday ? 'history-day--today' : '']
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <h3 className="history-day__label">{group.label}</h3>
+                  <ul className="history-day__rows">
+                    {group.rides.map((ride) => {
+                      const info = delegationInfo(ride);
+                      const time = formatTime(ride.createdAt);
+                      return (
+                        <li key={ride.id}>
+                          <div
+                            className="history-row"
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => openRide(ride)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                openRide(ride);
+                              }
+                            }}
+                          >
+                            <div className="history-row__main">
+                              <div className="history-row__route">
+                                {/* Pin A herda a cor da frota (§6 assinatura 2):
+                                    a federação fica visível na geometria — o
+                                    FleetTag textual segue como sinal redundante. */}
+                                <span
+                                  className="history-row__pin history-row__pin--a"
+                                  style={{ ['--fleet-color' as string]: info.color } as CSSProperties}
+                                  aria-hidden="true"
+                                >
+                                  A
+                                </span>
+                                <span className="history-row__loc">{ride.origin.label}</span>
+                                <ArrowRight className="history-row__arrow" size={15} aria-hidden="true" />
+                                <span className="history-row__pin history-row__pin--b" aria-hidden="true">
+                                  B
+                                </span>
+                                <span className="history-row__loc history-row__loc--dest">
+                                  {ride.destination.label}
+                                </span>
+                              </div>
+                              <FleetTag ride={ride} />
+                            </div>
 
-                      <div className="history-row__meta">
-                        <Badge color={rideStatusColor[ride.status]} dot>
-                          {rideStatusLabels[ride.status]}
-                        </Badge>
-                        <span className="history-row__when tnum">
-                          {when.day}
-                          {when.time ? ` · ${when.time}` : ''}
-                        </span>
-                      </div>
+                            <div className="history-row__meta">
+                              <Badge color={rideStatusColor[ride.status]} dot>
+                                {rideStatusLabels[ride.status]}
+                              </Badge>
+                              {time ? <span className="history-row__when tnum">{time}</span> : null}
+                            </div>
 
-                      <ChevronRight className="history-row__chev" size={18} aria-hidden="true" />
-                    </Card>
-                  </li>
-                );
-              })}
+                            <ChevronRight className="history-row__chev" size={18} aria-hidden="true" />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              ))}
             </ul>
 
             {hasMore ? (
               <div className="history__more">
+                <span className="history__more-count tnum">
+                  Mostrando {shown.length} de {filtered.length}
+                </span>
                 <Button variant="ghost" onClick={() => setVisible((value) => value + PAGE_SIZE)}>
-                  Carregar mais ({filtered.length - visible} restantes)
+                  Carregar mais
                 </Button>
               </div>
             ) : null}
@@ -241,12 +329,42 @@ export function History() {
       <aside className="history__side" aria-label="Resumo">
         <Card className="history-summary">
           <h2 className="history-summary__title">Resumo</h2>
-          <div className="history-summary__tiles">
-            <SummaryTile label="Concluídas" value={counts.completed} color="var(--success)" />
-            <SummaryTile label="Em trânsito" value={counts.inTransit} color="var(--bridge-orange)" />
-            <SummaryTile label="Canceladas" value={counts.cancelled} color="var(--danger)" />
-            <SummaryTile label="Total" value={counts.total} color="var(--graphite)" />
+
+          {/* Barra de composição honesta (§6 P1): um único número dominante (Total)
+              + proporção Concluídas/Em trânsito/Canceladas numa barra só. */}
+          <p className="history-summary__total">
+            <span className="history-summary__total-num tnum">{counts.total}</span>
+            <span className="history-summary__total-label">
+              {counts.total === 1 ? 'corrida' : 'corridas'}
+            </span>
+          </p>
+
+          <div
+            className="history-summary__bar"
+            role="img"
+            aria-label={`Composição: ${counts.completed} concluídas, ${counts.inTransit} em trânsito, ${counts.cancelled} canceladas, ${others} outras`}
+          >
+            {compositionSegments
+              .filter((seg) => seg.value > 0)
+              .map((seg) => (
+                <span
+                  key={seg.key}
+                  className="history-summary__bar-seg"
+                  style={{ width: `${(seg.value / compositionTotal) * 100}%`, background: seg.color }}
+                />
+              ))}
           </div>
+
+          <ul className="history-summary__legend">
+            {compositionSegments.map((seg) => (
+              <li key={seg.key} style={{ ['--seg-color' as string]: seg.color } as CSSProperties}>
+                <span className="history-summary__legend-dot" aria-hidden="true" />
+                <span className="history-summary__legend-num tnum">{seg.value}</span>
+                {seg.label}
+              </li>
+            ))}
+          </ul>
+
           <p className="history-summary__note">
             <CheckCircle2 size={13} aria-hidden="true" />
             Contagens reais de <code>GET /api/rides</code>.

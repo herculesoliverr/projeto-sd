@@ -5,7 +5,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   block?: boolean;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
 };
 
 export function Button({
@@ -21,6 +21,7 @@ export function Button({
     `ui-btn--${variant}`,
     block ? 'ui-btn--block' : '',
     size === 'sm' ? 'ui-btn--sm' : '',
+    size === 'lg' ? 'ui-btn--lg' : '',
     className ?? '',
   ]
     .filter(Boolean)

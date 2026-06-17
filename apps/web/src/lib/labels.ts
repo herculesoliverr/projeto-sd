@@ -1,5 +1,7 @@
 import { RideStatus, ServiceHealthStatus, DriverAvailability } from '@ridefleet/shared';
 import type { Ride } from '@ridefleet/shared';
+// type-only (erased em runtime) — sem ciclo: RideContext não importa labels.
+import type { ConnectionMode } from '../context/RideContext';
 
 /** Rótulos PT-BR de RideStatus (§11). */
 export const rideStatusLabels: Record<RideStatus, string> = {
@@ -36,6 +38,36 @@ export const rideStatusColor: Record<RideStatus, string> = {
   [RideStatus.FAILED]: 'var(--danger)',
 };
 
+/**
+ * Chip de conexão de tempo real (§8) — dot + texto, cor nunca sozinha (§9.3).
+ * Fonte ÚNICA do status hero (T-PF-T5) e do card on-map do track (T-PF-T8):
+ * mesmo vocabulário/cor para o mesmo sinal real de `connection` (RideContext).
+ */
+export const connectionChip: Record<ConnectionMode, { label: string; color: string; offline: boolean }> = {
+  websocket: { label: 'WebSocket ativo', color: 'var(--success)', offline: false },
+  polling: { label: 'Atualizando…', color: 'var(--amber)', offline: false },
+  offline: { label: 'Offline', color: 'var(--muted)', offline: true },
+};
+
+/**
+ * Rótulos PT-BR de serviços da federação (§0.5) — slugs de backend NUNCA vazam
+ * crus para o passageiro (ex.: `core-pending`).
+ */
+export const SERVICE_LABELS: Record<string, string> = {
+  'core-pending': 'Delegação em andamento',
+};
+
+/** Nome legível de um serviço: mapa explícito ou slug humanizado — nunca o slug cru. */
+export function serviceLabel(slug: string): string {
+  const known = SERVICE_LABELS[slug];
+  if (known) return known;
+  return slug
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
 export type DelegationKind = 'local' | 'in' | 'out';
 
 export type DelegationInfo = {
@@ -55,15 +87,19 @@ export function delegationInfo(ride: Pick<Ride, 'delegatedFromService' | 'delega
   if (ride.delegatedFromService) {
     return {
       kind: 'in',
-      label: `Motorista da Frota ${ride.delegatedFromService}`,
+      label: `Motorista da Frota ${serviceLabel(ride.delegatedFromService)}`,
       color: 'var(--info)',
       service: ride.delegatedFromService,
     };
   }
   if (ride.delegatedToService) {
+    // `core-pending` é estado interno (delegação ainda sem parceiro) — texto próprio.
+    const pending = SERVICE_LABELS[ride.delegatedToService] !== undefined;
     return {
       kind: 'out',
-      label: `Procurando parceiro via ${ride.delegatedToService}`,
+      label: pending
+        ? 'Procurando parceiro pela federação'
+        : `Procurando parceiro via ${serviceLabel(ride.delegatedToService)}`,
       color: 'var(--amber)',
       service: ride.delegatedToService,
     };

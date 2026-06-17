@@ -7,6 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'danger';
 
@@ -27,6 +29,14 @@ const TONE_COLOR: Record<ToastTone, string> = {
   success: 'var(--success)',
   warning: 'var(--amber)',
   danger: 'var(--danger)',
+};
+
+/** Tom = cor + ícone + texto, nunca cor sozinha (§9.3). */
+const TONE_ICON: Record<ToastTone, LucideIcon> = {
+  info: Info,
+  success: CheckCircle2,
+  warning: AlertTriangle,
+  danger: XCircle,
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -52,17 +62,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div className="ui-toast-region" role="region" aria-label="Notificações" aria-live="polite">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className="ui-toast"
-            style={{ ['--toast-color' as string]: TONE_COLOR[toast.tone] }}
-            role="status"
-            onClick={() => remove(toast.id)}
-          >
-            <span className="ui-toast__msg">{toast.message}</span>
-          </div>
-        ))}
+        {toasts.map((toast) => {
+          const Icon = TONE_ICON[toast.tone];
+          return (
+            <div
+              key={toast.id}
+              className="ui-toast"
+              style={{ ['--toast-color' as string]: TONE_COLOR[toast.tone] }}
+              role="status"
+              onClick={() => remove(toast.id)}
+            >
+              <Icon size={16} aria-hidden="true" />
+              <span className="ui-toast__msg">{toast.message}</span>
+            </div>
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );

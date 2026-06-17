@@ -1,11 +1,10 @@
 import {
   Activity,
   AlertTriangle,
-  ArrowDownToLine,
-  ArrowUpFromLine,
+  ArrowUpRight,
   CheckCircle2,
   Clock3,
-  Hourglass,
+  Layers,
   RotateCw,
   UserRound,
   XCircle,
@@ -22,6 +21,8 @@ type HealthCardsProps = {
   loading: boolean;
   offline: boolean;
   onRetry: () => void;
+  /** Corridas delegadas para fora (saída) — dado REAL de `getRideFlowStats` (T-BE5). `null` = ainda sem dado. */
+  delegatedOut?: number | null;
 };
 
 /** Ícone do semáforo por status — cor + ÍCONE, nunca cor sozinha (§9.3). */
@@ -65,7 +66,7 @@ function Kpi({
  * Status com semáforo (cor + ícone), motoristas livres, latência média e filas.
  * Counters de domínio "locais vs delegadas" (M4/T-BE5) são OMITIDOS — não fabricar (§10.7).
  */
-export function HealthCards({ health, loading, offline, onRetry }: HealthCardsProps) {
+export function HealthCards({ health, loading, offline, onRetry, delegatedOut }: HealthCardsProps) {
   if (loading && !health) {
     return (
       <div className="fed-health">
@@ -102,6 +103,8 @@ export function HealthCards({ health, loading, offline, onRetry }: HealthCardsPr
 
   const StatusIcon = STATUS_ICON[health.status];
   const statusColor = healthStatusColor[health.status];
+  const totalQueue =
+    health.inboundQueueSize + health.outboundQueueSize + health.pendingRideQueueSize;
 
   return (
     <div className="fed-health">
@@ -133,24 +136,50 @@ export function HealthCards({ health, loading, offline, onRetry }: HealthCardsPr
         unit="ms"
         color="var(--urban-teal)"
       />
-      <Kpi
-        icon={ArrowDownToLine}
-        label="Fila de entrada"
-        value={health.inboundQueueSize}
-        color="var(--info)"
-      />
-      <Kpi
-        icon={ArrowUpFromLine}
-        label="Fila de saída"
-        value={health.outboundQueueSize}
-        color="var(--amber)"
-      />
-      <Kpi
-        icon={Hourglass}
-        label="Corridas pendentes"
-        value={health.pendingRideQueueSize}
-        color="var(--graphite)"
-      />
+
+      {/* Filas operacionais consolidadas num card só (T-PF-F3): total + subdivisão
+          entrada/saída/pendentes — antes eram 3 KPIs separados. Tudo de /health. */}
+      <Card
+        className="fed-kpi"
+        style={{ ['--kpi-color' as string]: 'var(--info)' } as CSSProperties}
+      >
+        <span className="fed-kpi__icon" aria-hidden="true">
+          <Layers size={18} />
+        </span>
+        <div className="fed-kpi__body">
+          <span className="fed-kpi__label">Filas</span>
+          <span className="fed-kpi__value tnum">{totalQueue}</span>
+          <span className="fed-kpi__breakdown">
+            <span className="fed-kpi__bd-item">
+              <span className="fed-kpi__bd-k">Entrada</span>
+              <strong className="fed-kpi__bd-v tnum">{health.inboundQueueSize}</strong>
+            </span>
+            <span className="fed-kpi__bd-item">
+              <span className="fed-kpi__bd-k">Saída</span>
+              <strong className="fed-kpi__bd-v tnum">{health.outboundQueueSize}</strong>
+            </span>
+            <span className="fed-kpi__bd-item">
+              <span className="fed-kpi__bd-k">Pend.</span>
+              <strong className="fed-kpi__bd-v tnum">{health.pendingRideQueueSize}</strong>
+            </span>
+          </span>
+        </div>
+      </Card>
+
+      {/* Delegadas para parceiros (saída) — dado REAL de getRideFlowStats (T-BE5).
+          NÃO é "hoje" (não há corte temporal diário na API): é o total real (§10.7). */}
+      <Card
+        className="fed-kpi"
+        style={{ ['--kpi-color' as string]: 'var(--amber)' } as CSSProperties}
+      >
+        <span className="fed-kpi__icon" aria-hidden="true">
+          <ArrowUpRight size={18} />
+        </span>
+        <div className="fed-kpi__body">
+          <span className="fed-kpi__label">Delegadas (saída)</span>
+          <span className="fed-kpi__value tnum">{delegatedOut ?? '—'}</span>
+        </div>
+      </Card>
 
       <p className="fed-health__legend">
         <Activity size={13} aria-hidden="true" />

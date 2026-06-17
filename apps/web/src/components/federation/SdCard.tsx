@@ -39,7 +39,12 @@ export function SdCard({ icon: Icon, title, req, dep, real, wide, className, chi
         </span>
         <div className="sd-card__titles">
           <h3 className="sd-card__title">{title}</h3>
-          {req ? <span className="sd-card__req">{req}</span> : null}
+          {req ? (
+            // Jargão de spec não vaza sem tradução (§5 P3): tooltip explica o token.
+            <span className="sd-card__req" title={`${req} — requisito do trabalho de Sistemas Distribuídos coberto por este card`}>
+              {req}
+            </span>
+          ) : null}
         </div>
         {real ? (
           <span className="sd-card__real" title="Dado real — vem do backend (§10.7)">

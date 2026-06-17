@@ -24,6 +24,94 @@
   border-radius: var(--r-panel);
 }
 
+/* ---- Mapa expandido (T-PF-S5) ----
+   Não é o fullscreen do navegador: o header do app continua visível e só a área
+   ABAIXO dele (60px, mesma premissa do height de .request) passa a ocupar a
+   largura inteira, quebrando a coluna central do .app-main. z-index abaixo do
+   header (50) para ele seguir clicável por cima. Esc recolhe (Request.tsx). */
+.request.is-expanded {
+  position: fixed;
+  top: 60px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  height: auto;
+  min-height: 0;
+  background: var(--canvas);
+}
+/* Expandido: o mapa preenche borda a borda, sem cantos/sombra do card. */
+.request[data-expanded='true'] .request__map {
+  border-radius: 0;
+  box-shadow: none;
+}
+.request[data-expanded='true'] .request__map .ridemap {
+  border-radius: 0;
+}
+
+/* Botão flutuante de expandir/recolher o mapa. Empilhado ACIMA do zoom (canto
+   inferior-direito), mesma borda direita e MESMO tamanho dos botões de zoom (30px)
+   para o grupo [expandir]/[+]/[−] ficar alinhado (harmonia da referência). */
+.request__fsbtn {
+  position: absolute;
+  bottom: 78px; /* logo acima do grupo de zoom (~70px) */
+  right: 10px; /* mesma borda direita do zoom */
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-ctrl);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  box-shadow: var(--sh-2);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease),
+    background 140ms var(--ease);
+}
+.request__fsbtn:hover {
+  border-color: var(--bridge-orange);
+}
+.request__fsbtn:focus-visible {
+  outline: 2px solid var(--bridge-orange);
+  outline-offset: 2px;
+}
+
+/* Pill flutuante para reabrir o painel colapsado ("‹ Solicitar"). */
+.request__reopen {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  box-shadow: var(--sh-pop);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 140ms var(--ease);
+}
+.request__reopen:hover {
+  border-color: var(--bridge-orange);
+}
+.request__reopen:focus-visible {
+  outline: 2px solid var(--bridge-orange);
+  outline-offset: 2px;
+}
+.request__reopen svg {
+  color: var(--muted);
+}
+
 /* ---- Painel flutuante ---- */
 .request__panel {
   position: absolute;
@@ -34,6 +122,9 @@
   max-width: calc(100% - 32px);
   max-height: calc(100% - 32px);
   overflow-y: auto;
+  /* Rolagem mantida, barra visual oculta (T-PF-S8). */
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* Edge legado */
   display: grid;
   gap: 14px;
   padding: 18px;
@@ -43,47 +134,324 @@
   border-radius: 16px;
   box-shadow: var(--sh-pop);
 }
+/* Chrome/Safari/Edge Chromium: esconde a barra sem desabilitar o scroll. */
+.request__panel::-webkit-scrollbar {
+  display: none;
+}
 
+/* ---- Cabeçalho: headline + subtítulo (T-PF-S1) ---- */
 .request__head {
+  display: grid;
+  gap: 4px;
+}
+/* Linha do título + botão de colapsar o painel (T-PF-S5). */
+.request__head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.request__collapse {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -2px -4px 0 0;
+  border-radius: var(--r-ctrl);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background 140ms var(--ease),
+    color 140ms var(--ease);
+}
+.request__collapse:hover {
+  background: var(--track);
+  color: var(--ink);
+}
+.request__collapse:focus-visible {
+  outline: 2px solid var(--bridge-orange);
+  outline-offset: 2px;
+}
+.request__title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.request__sub {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--body2);
+}
+
+/* ---- Stepper visual: Rota → Passageiro → Confirmar (T-PF-S1) ----
+   Namespace próprio (.rstep*): o /acompanhar (Track.css) já usa .stepper*
+   como stepper VERTICAL e o CSS é bundlado global — reusar colidiria. */
+.rstep {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rstep__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.rstep__badge {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--track);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  flex: none;
+}
+.rstep__label {
+  font-weight: 600;
+  color: var(--muted2);
+}
+.rstep__sep {
+  color: var(--muted2);
+  flex: none;
+}
+/* Ativo: badge laranja + rótulo escuro (alto contraste, cor não-isolada). */
+.rstep__item[data-state='active'] .rstep__badge {
+  background: var(--bridge-orange);
+  color: #fff;
+}
+.rstep__item[data-state='active'] .rstep__label {
+  color: var(--ink);
+}
+/* Concluído: badge verde com check + rótulo escuro. */
+.rstep__item[data-state='done'] .rstep__badge {
+  background: var(--success);
+  color: #fff;
+}
+.rstep__item[data-state='done'] .rstep__label {
+  color: var(--ink);
+}
+
+/* ---- Card de disponibilidade + pipeline de federação (T-PF-S3) ---- */
+.avail {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--r-card);
+  background: var(--input);
+  border: 1px solid var(--border);
+}
+.avail__row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
-
-.request__drivers {
+.avail__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.avail__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--success);
+}
+.avail[data-status='degraded'] .avail__dot {
+  background: var(--amber);
+}
+.avail[data-status='down'] .avail__dot {
+  background: var(--danger);
+}
+.avail__count {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
-  background: var(--tint);
-  color: var(--bridge-orange);
+  font-size: 13px;
+  color: var(--body2);
+}
+.avail__count svg {
+  color: var(--muted);
+}
+.avail__count strong {
+  color: var(--ink);
+}
+
+/* Previsão de atendimento: cor sempre no ícone + texto legível (AA). */
+.avail__forecast {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 13px;
   font-weight: 600;
+  color: var(--body2);
+}
+.avail__forecast svg {
+  flex: none;
+  color: var(--success);
+}
+.avail__forecast[data-delegate='true'] svg {
+  color: var(--amber);
 }
 
-.request__warn {
+/* Pipeline encadeada Local → Core → Parceira (transparência do mecanismo). */
+.avail__pipe {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.avail__seg {
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted2);
+}
+.avail__seg[data-active='true'] {
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--bridge-orange) 30%, var(--border));
+  color: #9a2e12;
+}
+.avail__arrow {
+  color: var(--muted2);
+  flex: none;
+}
+
+/* ---- Seções (Rota / Passageiro) ---- */
+.request__section {
+  display: grid;
+  gap: 12px;
+}
+
+/* Campos de rota (Origem/Destino) + botão de inverter ancorado entre eles. */
+.request__route-fields {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+
+/* Botão inverter origem ↔ destino: círculo ancorado à direita, centrado no vão
+   entre os dois campos (padrão Maps/Uber) — claramente acionável, não solto. */
+.request__swap {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: var(--sh-1);
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    box-shadow 140ms var(--ease);
+}
+.request__swap:hover {
+  border-color: var(--bridge-orange);
+  color: var(--bridge-orange);
+  box-shadow: var(--sh-pop);
+}
+.request__swap:focus-visible {
+  outline: 2px solid var(--bridge-orange);
+  outline-offset: 2px;
+}
+.request__section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* Card cinza explicativo: único lugar que informa a seleção pelo mapa (S2 rev). */
+.request__maphint {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--r-ctrl);
-  background: color-mix(in srgb, var(--amber) 12%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--amber) 40%, var(--border));
-  color: var(--amber);
-  font-size: 13px;
+  border-radius: var(--r-card);
+  background: var(--track);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
   line-height: 1.45;
+  color: var(--body2);
 }
-.request__warn svg {
+.request__maphint svg {
   flex: none;
   margin-top: 1px;
+  color: var(--muted);
 }
 
-.request__hint {
-  font-size: 13px;
-  line-height: 1.45;
+/* ---- Distância + ETA da rota real (T-PF-S7) ---- */
+.request__route {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--bridge-orange) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--bridge-orange) 30%, var(--border));
+  font-size: 14px;
+  color: var(--ink);
+  animation: request-route-in 220ms var(--ease);
+}
+@keyframes request-route-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .request__route {
+    animation: none;
+  }
+}
+.request__route svg {
+  flex: none;
+  color: var(--bridge-orange);
+}
+.request__route strong {
+  font-weight: 700;
+}
+/* Estado de estimativa (fallback reto, sem OSRM): tom neutro. */
+.request__route[data-estimated='true'] {
+  background: var(--track);
+  border-color: var(--border);
+}
+.request__route[data-estimated='true'] svg {
   color: var(--muted);
+}
+.request__route-est {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 /* ---- Campos de passageiro ---- */
@@ -94,9 +462,7 @@
 .request__flabel {
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--body2);
 }
 .request__flabel span[aria-hidden] {
   color: var(--bridge-orange);

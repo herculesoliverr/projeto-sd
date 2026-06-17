@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, Building2 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { Ride } from '@ridefleet/shared';
-import { delegationInfo } from '../../lib/labels';
+import { SERVICE_LABELS, delegationInfo, serviceLabel } from '../../lib/labels';
 
 type FleetTagProps = {
   /** Corrida (ou parte dela) — `delegatedFromService`/`delegatedToService` decidem a marca. */
@@ -25,8 +25,14 @@ const KIND_ICON = {
 export function FleetTag({ ride }: FleetTagProps) {
   const info = delegationInfo(ride);
   const Icon = KIND_ICON[info.kind];
+  // Slug de serviço NUNCA cru (§0.5): estados internos (`core-pending`) usam o
+  // rótulo PT-BR sozinho; serviços reais ganham o prefixo "Delegada ·".
   const text =
-    info.kind === 'local' ? 'Frota local RideBridge' : `Delegada · ${info.service ?? 'parceiro'}`;
+    info.kind === 'local'
+      ? 'Frota local RideBridge'
+      : info.service && SERVICE_LABELS[info.service]
+        ? SERVICE_LABELS[info.service]
+        : `Delegada · ${info.service ? serviceLabel(info.service) : 'parceiro'}`;
 
   return (
     <span
