@@ -24,6 +24,12 @@ type CoreRegistrationResponse = {
 
 type CoreRideInput = {
   passengerId: string;
+  /**
+   * GAP-1: nome do passageiro. `RideRequest.required` do contrato do Core
+   * inclui `passengerName` (minLength 1 — spec/api/openapi.yaml:786). Vem da
+   * relação Prisma `Ride.passenger.name`, fornecida pelo caller.
+   */
+  passengerName?: string;
   origin: unknown;
   destination: unknown;
 };
@@ -146,6 +152,13 @@ export class CoreClientService implements OnModuleInit {
       const payload = {
         originServiceId: this.env.SERVICE_ID,
         passengerId: rideData.passengerId,
+        // GAP-1: contrato exige `passengerName` não-vazio. Usa o nome do
+        // passageiro; cai no `passengerId` se ausente, garantindo minLength 1.
+        passengerName:
+          typeof rideData.passengerName === 'string' &&
+          rideData.passengerName.trim().length > 0
+            ? rideData.passengerName.trim()
+            : rideData.passengerId,
         origin: this.toCoreLocation(rideData.origin),
         destination: this.toCoreLocation(rideData.destination),
         logicalTimestamp: this.lamport.tick(),

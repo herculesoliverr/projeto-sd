@@ -101,6 +101,33 @@ describe('CoreClientService consumer contract', () => {
     expect(lamport.getClock()).toBe(9);
   });
 
+  // GAP-1: o contrato do Core (RideRequest.required inclui `passengerName`,
+  // minLength 1 — spec/api/openapi.yaml:786) exige o nome do passageiro no
+  // POST /api/v1/rides. O cliente deve conformar ao contrato e ser
+  // forward-compatible com um Core estrito (v0.4.1), mesmo que o Core vivo
+  // (v0.4.0) ainda aceite o payload sem o campo.
+  it('includes a non-empty passengerName in the auction payload (GAP-1)', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ rideUuid: 'core-ride-1', logicalTimestamp: 8 }),
+    );
+
+    await service.requestAuction('local-ride-1', {
+      passengerId: 'passenger-1',
+      passengerName: 'João da Silva',
+      origin: { lat: -18.57, lng: -46.51, label: 'Origem' },
+      destination: { lat: -18.59, lng: -46.5, label: 'Destino' },
+    });
+
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as {
+      passengerName?: unknown;
+    };
+    expect(typeof body.passengerName).toBe('string');
+    expect((body.passengerName as string).length).toBeGreaterThan(0);
+    expect(body.passengerName).toBe('João da Silva');
+  });
+
   it('acquires and releases the distributed lock through the Core', async () => {
     await register();
     fetchMock.mockResolvedValueOnce(jsonResponse({ acquired: true }));
