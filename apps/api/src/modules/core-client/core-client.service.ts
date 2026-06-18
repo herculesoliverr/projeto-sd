@@ -37,6 +37,19 @@ type CoreStatusResponse = {
   logicalTimestamp: number | string;
 };
 
+/**
+ * Snapshot lido de `GET /api/v1/rides/{uuid}/status` (espelha o schema
+ * `RideStatus` do contrato do Core). `assignedServiceId` é o grupo vencedor
+ * após o leilão (null enquanto em `request`); `state` é o estado da saga.
+ */
+export type CoreRideStatus = {
+  state: string;
+  assignedServiceId: string | null;
+  lockHeldBy: string | null;
+  lockExpiresAt: string | null;
+  logicalTimestamp: number | string;
+};
+
 @Injectable()
 export class CoreClientService implements OnModuleInit {
   private readonly logger = new Logger(CoreClientService.name);
@@ -248,6 +261,45 @@ export class CoreClientService implements OnModuleInit {
     } catch (error) {
       this.logger.error(`Error releasing lock for ride ${rideUuid}`, error);
       return false;
+    }
+  }
+
+  /**
+   * Lê o estado atual de uma corrida no Core (`GET /rides/{uuid}/status`).
+   * Leitura idempotente: NÃO faz `tick` (não é evento local), só `update` do
+   * relógio de Lamport com o timestamp recebido. Degrada via circuit breaker
+   * como os demais callouts — devolve `undefined` em falha/timeout/erro HTTP,
+   * para o chamador (polling do GAP-2) tolerar o Core indisponível.
+   */
+  async getRideStatus(rideUuid: string): Promise<CoreRideStatus | undefined> {
+    if (!(await this.ensureRegistered())) return;
+
+    try {
+      return await this.breaker.execute(async () => {
+        const response = await this.fetchCore(
+          `/api/v1/rides/${rideUuid}/status`,
+          {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-API-Key': this.apiKey as string,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(
+            `Failed to read status for ride ${rideUuid}: ${response.status} ${JSON.stringify(errorData)}`,
+          );
+        }
+
+        const data = (await response.json()) as CoreRideStatus;
+        this.lamport.update(data.logicalTimestamp);
+        return data;
+      });
+    } catch (error) {
+      this.logger.error(`Error reading status for ride ${rideUuid}`, error);
     }
   }
 
