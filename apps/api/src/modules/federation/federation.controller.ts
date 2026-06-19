@@ -1,8 +1,9 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Param } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import {
   CircuitBreakerSnapshotResponse,
   DelegationAttemptResponse,
+  RideCausalAuditResponse,
 } from '../../common/swagger/api-models';
 import { FederationService } from './federation.service';
 
@@ -36,6 +37,18 @@ export class FederationController {
   @ApiOkResponse({ type: [CircuitBreakerSnapshotResponse] })
   getBreakers() {
     return this.federation.getBreakers();
+  }
+
+  @Get('rides/:uuid/audit')
+  @ApiOperation({
+    summary: 'Cross-service causal log of a ride (§7 / REQ 5 / GAP-4)',
+    description:
+      "The Core's `/audit` happened-before for a ride — now CONSUMED by the client (closing GAP-4, where it was BLOCKED_BY_CORE) — MERGED with this node's locally-owned `RideEvent` timeline for side-by-side comparison. `coreEvents` is the Core's cross-service Lamport-ordered log; `localEvents`/`localStatus` is our slice, present only when the Core `rideUuid` correlates to a local ride (delegated-in rides). `coreAvailable=false` means the Core was unreachable (breaker open / down) — the local view still renders.",
+  })
+  @ApiParam({ name: 'uuid', description: 'The Core ride UUID.', format: 'uuid' })
+  @ApiOkResponse({ type: RideCausalAuditResponse })
+  getRideAudit(@Param('uuid') uuid: string) {
+    return this.federation.getRideAudit(uuid);
   }
 
   // Locks (§7.4) are enforced during assignment, but intentionally not exposed.

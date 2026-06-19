@@ -177,4 +177,53 @@ describe('CoreClientService consumer contract', () => {
     ).resolves.toBeUndefined();
     expect(requestSignal?.aborted).toBe(true);
   });
+
+  // GAP-4: the client now CONSUMES the Core's cross-service causal log
+  // (`GET /api/v1/rides/{uuid}/audit`, REQ 5). Mirrors the getRideStatus posture
+  // (breaker + lamport.update + graceful degrade to undefined on failure).
+  it('fetches the causal audit log through the authenticated Core route', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        rideUuid: 'core-ride-1',
+        events: [
+          { eventType: 'ride_created', serviceId: 'group-17', logicalTimestamp: 5 },
+          {
+            eventType: 'state_transition',
+            serviceId: 'group-17b',
+            logicalTimestamp: 9,
+            payload: { clientLogicalTimestamp: 8, toState: 'confirm' },
+          },
+        ],
+      }),
+    );
+
+    const events = await service.getRideAudit('core-ride-1');
+
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe('http://core.example.com/api/v1/rides/core-ride-1/audit');
+    expect(init.method).toBe('GET');
+    expect(init.headers).toMatchObject({ 'X-API-Key': 'core-api-key' });
+    expect(events).toHaveLength(2);
+    expect(events?.[0]).toMatchObject({ eventType: 'ride_created', serviceId: 'group-17', logicalTimestamp: 5 });
+    expect(events?.[1]).toMatchObject({ eventType: 'state_transition', serviceId: 'group-17b', logicalTimestamp: 9 });
+    // Observing the Core's causal log advances our Lamport clock to max(seen)+1 = 9+1 = 10.
+    expect(lamport.getClock()).toBe(10);
+  });
+
+  it('degrades to undefined on Core failure (e.g. 503) without throwing', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: 'CIRCUIT_BREAKER_OPEN', message: 'bloqueado' }, 503),
+    );
+
+    await expect(service.getRideAudit('core-ride-503')).resolves.toBeUndefined();
+  });
+
+  it('degrades to undefined when the ride is unknown (404) without throwing', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'not_found' }, 404));
+
+    await expect(service.getRideAudit('core-ride-missing')).resolves.toBeUndefined();
+  });
 });

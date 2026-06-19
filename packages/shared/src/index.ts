@@ -180,3 +180,44 @@ export type DelegationAttemptView = {
   createdAt: string;
   updatedAt: string;
 };
+
+/**
+ * One event of the Core's CROSS-SERVICE causal log (`GET /api/v1/rides/{uuid}/audit`,
+ * REQ 5 / GAP-4). The Core stamps every audited event with a Lamport `logicalTimestamp`
+ * from its global clock (`max(local, received)+1`); reading this log is how a node
+ * reconstructs the distributed `happened-before` across the federation. `serviceId` is
+ * the originator/winner/`core` mediator that produced the event.
+ */
+export type CoreAuditEvent = {
+  eventType: string;
+  serviceId: string;
+  logicalTimestamp: number;
+  /** ISO wall-clock (informativo; a ordenação causal usa `logicalTimestamp`). */
+  wallClockTime?: string | null;
+  /**
+   * Event payload. For `state_transition`, includes `clientLogicalTimestamp` — the LOCAL
+   * clock the emitting service sent — so the causal log can be compared against a node's
+   * own timeline (the Lamport receive rule `recorded >= clientLogicalTimestamp + 1`).
+   */
+  payload?: Record<string, unknown> | null;
+};
+
+/**
+ * The Core's causal log for a ride, MERGED with our locally-owned timeline (REQ 5 / GAP-4).
+ * Closes the gap where the client never consumed `/audit`: the Federation panel can now show
+ * the cross-service `happened-before` (`coreEvents`) alongside what THIS node recorded
+ * (`localEvents`/`localStatus`). The local slice is only present when we can correlate the
+ * Core `rideUuid` to a local ride (delegated-IN rides persist with `id === rideUuid`);
+ * for delegated-OUT rides we never minted the uuid, so `localEvents` is empty (honest).
+ */
+export type RideCausalAuditView = {
+  rideUuid: string;
+  /** Core's cross-service causal log, ordered by `logicalTimestamp`. `[]` if unavailable. */
+  coreEvents: CoreAuditEvent[];
+  /** `true` if the Core's `/audit` was successfully consumed (breaker closed + ride known). */
+  coreAvailable: boolean;
+  /** Our local ride timeline (`RideEvent`s) when correlatable; `[]` otherwise. */
+  localEvents: RideEvent[];
+  /** Our local ride status for context; `null` when we hold no local ride for this uuid. */
+  localStatus?: RideStatus | null;
+};
