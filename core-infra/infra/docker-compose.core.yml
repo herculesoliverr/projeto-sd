@@ -1,7 +1,8 @@
-# Core lean compose para CI (T-CORE-51).
-# Usa a imagem pública ghcr.io/herculesoliverr/ridefleet-core:v0.4.0.
-# Para republicar a imagem: cd core-infra && docker build -t ghcr.io/herculesoliverr/ridefleet-core:v0.4.0 -f app/Dockerfile --target base . && docker push ghcr.io/herculesoliverr/ridefleet-core:v0.4.0
+# Core lean compose para CI (T-CORE-51 — Opção A: source bundlado em core-infra/).
+# Elimina a necessidade de acesso ao repo Matt1211/ridefleet-core-sin142 em CI:
+# constrói a imagem do Core a partir do source copiado para core-infra/app/.
 # Sem prometheus/grafana (não usados pelos testes).
+# TEMPORÁRIO: remover core-infra/app/ antes de subir para produção.
 
 version: "3.9"
 
@@ -42,7 +43,10 @@ services:
       - ridefleet-net
 
   core:
-    image: ghcr.io/herculesoliverr/ridefleet-core:v0.4.0
+    build:
+      context: ..
+      dockerfile: app/Dockerfile
+      target: base
     container_name: ridefleet-core
     restart: on-failure
     ports:
