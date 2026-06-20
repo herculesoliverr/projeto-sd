@@ -3,6 +3,7 @@ import { parseEnv } from '@ridefleet/config';
 import {
   type CircuitBreakerSnapshot,
   type CircuitBreakerState,
+  type CoreAuditEvent,
   type CoreDelegationProposal,
 } from '@ridefleet/shared';
 import { MetricsService } from '../observability/metrics.service';
@@ -290,6 +291,53 @@ export class CoreClientService implements OnModuleInit {
         `Error notifying status ${newState} for ride ${rideUuid}`,
         error,
       );
+    }
+  }
+
+  /**
+   * Consume the Core's CROSS-SERVICE causal log for a ride (REQ 5 / GAP-4). Until now the
+   * client never read `GET /api/v1/rides/{uuid}/audit`, so the Federation panel could not
+   * show the distributed `happened-before` (proposals/winner stayed BLOCKED_BY_CORE). Same
+   * posture as the other outbound calls: guarded by the Core breaker, updates our Lamport
+   * clock to `max(local, highest observed)+1` (observing the log is a receive event), and
+   * degrades to `undefined` on failure (breaker open, 404, network) — never throws into the
+   * read path. Returns the events ordered by `logicalTimestamp` as the Core sends them.
+   */
+  async getRideAudit(rideUuid: string): Promise<CoreAuditEvent[] | undefined> {
+    if (!(await this.ensureRegistered())) return undefined;
+
+    try {
+      return await this.breaker.execute(async () => {
+        const response = await this.fetchCore(`/api/v1/rides/${rideUuid}/audit`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': this.apiKey as string,
+          },
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(
+            `Failed to fetch audit for ride ${rideUuid}: ${response.status} ${JSON.stringify(errorData)}`,
+          );
+        }
+
+        const data = (await response.json()) as { events?: CoreAuditEvent[] };
+        const events = Array.isArray(data.events) ? data.events : [];
+        // Observing the Core's causal log advances our clock past the highest timestamp
+        // we saw (Lamport receive rule). Guard non-finite/empty so a malformed log can't
+        // corrupt the clock (LamportClockService.update already coerces, but stay explicit).
+        const maxTs = events.reduce(
+          (max, event) => Math.max(max, Number(event.logicalTimestamp) || 0),
+          0,
+        );
+        if (maxTs > 0) this.lamport.update(maxTs);
+        return events;
+      });
+    } catch (error) {
+      this.logger.error(`Error fetching audit for ride ${rideUuid}`, error);
+      return undefined;
     }
   }
 
