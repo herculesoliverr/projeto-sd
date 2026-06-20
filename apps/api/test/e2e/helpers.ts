@@ -48,7 +48,7 @@ export async function assertApiUp(): Promise<void> {
     throw new Error(
       `API E2E indisponível em ${BASE_URL}. Suba a stack (§18.1):\n` +
         `  docker compose -f infra/compose/docker-compose.yml up -d postgres redis\n` +
-        `  pnpm --filter @ridefleet/api db:push  (DATABASE_URL local)\n` +
+        `  pnpm --filter @ridefleet/api db:deploy  (DATABASE_URL local)\n` +
         `  (cd apps/api && node dist/main.js)\n` +
         `Erro original: ${(err as Error).message}`,
     );

@@ -12,8 +12,8 @@
 # 1. Subir o ambiente completo (Postgres, Redis, API, Web, Grafana, Prometheus)
 docker compose -f infra/compose/docker-compose.yml up -d
 
-# 2. Aplicar schema do banco
-pnpm --filter @ridefleet/api db:push
+# 2. Aplicar migrations do banco
+pnpm --filter @ridefleet/api db:deploy
 
 # 3. Seed de dados para demo
 node scripts/seed-demo.mjs

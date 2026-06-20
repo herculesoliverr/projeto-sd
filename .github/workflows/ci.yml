@@ -117,7 +117,7 @@ jobs:
         run: pnpm test
 
       - name: Setup Database
-        run: pnpm --filter @ridefleet/api db:push
+        run: pnpm --filter @ridefleet/api db:deploy
         env:
           DATABASE_URL: postgresql://ridefleet:ridefleet@localhost:5432/ridefleet_test
 
