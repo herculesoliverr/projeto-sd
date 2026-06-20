@@ -361,3 +361,60 @@ export class DelegationAttemptResponse {
   @ApiProperty({ format: 'date-time' })
   declare updatedAt: string;
 }
+
+export class CoreAuditEventModel {
+  @ApiProperty({ example: 'state_transition' })
+  declare eventType: string;
+
+  @ApiProperty({
+    example: 'group-17b',
+    description: 'Originator / winner / `core` mediator that produced the event.',
+  })
+  declare serviceId: string;
+
+  @ApiProperty({
+    example: 13,
+    description: "The Core's Lamport clock for this event (global, `max(local,received)+1`).",
+  })
+  declare logicalTimestamp: number;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
+  declare wallClockTime?: string | null;
+
+  @ApiPropertyOptional({
+    type: Object,
+    nullable: true,
+    description: 'Event payload; for `state_transition` includes `clientLogicalTimestamp`.',
+  })
+  declare payload?: Record<string, unknown> | null;
+}
+
+export class RideCausalAuditResponse {
+  @ApiProperty({ format: 'uuid' })
+  declare rideUuid: string;
+
+  @ApiProperty({
+    type: [CoreAuditEventModel],
+    description: "The Core's cross-service causal log, Lamport-ordered. `[]` if unavailable.",
+  })
+  declare coreEvents: CoreAuditEventModel[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Whether the Core `/audit` was consumed (breaker closed + ride known).',
+  })
+  declare coreAvailable: boolean;
+
+  @ApiProperty({
+    type: [RideEventResponse],
+    description: 'Our locally-owned ride timeline; `[]` when the uuid is not correlatable.',
+  })
+  declare localEvents: RideEventResponse[];
+
+  @ApiPropertyOptional({
+    enum: RideStatus,
+    nullable: true,
+    description: 'Our local ride status for context; `null` when we hold no local ride.',
+  })
+  declare localStatus?: RideStatus | null;
+}

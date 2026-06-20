@@ -101,6 +101,33 @@ describe('CoreClientService consumer contract', () => {
     expect(lamport.getClock()).toBe(9);
   });
 
+  // GAP-1: o contrato do Core (RideRequest.required inclui `passengerName`,
+  // minLength 1 — spec/api/openapi.yaml:786) exige o nome do passageiro no
+  // POST /api/v1/rides. O cliente deve conformar ao contrato e ser
+  // forward-compatible com um Core estrito (v0.4.1), mesmo que o Core vivo
+  // (v0.4.0) ainda aceite o payload sem o campo.
+  it('includes a non-empty passengerName in the auction payload (GAP-1)', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ rideUuid: 'core-ride-1', logicalTimestamp: 8 }),
+    );
+
+    await service.requestAuction('local-ride-1', {
+      passengerId: 'passenger-1',
+      passengerName: 'João da Silva',
+      origin: { lat: -18.57, lng: -46.51, label: 'Origem' },
+      destination: { lat: -18.59, lng: -46.5, label: 'Destino' },
+    });
+
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as {
+      passengerName?: unknown;
+    };
+    expect(typeof body.passengerName).toBe('string');
+    expect((body.passengerName as string).length).toBeGreaterThan(0);
+    expect(body.passengerName).toBe('João da Silva');
+  });
+
   it('acquires and releases the distributed lock through the Core', async () => {
     await register();
     fetchMock.mockResolvedValueOnce(jsonResponse({ acquired: true }));
@@ -131,6 +158,24 @@ describe('CoreClientService consumer contract', () => {
     });
   });
 
+  it('acquires the lock with the caller-provided TTL (GAP-3: preserve 60s Core lock)', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ acquired: true }));
+
+    await expect(service.acquireLock('ride-1', 60)).resolves.toBe(true);
+
+    const [lockUrl, lockInit] = fetchMock.mock.calls[1] as [
+      string,
+      RequestInit,
+    ];
+    expect(lockUrl).toBe('http://core.example.com/api/v1/locks/ride-1');
+    expect(lockInit.method).toBe('POST');
+    expect(JSON.parse(lockInit.body as string)).toEqual({
+      serviceId: 'group-17',
+      ttlSeconds: 60,
+    });
+  });
+
   it('notifies ride status using the authenticated Core route', async () => {
     await register();
     fetchMock.mockResolvedValueOnce(jsonResponse({ logicalTimestamp: 12 }));
@@ -147,6 +192,39 @@ describe('CoreClientService consumer contract', () => {
       logicalTimestamp: 1,
     });
     expect(lamport.getClock()).toBe(13);
+  });
+
+  it('reads ride status from the authenticated Core route', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        state: 'match',
+        assignedServiceId: 'group-17b',
+        lockHeldBy: 'group-17b',
+        lockExpiresAt: '2026-06-18T00:00:00Z',
+        logicalTimestamp: 14,
+      }),
+    );
+
+    await expect(service.getRideStatus('core-ride-1')).resolves.toMatchObject({
+      state: 'match',
+      assignedServiceId: 'group-17b',
+    });
+
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe('http://core.example.com/api/v1/rides/core-ride-1/status');
+    expect(init.method).toBe('GET');
+    expect(init.headers).toMatchObject({ 'X-API-Key': 'core-api-key' });
+    // A read only ADVANCES the Lamport clock from the received timestamp
+    // (max(local, received)+1); it does not tick a fresh local event.
+    expect(lamport.getClock()).toBe(15);
+  });
+
+  it('returns undefined when the Core status read fails', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'not found' }, 404));
+
+    await expect(service.getRideStatus('missing-ride')).resolves.toBeUndefined();
   });
 
   it('aborts a Core request after the configured HTTP timeout', async () => {
@@ -205,5 +283,54 @@ describe('CoreClientService consumer contract', () => {
       );
       await expect(service.acquireLock(`ride-503-${i}`)).resolves.toBe(false);
     }
+  });
+
+  // GAP-4: the client now CONSUMES the Core's cross-service causal log
+  // (`GET /api/v1/rides/{uuid}/audit`, REQ 5). Mirrors the getRideStatus posture
+  // (breaker + lamport.update + graceful degrade to undefined on failure).
+  it('fetches the causal audit log through the authenticated Core route', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        rideUuid: 'core-ride-1',
+        events: [
+          { eventType: 'ride_created', serviceId: 'group-17', logicalTimestamp: 5 },
+          {
+            eventType: 'state_transition',
+            serviceId: 'group-17b',
+            logicalTimestamp: 9,
+            payload: { clientLogicalTimestamp: 8, toState: 'confirm' },
+          },
+        ],
+      }),
+    );
+
+    const events = await service.getRideAudit('core-ride-1');
+
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe('http://core.example.com/api/v1/rides/core-ride-1/audit');
+    expect(init.method).toBe('GET');
+    expect(init.headers).toMatchObject({ 'X-API-Key': 'core-api-key' });
+    expect(events).toHaveLength(2);
+    expect(events?.[0]).toMatchObject({ eventType: 'ride_created', serviceId: 'group-17', logicalTimestamp: 5 });
+    expect(events?.[1]).toMatchObject({ eventType: 'state_transition', serviceId: 'group-17b', logicalTimestamp: 9 });
+    // Observing the Core's causal log advances our Lamport clock to max(seen)+1 = 9+1 = 10.
+    expect(lamport.getClock()).toBe(10);
+  });
+
+  it('degrades to undefined on Core failure (e.g. 503) without throwing', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: 'CIRCUIT_BREAKER_OPEN', message: 'bloqueado' }, 503),
+    );
+
+    await expect(service.getRideAudit('core-ride-503')).resolves.toBeUndefined();
+  });
+
+  it('degrades to undefined when the ride is unknown (404) without throwing', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'not_found' }, 404));
+
+    await expect(service.getRideAudit('core-ride-missing')).resolves.toBeUndefined();
   });
 });
