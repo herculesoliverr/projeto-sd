@@ -131,6 +131,24 @@ describe('CoreClientService consumer contract', () => {
     });
   });
 
+  it('acquires the lock with the caller-provided TTL (GAP-3: preserve 60s Core lock)', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ acquired: true }));
+
+    await expect(service.acquireLock('ride-1', 60)).resolves.toBe(true);
+
+    const [lockUrl, lockInit] = fetchMock.mock.calls[1] as [
+      string,
+      RequestInit,
+    ];
+    expect(lockUrl).toBe('http://core.example.com/api/v1/locks/ride-1');
+    expect(lockInit.method).toBe('POST');
+    expect(JSON.parse(lockInit.body as string)).toEqual({
+      serviceId: 'group-17',
+      ttlSeconds: 60,
+    });
+  });
+
   it('notifies ride status using the authenticated Core route', async () => {
     await register();
     fetchMock.mockResolvedValueOnce(jsonResponse({ logicalTimestamp: 12 }));

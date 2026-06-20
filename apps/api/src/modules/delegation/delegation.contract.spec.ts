@@ -69,7 +69,7 @@ describe('DelegationController provider contract', () => {
       }),
     ).resolves.toEqual({ status: 'accepted' });
 
-    expect(core.acquireLock).toHaveBeenCalledWith('ride-1');
+    expect(core.acquireLock).toHaveBeenCalledWith('ride-1', 60);
     expect(rides.receiveDelegatedRide).toHaveBeenCalledWith(
       expect.objectContaining({
         rideId: 'ride-1',

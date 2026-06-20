@@ -185,7 +185,7 @@ export class CoreClientService implements OnModuleInit {
     }
   }
 
-  async acquireLock(rideUuid: string): Promise<boolean> {
+  async acquireLock(rideUuid: string, ttlSeconds = 30): Promise<boolean> {
     if (!(await this.ensureRegistered())) return false;
 
     try {
@@ -198,7 +198,7 @@ export class CoreClientService implements OnModuleInit {
           },
           body: JSON.stringify({
             serviceId: this.env.SERVICE_ID,
-            ttlSeconds: 30,
+            ttlSeconds,
           }),
         });
 

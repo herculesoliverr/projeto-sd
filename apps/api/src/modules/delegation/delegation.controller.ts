@@ -127,7 +127,10 @@ export class DelegationController {
       motivo: 'core-assignment',
     });
 
-    const lockAcquired = await this.core.acquireLock(rideUuid);
+    // GAP-3: the Core hands the auction winner a 60s lock. Reaffirm ownership
+    // with the same TTL so we don't shrink it to the 30s default and risk the
+    // lock expiring mid-saga (confirm → in_transit → complete).
+    const lockAcquired = await this.core.acquireLock(rideUuid, 60);
     if (!lockAcquired) {
       this.logger.warn('incoming ride assignment rejected', {
         evento: 'ride_incoming_assignment_rejected',
