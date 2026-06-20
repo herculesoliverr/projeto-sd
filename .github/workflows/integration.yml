@@ -6,12 +6,9 @@ name: Integration (Core)
 # Roda sob demanda (workflow_dispatch) e como nightly (schedule).
 #
 # Pré-requisitos (ver docs/runbook.md "CI de integração"):
-#   - Secret `CORE_REPO_TOKEN`: PAT com leitura no repo do Core
-#     (Matt1211/ridefleet-core-sin142, owner distinto → o GITHUB_TOKEN não basta).
-#   - A imagem `ridefleet-api-fixed:int` precisa conter os gap-fixes (GAP-1/2/3/4).
-#     Enquanto os PRs de GAP não entrarem na main, o `docker build` desta branch NÃO
-#     os inclui → este job só fica 100% verde DEPOIS do merge dos GAPs (ou buildando
-#     de uma branch com os 4 fixes mesclados). Ver §10.2 da spec.
+#   - Imagem pública ghcr.io/herculesoliverr/ridefleet-core:v0.4.0 publicada no GHCR.
+#     Nenhum secret de repo externo é necessário (Opção A — core-infra bundlado).
+#     Ver core-infra/infra/docker-compose.core.yml para instruções de republicação.
 on:
   workflow_dispatch:
   schedule:
@@ -24,13 +21,6 @@ jobs:
     steps:
       - name: Checkout (cliente)
         uses: actions/checkout@v4
-
-      - name: Checkout (Core)
-        uses: actions/checkout@v4
-        with:
-          repository: Matt1211/ridefleet-core-sin142
-          token: ${{ secrets.CORE_REPO_TOKEN }}
-          path: ridefleet-core
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -51,7 +41,7 @@ jobs:
 
       - name: Run integration suite (Core + overlay)
         env:
-          CORE_DIR: ridefleet-core
+          CORE_DIR: core-infra
           CORE_BASE_URL: http://localhost:8080
           ARTIFACTS_DIR: artifacts
         run: bash scripts/ci-integration.sh

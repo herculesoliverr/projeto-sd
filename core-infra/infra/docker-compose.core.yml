@@ -1,0 +1,81 @@
+# Core lean compose para CI (T-CORE-51 — Opção A: imagem pré-publicada no GHCR).
+# Elimina a necessidade de acesso ao repo Matt1211/ridefleet-core-sin142 em CI:
+# usa `image:` em vez de `build:`, sem prometheus/grafana (não usados pelos testes).
+#
+# Para republicar a imagem após atualização do Core (v0.4.0 é a versão atual/imutável):
+#   cd <local-ridefleet-core>
+#   gh auth token | docker login ghcr.io -u herculesoliverr --password-stdin
+#   docker build -t ghcr.io/herculesoliverr/ridefleet-core:v0.4.0 -f app/Dockerfile --target base .
+#   docker push ghcr.io/herculesoliverr/ridefleet-core:v0.4.0
+#   # Tornar o package público em: github.com/herculesoliverr → Packages → ridefleet-core → Settings
+
+version: "3.9"
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    container_name: ridefleet-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ridefleet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secret}
+      POSTGRES_DB: ridefleet_core
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ridefleet -d ridefleet_core"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - ridefleet-db-data:/var/lib/postgresql/data
+    networks:
+      - ridefleet-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: ridefleet-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-ridefleet}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ridefleet}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ridefleet-net
+
+  core:
+    image: ghcr.io/herculesoliverr/ridefleet-core:v0.4.0
+    container_name: ridefleet-core
+    restart: on-failure
+    ports:
+      - "8080:8080"
+    environment:
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-ridefleet}:${RABBITMQ_PASSWORD:-ridefleet}@rabbitmq:5672/
+      - RABBITMQ_EXCHANGE=${RABBITMQ_EXCHANGE:-ridefleet.core.events}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-ridefleet}:${POSTGRES_PASSWORD:-secret}@db:5432/ridefleet_core
+      - CORE_ENV=${CORE_ENV:-development}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/api/v1/health',timeout=3).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - ridefleet-net
+
+networks:
+  ridefleet-net:
+    name: ridefleet-net
+    driver: bridge
+
+volumes:
+  ridefleet-db-data:
