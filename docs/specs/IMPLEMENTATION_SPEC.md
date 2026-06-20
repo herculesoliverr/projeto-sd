@@ -92,7 +92,7 @@ projeto-sd/
 ### 2.3 Apps existentes
 
 - **`apps/api`** — API NestJS com 9 módulos (ver Seção 7). Compila via `prisma generate` + `tsc -p tsconfig.build.json`.
-- **`apps/web`** — SPA React 19 com Vite 6, rotas reais (`/`, `/solicitar`, `/acompanhar`, `/historico`, `/federacao`), mapa Leaflet/OSM, WebSocket com fallback para polling e design system RideBridge.
+- **`apps/web`** — SPA React 19 com Vite 6, rotas reais (`/`, `/solicitar`, `/acompanhar`, `/historico`, `/federacao`), mapa Mapbox GL (`react-map-gl` v8), geocodificação Nominatim, roteamento OSRM, WebSocket com fallback para polling e design system RideBridge.
 
 ### 2.4 Packages compartilhados
 
@@ -149,7 +149,7 @@ Worker registrado em `InboundRideProcessor` consome `ride-inbound` e chama `Ride
 Front-end RideBridge em React 19 com:
 
 - Shell roteado em `routes.tsx` e estado global em `RideContext` (`activeRide`, `rides`, `drivers`, `health`, `connection`).
-- Tela **Solicitar** com mapa Leaflet/OpenStreetMap, pinos A/B, campos de endereço, passageiro/telefone e pré-aviso de delegação quando a frota está zerada/degradada.
+- Tela **Solicitar** com mapa Mapbox GL (`react-map-gl` v8), pinos A/B, campos de endereço com geocodificação Nominatim, passageiro/telefone e pré-aviso de delegação quando a frota está zerada/degradada.
 - Tela **Acompanhar** com mapa, stepper da saga, ETA, badge visual de delegação, modo demo segregado e ações reais `confirm/start/complete/cancel`.
 - Tela **Histórico** com filtros locais/delegadas, `FleetTag` visual e resumo.
 - Tela **Federação** com saúde/frota reais, KPIs de fluxo (`/api/rides/stats`), timeline de Lamport real, tentativas reais de delegação, breaker real do Core e locks marcados honestamente como `[SIM]`.
@@ -255,8 +255,8 @@ Cobrindo o cronograma do cliente (`docs/client.md`).
 | Solicitar corrida (origem, destino) | `DONE` | `apps/web/src/pages/Request.tsx`, `AddressField`, `RideMap` | Geocoding externo continua fora de escopo; clique/drag no mapa gera `lat/lng` | Julio |
 | Status em tempo real | `DONE` | `apps/web/src/context/RideContext.tsx`, `apps/web/src/lib/socket.ts`, `RideStatusGateway` | WS conecta direto à instância `:3000`; pelo LB continua fallback polling sem sticky/upgrade | Julio |
 | Indicação de delegação | `DONE` | `DelegationBadge`, `FleetTag`, `History.tsx`, `Track.tsx` | Validar delegação de entrada com parceiro real na Semana 6 | Julio |
-| Acompanhamento do motorista (mapa ou progresso) | `DONE` | `RideMap`, `RideStatusStepper`, `EtaPill`, `DriverCard` | Posição do motorista é `[SIM]`; backend ainda não emite GPS real | Julio |
-| Histórico de corridas (desejável) | `DONE` | `apps/web/src/pages/History.tsx`, `SegTabs`, `FleetTag` | Paginação já existe via "Carregar mais"; sem busca textual | Julio |
+| Acompanhamento do motorista (mapa ou progresso) | `DONE` | `RideMap` (Mapbox GL), `RideStatusStepper`, `RideStatusHero`, `DriverCard` | Posição do motorista é `[SIM]`; backend ainda não emite GPS real | Julio |
+| Histórico de corridas (desejável) | `DONE` | `apps/web/src/pages/History.tsx`, `FleetTag` | Paginação já existe via "Carregar mais"; sem busca textual | Julio |
 | Qualidade visual / responsividade | `DONE` | `ENTREGA_SEMANA4_FRONTEND.md`, `E2E_TEST_SPEC.md`, CSS por tela/componentes | App é desktop/projetor-first; mobile estreito não é prioridade de avaliação | Julio |
 | Feedback visual de espera/erro | `DONE` | `Skeleton`, `EmptyState`, `Toast`, estados de erro nas telas de federação/solicitação | Manter screenshots atualizados se mudar layout | Julio |
 
@@ -383,14 +383,16 @@ Existe um monorepo TypeScript funcional com API NestJS + Web React, infra Docker
 | D3 | Fila Redis + BullMQ, job carrega apenas `rideId` | "Dado durável fica em PostgreSQL" (`docs/decisions.md:7-9`) | Workers idempotentes; fila funciona como sinal, não como storage | BullMQ adiciona dependência operacional do Redis | `DONE` |
 | D4 | `CoreClientService` como boundary do protocolo Core | "`/core/*` provisório pode mudar quando o contrato real chegar sem espalhar pelo domínio" (`docs/decisions.md:15-17`) | Domínio (`RidesService`) isolado de mudança de protocolo; hoje registra grupo, pede leilão, adquire/libera lock e notifica status via HTTP real | Contrato final do Core ainda pode mudar payloads/rotas; métodos legados (`requestDelegation`, `registerProposal`) continuam só para compatibilidade/admin | `DONE` |
 | D5 | Nginx round-robin como LB com 2 instâncias da API | Atende item explícito do cronograma da Semana 2 | Atende Req. de "Core enxerga apenas o LB"; permite stress test entre instâncias | Round-robin não considera estado; **WS via LB sem sticky** — com T-BE1 pronto, T-FE8 deve conectar direto à instância (`:3000`) ou configurar `ip_hash` no Nginx para a demo | `DONE` |
-| D6 | Front-end RideBridge com mapa Leaflet/OSM e fallback sem tokens pagos | Semana 4 evoluiu a decisão inicial sem depender de Mapbox/Google | Cumpre T5 com mapa real, pinos/rota, status e federação visível | GPS do motorista segue `[SIM]`; geocoding externo não foi implementado | `DONE` |
+| D6 | Front-end RideBridge com mapa Mapbox GL via `react-map-gl` v8 (migração de Leaflet/OSM em 2026-06-16) | Mapbox GL oferece melhor suporte a roteamento OSRM e geocodificação Nominatim; token configurável via `VITE_MAPBOX_TOKEN` (sem token renderiza modo degradado honesto) | Cumpre T5 com mapa real, pinos/rota OSRM, status e federação visível | GPS do motorista segue `[SIM]` | `DONE` |
+| D14 | Geocodificação via Nominatim + roteamento OSRM (open-source) | Alternativa sem custo a Google Maps/Mapbox Directions; `lib/geocode.ts` e `lib/osrm.ts` | Campos de endereço com autocomplete real; rotas em `RideMap` seguem ruas reais (não linha reta) | Latência Nominatim pode variar; endereços fora do Brasil podem não ser encontrados | `DONE` |
 | D7 | Mecanismos de SD são responsabilidade do Core | "Locks, saga, circuit breaker, consenso, relógios lógicos são consumidos via Core" (`docs/architecture.md:3`) | Reduz drasticamente escopo do cliente | **Em conflito com enunciado oficial Seção 6** — pode custar 18 pontos. Ver [`PROJECT_SPEC.md`](PROJECT_SPEC.md) §12.1 | `NEEDS_VALIDATION` |
 | D8 | Política de overflow com 3 critérios (drivers, fila, latência) | `apps/api/src/modules/rides/overflow-policy.ts` + `OVERFLOW_THRESHOLDS` em `@ridefleet/config` | Determinística, configurável e testada; latência média agora vem do interceptor HTTP | Validar em stress test real antes da apresentação | `DONE` (precisa validação manual) |
 | D9 | `RideEvent.serviceOrigin` e `logicalTimestamp` (string) com Lamport local | Req. 5 exige ordenação causal; LamportClockService já carimba eventos e atualiza com mensagens do Core | Timeline real em `/api/rides/:id/events`, ordenada numericamente por Lamport, alimenta o painel da Federação | Correlação multi-serviço completa ainda depende do formato/endpoint oficial do Core | `DONE` local / `BLOCKED_BY_CORE` global |
-| D10 | Logs estruturados pelo padrão definido em `docs/client.md` (`evento`, `corrida_id`, `servico_origem`, `estado_anterior`, `estado_novo`) | Item explícito do cronograma Semana 2 | Logs já estão preparados para correlação com log causal do Core | Sem nível `DEBUG`; sem correlation id global ainda | `DONE` |
+| D10 | Logs estruturados pelo padrão definido em `docs/client.md` (`evento`, `corrida_id`, `servico_origem`, `estado_anterior`, `estado_novo`) + `correlation_id` por requisição (C-OBS-01) | Item explícito do cronograma Semana 2; `correlation_id` via `AsyncLocalStorage` + `CorrelationIdMiddleware` (header `X-Correlation-Id`) | Logs preparados para correlação com log causal do Core; `correlation_id` propagado ao Core em chamadas outbound | Sem nível `DEBUG` | `DONE` |
 | D11 | Jobs BullMQ com 3 tentativas, backoff exponencial e retenção limitada | Evita descarte imediato em falha transitória e impede acúmulo infinito de jobs antigos | `ride-inbound` e `ride-outbound` passam a ter política básica de reprocessamento/descarte | Ainda falta teste automatizado e ajuste fino com carga real | `DONE` (precisa validação manual) |
 | D12 | Observabilidade local com Prometheus + Grafana provisionados no compose | Permite testar Semana 2 sem depender da stack oficial do Core | Dashboard local mostra health, filas, latência, runtime Node, targets e alertas; Prometheus carrega recording rules e alertas básicos | Não substitui Grafana/Alertmanager oficial do Core; logs continuam via stdout/Docker, não Loki | `DONE` |
 | D13 | Identidade externa do grupo parametrizada (`group-17`) | Core precisa registrar grupo real, nome, contato e URL pública | `.env.example`, `@ridefleet/config` e Compose anunciam `SERVICE_ID`, `SERVICE_NAME`, `SERVICE_CONTACT_EMAIL` e `PUBLIC_SERVICE_URL` | `PUBLIC_SERVICE_URL` precisa bater com IP/porta da rede de integração real no dia da demo | `DONE` / `NEEDS_VALIDATION` em campo |
+| D15 | Deploy "automatizado" = build CI sem push para registry (M11 / T2) | Core não define ambiente de destino; sem servidor provisionado, o deploy não tem destino natural além do Compose local | CI faz `pnpm build` + E2E em container com Postgres/Redis reais, provando que o artefato é deployável | Não há `docker push` para registry neste ciclo; para uma edição futura adicionaríamos job condicional à `main`. Justificativa formal em `docs/decisions.md` | `DONE` (formal) |
 
 ---
 
@@ -498,7 +500,7 @@ Configurado em `apps/api/src/main.ts:16-22`, exposto em `/docs`. Models em `apps
 | Item | Status | Observações |
 |------|--------|-------------|
 | Shell roteado RideBridge | `DONE` | `routes.tsx`, `AppShell`, header persistente, health-pill e `RideContext` |
-| Solicitar corrida | `DONE` | `Request.tsx` + `RideMap` Leaflet/OSM + `AddressField`; exige passageiro e pinos A/B com coordenadas |
+| Solicitar corrida | `DONE` | `Request.tsx` + `RideMap` (Mapbox GL) + `AddressField` (Nominatim); exige passageiro e pinos A/B com coordenadas |
 | Status da corrida em tempo real | `DONE` | `RideContext` assina `ride.updated`; `Track` desliga polling quando `connection === 'websocket'` |
 | Indicação de delegação | `DONE` | `DelegationBadge` na Track e `FleetTag` no Histórico; local/in/out com ícone + cor + texto |
 | Acompanhamento — mapa ou progresso | `DONE` | Mapa real + stepper + ETA; posição do motorista é `[SIM]` enquanto não há GPS backend |

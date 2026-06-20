@@ -128,5 +128,5 @@ export const healthStatusColor: Record<ServiceHealthStatus, string> = {
 export const driverAvailabilityLabels: Record<DriverAvailability, string> = {
   [DriverAvailability.AVAILABLE]: 'Disponível',
   [DriverAvailability.BUSY]: 'Em corrida',
-  [DriverAvailability.OFFLINE]: 'Indisponível',
+  [DriverAvailability.OFFLINE]: 'Offline',
 };

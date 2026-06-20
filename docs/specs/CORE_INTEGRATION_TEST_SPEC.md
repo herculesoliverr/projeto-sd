@@ -302,9 +302,10 @@ dedicado `vitest.integration.config.ts`), com *guard* que faz *skip* se o Core n
 - **Dep.:** T-CORE-02, T-CORE-22
 
 #### T-CORE-33 — Circuit breaker do Core por grupo (REQ 4)
-- **Objetivo:** 2 falhas (locks expirados) de um grupo → Core abre breaker (503 por 20s) → recuperação.
-- **Passos:** induzir 2 expirações de lock do mock; checar `ridefleet_circuit_breaker_state{service=mock}=1` (OPEN); chamadas do mock → 503; após 20s → HALF_OPEN→CLOSED. Validar que **o nosso** `CoreClientService` lida com 503 do Core via seu próprio breaker sem quebrar o fluxo (degrada/enfileira).
+- **Objetivo:** 3 falhas (locks expirados) de um grupo → Core abre breaker (503 por 20s) → recuperação.
+- **Passos:** induzir 3 expirações de lock do mock; checar `ridefleet_circuit_breaker_state{service=mock}=1` (OPEN); chamadas do mock → 503; após 20s → HALF_OPEN→CLOSED. Validar que **o nosso** `CoreClientService` lida com 503 do Core via seu próprio breaker sem quebrar o fluxo (degrada/enfileira).
 - **Critério de aceite:** transições CLOSED→OPEN→HALF_OPEN→CLOSED observadas; cliente resiliente ao 503.
+- **Nota (⚠️ firsthand T-CORE-33):** `FAILURE_THRESHOLD=2` (`circuit_breaker_manager.py`), mas a condição de trip é `fail_counter > FAILURE_THRESHOLD` (`circuit_breaker.py:36`), portanto o breaker **abre na 3ª falha** (counter > 2). Descrição anterior dizia "2 falhas" — era incorreta vs o runtime v0.4.0.
 - **Dep.:** T-CORE-31
 
 #### T-CORE-34 — Relógio de Lamport / log causal entre serviços (REQ 5) — **fecha GAP-4**

@@ -1,4 +1,5 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import { correlationStore, CORRELATION_ID_HEADER } from '../../common/logging/correlation-id.middleware';
 import { parseEnv } from '@ridefleet/config';
 import {
   type CircuitBreakerSnapshot,
@@ -453,8 +454,11 @@ export class CoreClientService implements OnModuleInit {
   }
 
   private fetchCore(path: string, init: RequestInit) {
+    const correlationId = correlationStore.getStore();
+    const extraHeaders = correlationId ? { [CORRELATION_ID_HEADER]: correlationId } : {};
     return fetch(`${this.env.CORE_BASE_URL}${path}`, {
       ...init,
+      headers: { ...(init.headers as Record<string, string> | undefined), ...extraHeaders },
       signal: AbortSignal.timeout(this.env.CORE_HTTP_TIMEOUT_MS),
     });
   }

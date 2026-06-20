@@ -95,8 +95,8 @@ export function DriverRow({ driver, onToggle, onRemove }: DriverRowProps) {
           isBusy
             ? 'Em corrida — não é possível alterar a disponibilidade agora'
             : isAvailable
-              ? 'Tornar indisponível'
-              : 'Tornar disponível'
+              ? 'Encerrar turno (tornar Offline)'
+              : 'Retomar turno (tornar Disponível)'
         }
       >
         {toggling ? (
@@ -106,7 +106,13 @@ export function DriverRow({ driver, onToggle, onRemove }: DriverRowProps) {
             <span className="fed-toggle__knob" />
           </span>
         )}
-        <span className="fed-toggle__text">{isAvailable ? 'Disponível' : 'Indisponível'}</span>
+        <span className="fed-toggle__text">
+          {driver.availability === DriverAvailability.AVAILABLE
+            ? 'Disponível'
+            : driver.availability === DriverAvailability.BUSY
+              ? 'Em corrida'
+              : 'Offline'}
+        </span>
       </button>
 
       {confirmRemove ? (

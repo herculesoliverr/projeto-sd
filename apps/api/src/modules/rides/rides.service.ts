@@ -107,6 +107,7 @@ export class RidesService {
     await this.ensureDelegatedPassenger(passengerId);
     const origin = this.toLocalGeoPoint(data.origin);
     const destination = this.toLocalGeoPoint(data.destination);
+    const etaMinutes = estimateEtaMinutes(origin, destination);
 
     const ride = await this.prisma.ride.upsert({
       where: { id: rideId },
@@ -117,9 +118,9 @@ export class RidesService {
         destination: destination as any,
         status: RideStatus.REQUESTED as any,
         delegatedFromService: data.delegatedFromService,
+        etaMinutes,
       },
       update: {
-        // Se já existe, apenas atualizamos o status se necessário ou mantemos
         delegatedFromService: data.delegatedFromService,
       },
     });

@@ -1,5 +1,11 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { HealthResponseModel } from '../../common/swagger/api-models';
 import { HealthService } from './health.service';
 
@@ -11,7 +17,9 @@ export class HealthController {
   @Get()
   @ApiOperation({ summary: 'Get service health and queue pressure' })
   @ApiOkResponse({ type: HealthResponseModel })
-  getHealth() {
-    return this.health.getHealth();
+  @ApiServiceUnavailableResponse({ description: 'Service DOWN (DB/Redis unavailable)' })
+  async getHealth(@Res() res: Response) {
+    const { response, statusCode } = await this.health.getHealth();
+    return res.status(statusCode).json(response);
   }
 }

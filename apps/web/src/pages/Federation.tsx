@@ -19,6 +19,7 @@ import { AuctionPanel } from '../components/federation/AuctionPanel';
 import { LocksTable } from '../components/federation/LocksTable';
 import { CircuitBreakerPanel } from '../components/federation/CircuitBreakerPanel';
 import { QueuesCard } from '../components/federation/QueuesCard';
+import { CausalAuditPanel } from '../components/federation/CausalAuditPanel';
 import { useRide } from '../context/RideContext';
 import { api } from '../api';
 import { useApiResource } from '../lib/useApiResource';
@@ -263,6 +264,9 @@ export function Federation() {
           </div>
           <div className="fed-grid__cell" id="fed-lamport">
             <LamportTimeline />
+          </div>
+          <div className="fed-grid__cell" id="fed-causal-audit">
+            <CausalAuditPanel />
           </div>
           <div className="fed-grid__cell" id="fed-locks">
             <LocksTable />

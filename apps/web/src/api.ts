@@ -8,6 +8,7 @@ import {
   type HealthResponse,
   type Passenger,
   type Ride,
+  type RideCausalAuditView,
   type RideEvent,
   type RideFlowStats,
   type UpdateDriverDto,
@@ -115,5 +116,9 @@ export const api = {
   },
   getHealth() {
     return request<HealthResponse>('/health');
+  },
+  /** Log causal cross-serviço de uma corrida (GAP-4 / REQ 5). */
+  getRideCausalAudit(coreRideUuid: string) {
+    return request<RideCausalAuditView>(`/api/federation/rides/${coreRideUuid}/audit`);
   },
 };
