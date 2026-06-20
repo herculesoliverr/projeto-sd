@@ -27,6 +27,7 @@ FASE 1 (Backend — cobertura de testes e qualidade)
   C-BE-03   Remover `as any` em rides.service    ← qualidade de código (L2)
   C-BE-04   prettier --check no CI               ← higiene de pipeline
   C-BE-07   Endpoint + UI motorista OFFLINE      ← turno completo para a demo (feature gap)
+  C-BE-08   Motor de preço para leilão (GAP-5)   ← proposta fixa 25.0 → leilão por preço real
 
 FASE 2 (Frontend — log causal no painel)
   C-FE-01   Renderizar /audit no painel Federação ← fecha GAP-4 na camada visual (follow-up apontado)
@@ -167,6 +168,38 @@ FASE 6 (Apresentação e entrega)
 - **Critério de aceite:** motorista pode ser colocado `OFFLINE` via `PATCH /api/drivers/:id/availability` e via UI; desaparece do pool de `findAvailableDriver`; testes verdes.
 - **Responsável:** Hercules Oliveira (backend) + Julio Cezar (UI).
 - **Dep.:** C-BE-01 (testes de RidesService como base de padrão de mocks).
+
+---
+
+### C-BE-08 — Motor de preço para proposta de leilão (GAP-5) (P2)
+
+- **Origem:** `CORE_INTEGRATION_TEST_SPEC §3` GAP-5 · `delegation.controller.ts:94-95` (proposta fixa `estimatedEta:300, estimatedPrice:25.0`). Movido do Apêndice "fora de escopo" por decisão da equipe (2026-06-20).
+- **Problema:** nosso serviço responde ao leilão do Core (`POST /rides/incoming`) com uma proposta completamente fixa — sempre `estimatedPrice: 25.0` e `estimatedEta: 300` — independente da distância ou rota. O resultado prático: em qualquer leilão entre duas instâncias nossas, o preço sempre empata e o vencedor é decidido por `groupId` lexicográfico. O leilão por preço nunca é exercitado com código real — apenas com o mock-partner. Isso é observável na demo e vulnerável à arguição ("como o Core escolhe o vencedor entre vocês?").
+- **Implementação:**
+  1. **Backend — `apps/api/src/modules/delegation/delegation.controller.ts`:**
+     - No handler de `POST /rides/incoming`, extrair `origin` e `destination` do payload recebido (campos `origin.lat/lng` e `destination.lat/lng`).
+     - Calcular a distância haversine entre os dois pontos — reutilizar ou mover a função já existente no módulo de corridas (usada pelo `tryMatchRide` para ETA). Em km.
+     - Calcular `estimatedPrice`: usar uma tabela tarifária simples —
+       ```
+       baseRate   = 5.00   (bandeirada)
+       perKmRate  = 2.50   (por km)
+       estimatedPrice = baseRate + perKmRate × distKm
+       ```
+     - Calcular `estimatedEta`: reutilizar a mesma heurística do `tryMatchRide` (`distKm ÷ 30 × 60` minutos), converter para segundos para o Core.
+     - Manter a checagem de `countAvailableDrivers() > 0` antes de propor; se zero, retornar 204 (comportamento atual correto).
+  2. **Frontend — exibir o preço calculado ao passageiro:**
+     - No componente de solicitação de corrida (tela inicial / `RideRequestForm`), exibir uma estimativa de preço calculada no front com a mesma fórmula acima a partir dos pontos de `origin` e `destination` selecionados no mapa. Exibir como `"~R$ XX,XX"` antes da confirmação.
+     - No card de corrida em andamento (`RideStatusHero` ou equivalente), exibir o preço estimado persistido no `Ride.etaMinutes` equivalente ou em campo novo `priceEstimate`.
+     - Se o campo `priceEstimate` não existir no schema Prisma, adicionar `priceEstimate Float?` ao model `Ride` e rodar migration.
+  3. **Testes:**
+     - Teste unitário: `calculateEstimatedPrice(origin, destination)` retorna valor correto para rotas conhecidas.
+     - Teste de integração (opcional): `POST /rides/incoming` com coordenadas reais retorna `estimatedPrice` variável (não fixo 25).
+- **Critério de aceite:**
+  - Duas instâncias nossas (`group-17` e `group-17b`) competindo num leilão com rotas de distâncias diferentes propõem preços diferentes → o Core seleciona pelo menor preço real, não pelo `groupId`.
+  - O front-end exibe `"~R$ XX,XX"` no fluxo de solicitação antes da confirmação.
+  - `pnpm typecheck` e `pnpm test` verdes.
+- **Responsável:** Hercules Oliveira (backend) + Julio Cezar (UI).
+- **Dep.:** C-BE-07 (para ter o padrão de testes da Fase 1 estabelecido).
 
 ---
 
@@ -426,6 +459,7 @@ Preencher antes da apresentação:
 | C-BE-03 | Zero `as any` em `rides.service.ts` | ☐ | Typecheck |
 | C-BE-04 | `prettier --check` no CI verde | ☐ | CI |
 | C-BE-07 | Motorista OFFLINE via endpoint + UI | ☐ | Teste + UI |
+| C-BE-08 | Preço calculado na proposta de leilão + UI | ☐ | Teste + Visual |
 | C-FE-01 | Log causal `/audit` renderizado no painel | ☐ | Playwright |
 | C-OBS-01 | `correlation_id` em todos os logs | ☐ | Log manual |
 | C-BE-05 | `coreRideUuid` persistido + scheduler de desfecho | ☐ | Teste + DB |
