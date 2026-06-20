@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { type $Enums, type Prisma } from '@prisma/client';
 import { parseEnv } from '@ridefleet/config';
 import {
   RideStatus,
@@ -65,9 +66,9 @@ export class RidesService {
     const ride = await this.prisma.ride.create({
       data: {
         passengerId: data.passengerId,
-        origin: data.origin as any,
-        destination: data.destination as any,
-        status: RideStatus.REQUESTED as any,
+        origin: data.origin as Prisma.InputJsonValue,
+        destination: data.destination as Prisma.InputJsonValue,
+        status: RideStatus.REQUESTED as unknown as $Enums.RideStatus,
       },
     });
 
@@ -114,9 +115,9 @@ export class RidesService {
       create: {
         id: rideId,
         passengerId,
-        origin: origin as any,
-        destination: destination as any,
-        status: RideStatus.REQUESTED as any,
+        origin: origin as Prisma.InputJsonValue,
+        destination: destination as Prisma.InputJsonValue,
+        status: RideStatus.REQUESTED as unknown as $Enums.RideStatus,
         delegatedFromService: data.delegatedFromService,
         etaMinutes,
       },
@@ -357,7 +358,7 @@ export class RidesService {
     const updated = await this.prisma.ride.update({
       where: { id },
       data: {
-        status: RideStatus.FAILED as any,
+        status: RideStatus.FAILED as unknown as $Enums.RideStatus,
       },
     });
     await this.recordRideEvent(
@@ -375,7 +376,9 @@ export class RidesService {
 
   countPendingRides() {
     return this.prisma.ride.count({
-      where: { status: RideStatus.REQUESTED as any },
+      where: {
+        status: RideStatus.REQUESTED as unknown as $Enums.RideStatus,
+      },
     });
   }
 
@@ -476,11 +479,14 @@ export class RidesService {
       RideStatus.DELEGATED_OUT,
     );
 
-    // GAP-2: rastrear o desfecho no Core (vencedor + estado terminal) em vez de
-    // deixar `delegatedToService:'core-pending'` para sempre. O `rideUuid` do
-    // Core só existe no escopo desta resposta (não é persistido na Ride — sem
-    // migração), então o polling acontece aqui mesmo. Best-effort: nunca lança.
+    // GAP-2 + C-BE-05: persistir o UUID do Core para que o scheduler de
+    // desfechos tardios possa retomar o rastreio caso o polling imediato não
+    // alcance o estado terminal a tempo.
     if (delegation.rideUuid) {
+      await this.prisma.ride.update({
+        where: { id },
+        data: { coreRideUuid: delegation.rideUuid },
+      });
       await this.trackOutboundOutcome(id, delegation.rideUuid);
     }
 
@@ -488,6 +494,33 @@ export class RidesService {
       ride,
       delegation,
     };
+  }
+
+  /**
+   * C-BE-05: verificação única do desfecho de uma corrida de SAÍDA — chamada
+   * pelo scheduler a cada 30s como backstop para corridas cujo polling imediato
+   * (`trackOutboundOutcome`) não alcançou o estado terminal a tempo. Registra o
+   * vencedor (se ainda não registrado) e aplica o estado terminal quando atingido.
+   * Best-effort: nunca lança — falha de leitura encerra silenciosamente.
+   */
+  async processOutboundOutcome(rideId: string, coreRideUuid: string): Promise<void> {
+    const snapshot = await this.coreClient
+      .getRideStatus(coreRideUuid)
+      .catch(() => null);
+    if (!snapshot) return;
+
+    if (snapshot.assignedServiceId) {
+      const current = await this.prisma.ride.findUnique({
+        where: { id: rideId },
+        select: { delegatedToService: true },
+      });
+      if (current?.delegatedToService === 'core-pending') {
+        await this.recordOutboundWinner(rideId, snapshot.assignedServiceId);
+      }
+    }
+    if (CORE_OUTBOUND_TERMINAL_STATES.has(snapshot.state)) {
+      await this.applyOutboundTerminal(rideId, snapshot.state);
+    }
   }
 
   /**
@@ -561,6 +594,11 @@ export class RidesService {
    */
   private async applyOutboundTerminal(rideId: string, coreState: string) {
     if (coreState === 'complete') {
+      // Limpa coreRideUuid para que o scheduler não reprocesse esta corrida.
+      await this.prisma.ride.update({
+        where: { id: rideId },
+        data: { coreRideUuid: null },
+      });
       await this.recordRideEvent(
         rideId,
         'ride_outbound_completed',
@@ -658,7 +696,8 @@ export class RidesService {
     const updated = await this.prisma.ride.update({
       where: { id },
       data: {
-        status: RideStatus.DELEGATED_OUT as any,
+        status:
+          RideStatus.DELEGATED_OUT as unknown as $Enums.RideStatus,
         delegatedToService: 'core-pending',
       },
     });
@@ -709,7 +748,7 @@ export class RidesService {
     const updated = await this.prisma.ride.update({
       where: { id },
       data: {
-        status: nextStatus as any,
+        status: nextStatus as unknown as $Enums.RideStatus,
         ...extraData,
       },
     });
@@ -753,8 +792,10 @@ export class RidesService {
       data: {
         rideId,
         event,
-        previousStatus: previousStatus as any,
-        nextStatus: nextStatus as any,
+        previousStatus:
+          previousStatus as unknown as $Enums.RideStatus | undefined,
+        nextStatus:
+          nextStatus as unknown as $Enums.RideStatus | undefined,
         serviceOrigin: this.env.SERVICE_ID,
         logicalTimestamp: timestamp,
       },

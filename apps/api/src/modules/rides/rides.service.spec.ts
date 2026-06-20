@@ -481,3 +481,92 @@ describe('RidesService.receiveDelegatedRide', () => {
     ).rejects.toThrow('passengerId');
   });
 });
+
+// ──────────────────────────────────────────────────────────────────
+// C-BE-05: persistência de coreRideUuid + processOutboundOutcome
+// ──────────────────────────────────────────────────────────────────
+
+describe('RidesService: coreRideUuid persistence (C-BE-05)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('persists coreRideUuid after a successful auction', async () => {
+    const { service, prisma, coreClient } = setup();
+    coreClient.getRideStatus.mockResolvedValue(undefined);
+
+    await service.processOutboundRide('ride-1', 'overflow');
+
+    expect(prisma.ride.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'ride-1' },
+        data: expect.objectContaining({ coreRideUuid: 'core-uuid-1' }),
+      }),
+    );
+  });
+});
+
+describe('RidesService.processOutboundOutcome (C-BE-05 scheduler entry-point)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('records the winner when Core reports assignedServiceId', async () => {
+    const { service, prisma, coreClient, ride } = setup();
+    coreClient.getRideStatus = vi.fn(async () =>
+      snapshot({ state: 'match', assignedServiceId: 'group-winner' }),
+    );
+
+    await service.processOutboundOutcome('ride-1', 'core-uuid-1');
+
+    expect(coreClient.getRideStatus).toHaveBeenCalledWith('core-uuid-1');
+    expect(ride.delegatedToService).toBe('group-winner');
+    expect(eventNames(prisma)).toContain('ride_outbound_assigned');
+  });
+
+  it('applies terminal complete: records event and clears coreRideUuid', async () => {
+    const { service, prisma, coreClient, ride } = setup();
+    coreClient.getRideStatus = vi.fn(async () =>
+      snapshot({ state: 'complete', assignedServiceId: 'group-winner' }),
+    );
+
+    await service.processOutboundOutcome('ride-1', 'core-uuid-1');
+
+    expect(ride.status).toBe(RideStatus.DELEGATED_OUT);
+    expect(ride.coreRideUuid).toBeNull();
+    expect(eventNames(prisma)).toContain('ride_outbound_completed');
+  });
+
+  it('compensates locally when Core state is cancelled', async () => {
+    const { service, prisma, coreClient, ride } = setup();
+    coreClient.getRideStatus = vi.fn(async () =>
+      snapshot({ state: 'cancelled' }),
+    );
+
+    await service.processOutboundOutcome('ride-1', 'core-uuid-1');
+
+    expect(ride.status).toBe(RideStatus.FAILED);
+    expect(eventNames(prisma)).toContain('delegation_failed');
+  });
+
+  it('is a no-op when Core returns undefined (breaker open)', async () => {
+    const { service, coreClient, ride } = setup();
+    coreClient.getRideStatus = vi.fn(async () => undefined);
+
+    await expect(
+      service.processOutboundOutcome('ride-1', 'core-uuid-1'),
+    ).resolves.toBeUndefined();
+    expect(ride.status).toBe(RideStatus.DELEGATED_OUT);
+  });
+
+  it('does not record winner again when delegatedToService already updated', async () => {
+    const { service, prisma, coreClient, ride } = setup();
+    ride.delegatedToService = 'already-set';
+    coreClient.getRideStatus = vi.fn(async () =>
+      snapshot({ state: 'match', assignedServiceId: 'group-winner' }),
+    );
+
+    await service.processOutboundOutcome('ride-1', 'core-uuid-1');
+
+    const assignedEvents = prisma.rideEvent.create.mock.calls.filter(
+      ([arg]: any) => arg.data.event === 'ride_outbound_assigned',
+    );
+    expect(assignedEvents).toHaveLength(0);
+  });
+});
