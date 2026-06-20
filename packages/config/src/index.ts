@@ -34,6 +34,17 @@ export const envSchema = z.object({
   REDIS_PORT: z.coerce.number().default(6379),
   CORE_BASE_URL: z.string().url().default('http://localhost:8080'),
   CORE_HTTP_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  // GAP-2: polling leve do desfecho de uma corrida de SAÍDA via
+  // `GET /rides/{uuid}/status`. Janela = ATTEMPTS × INTERVAL_MS; o default
+  // (10 × 1500ms = 15s) cobre confortavelmente o `auctionTimeoutSeconds` (10s),
+  // garantindo a captura do vencedor (`assignedServiceId`). INTERVAL_MS aceita 0
+  // (testes) — por isso `nonnegative`, não `positive`.
+  CORE_STATUS_POLL_ATTEMPTS: z.coerce.number().int().positive().default(10),
+  CORE_STATUS_POLL_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .default(1500),
 });
 
 export type RideFleetEnv = z.infer<typeof envSchema>;

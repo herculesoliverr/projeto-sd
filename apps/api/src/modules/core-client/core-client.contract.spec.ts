@@ -167,6 +167,39 @@ describe('CoreClientService consumer contract', () => {
     expect(lamport.getClock()).toBe(13);
   });
 
+  it('reads ride status from the authenticated Core route', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        state: 'match',
+        assignedServiceId: 'group-17b',
+        lockHeldBy: 'group-17b',
+        lockExpiresAt: '2026-06-18T00:00:00Z',
+        logicalTimestamp: 14,
+      }),
+    );
+
+    await expect(service.getRideStatus('core-ride-1')).resolves.toMatchObject({
+      state: 'match',
+      assignedServiceId: 'group-17b',
+    });
+
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe('http://core.example.com/api/v1/rides/core-ride-1/status');
+    expect(init.method).toBe('GET');
+    expect(init.headers).toMatchObject({ 'X-API-Key': 'core-api-key' });
+    // A read only ADVANCES the Lamport clock from the received timestamp
+    // (max(local, received)+1); it does not tick a fresh local event.
+    expect(lamport.getClock()).toBe(15);
+  });
+
+  it('returns undefined when the Core status read fails', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'not found' }, 404));
+
+    await expect(service.getRideStatus('missing-ride')).resolves.toBeUndefined();
+  });
+
   it('aborts a Core request after the configured HTTP timeout', async () => {
     await register();
     (

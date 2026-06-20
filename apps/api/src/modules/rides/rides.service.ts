@@ -24,6 +24,20 @@ import { shouldOverflow } from './overflow-policy';
 import { DEFAULT_ETA_MINUTES, estimateEtaMinutes } from './eta';
 import { sortRideEventsByLamport } from './ride-event-sort';
 
+/**
+ * Estados do Core (saga) em que o leilão de uma corrida de SAÍDA já teve um
+ * desfecho do ponto de vista da origem — paramos o polling do GAP-2. `complete`
+ * = entregue pelo parceiro; `cancelled`/`compensating` = o Core reverteu (sem
+ * propostas / lock expirado / falha) → compensação local. Tratamos
+ * `compensating` como terminal-para-nós (o Core transita sozinho p/ `cancelled`)
+ * para não agir duas vezes.
+ */
+const CORE_OUTBOUND_TERMINAL_STATES = new Set([
+  'complete',
+  'cancelled',
+  'compensating',
+]);
+
 @Injectable()
 export class RidesService {
   private readonly env = parseEnv();
@@ -455,10 +469,111 @@ export class RidesService {
       RideStatus.DELEGATED_OUT,
     );
 
+    // GAP-2: rastrear o desfecho no Core (vencedor + estado terminal) em vez de
+    // deixar `delegatedToService:'core-pending'` para sempre. O `rideUuid` do
+    // Core só existe no escopo desta resposta (não é persistido na Ride — sem
+    // migração), então o polling acontece aqui mesmo. Best-effort: nunca lança.
+    if (delegation.rideUuid) {
+      await this.trackOutboundOutcome(id, delegation.rideUuid);
+    }
+
     return {
       ride,
       delegation,
     };
+  }
+
+  /**
+   * GAP-2: polling leve de `GET /rides/{uuid}/status` após delegar uma corrida
+   * de SAÍDA. Para no PRIMEIRO de: estado terminal do Core ou orçamento de
+   * tentativas esgotado. Grava o vencedor (`assignedServiceId`) assim que ele
+   * aparece (1×) e sincroniza o desfecho terminal. Não lança — falha de leitura
+   * (Core fora / breaker aberto) apenas encerra o rastreio; a corrida segue
+   * `DELEGATED_OUT` (melhor que `core-pending` se o vencedor já foi capturado).
+   *
+   * Limite conhecido (follow-up): conclusões muito além da janela
+   * (ATTEMPTS×INTERVAL) não são capturadas aqui — o canal definitivo seria o
+   * evento RabbitMQ `ride_status_changed` (observabilidade, §3 GAP-2).
+   */
+  private async trackOutboundOutcome(rideId: string, coreRideUuid: string) {
+    const attempts = this.env.CORE_STATUS_POLL_ATTEMPTS;
+    const intervalMs = this.env.CORE_STATUS_POLL_INTERVAL_MS;
+    let winnerRecorded = false;
+
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const snapshot = await this.coreClient.getRideStatus(coreRideUuid);
+
+      if (snapshot) {
+        if (!winnerRecorded && snapshot.assignedServiceId) {
+          await this.recordOutboundWinner(rideId, snapshot.assignedServiceId);
+          winnerRecorded = true;
+        }
+        if (CORE_OUTBOUND_TERMINAL_STATES.has(snapshot.state)) {
+          await this.applyOutboundTerminal(rideId, snapshot.state);
+          return;
+        }
+      }
+
+      if (attempt < attempts - 1) {
+        await this.delay(intervalMs);
+      }
+    }
+  }
+
+  /**
+   * Substitui o placeholder `delegatedToService:'core-pending'` pelo grupo
+   * vencedor real — assim a UI mostra "de qual frota veio". É uma atualização
+   * de coluna (não uma transição de estado): a corrida permanece `DELEGATED_OUT`
+   * (custódia do parceiro).
+   */
+  private async recordOutboundWinner(rideId: string, serviceId: string) {
+    const updated = await this.prisma.ride.update({
+      where: { id: rideId },
+      data: { delegatedToService: serviceId },
+    });
+    await this.recordRideEvent(
+      rideId,
+      'ride_outbound_assigned',
+      RideStatus.DELEGATED_OUT,
+      RideStatus.DELEGATED_OUT,
+      undefined,
+      serviceId,
+    );
+    await this.broadcastRideUpdate(rideId);
+    return this.normalizeRide(updated);
+  }
+
+  /**
+   * Reflete localmente o estado terminal do Core para uma corrida de SAÍDA:
+   *  - `complete`  → entregue pelo parceiro; registramos o evento de conclusão
+   *    e mantemos `DELEGATED_OUT` (promover a `COMPLETED` exigiria mudar a
+   *    máquina de estados — `ride-state.ts` proíbe `DELEGATED_OUT→COMPLETED` por
+   *    a corrida estar em custódia do Core; fora do escopo deste fix).
+   *  - `cancelled`/`compensating` → o Core reverteu; usamos a compensação
+   *    existente (`DELEGATED_OUT→FAILED`), que já é transição legal.
+   */
+  private async applyOutboundTerminal(rideId: string, coreState: string) {
+    if (coreState === 'complete') {
+      await this.recordRideEvent(
+        rideId,
+        'ride_outbound_completed',
+        RideStatus.DELEGATED_OUT,
+        RideStatus.DELEGATED_OUT,
+        undefined,
+        coreState,
+      );
+      await this.broadcastRideUpdate(rideId);
+      return;
+    }
+    await this.compensateDelegationFailure(rideId, `core-${coreState}`);
+  }
+
+  /** Espera não-bloqueante entre tentativas de polling (0 = resolve já — testes). */
+  private delay(ms: number) {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      setTimeout(resolve, ms);
+    });
   }
 
   private async tryMatchRide(id: string) {
