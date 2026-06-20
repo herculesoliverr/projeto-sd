@@ -427,7 +427,13 @@ export class RidesService {
       return ride;
     }
 
-    const delegation = await this.coreClient.requestAuction(id, ride);
+    // GAP-1: o contrato do Core exige `passengerName` não-vazio. `findById`
+    // já inclui a relação `passenger`, então passamos o nome explicitamente
+    // (o tipo `CoreRideInput` o espera no nível raiz, não aninhado).
+    const delegation = await this.coreClient.requestAuction(id, {
+      ...ride,
+      passengerName: ride.passenger?.name,
+    });
 
     // OBS-04 (QA-003): o leilão pode falhar silenciosamente — com o Core fora do
     // ar, `requestAuction` degrada via circuit breaker e RETORNA vazio (não
