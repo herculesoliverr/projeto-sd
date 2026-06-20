@@ -177,4 +177,33 @@ describe('CoreClientService consumer contract', () => {
     ).resolves.toBeUndefined();
     expect(requestSignal?.aborted).toBe(true);
   });
+
+  // T-CORE-33 parte (b): "o nosso CoreClientService lida com 503 do Core sem quebrar o
+  // fluxo (degrada)". Um 503 (ex.: CIRCUIT_BREAKER_OPEN do Core, quando o breaker do NOSSO
+  // grupo está aberto lá) é classificado como falha pelo nosso breaker (throw dentro do
+  // breaker.execute) e o método degrada para `false` SEM lançar — a saga continua.
+  it('degrades on Core 503 (CIRCUIT_BREAKER_OPEN) — acquireLock returns false without throwing', async () => {
+    await register();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        { error: 'CIRCUIT_BREAKER_OPEN', message: 'serviço temporariamente bloqueado', recovery_time: 20 },
+        503,
+      ),
+    );
+
+    // NÃO lança; degrada para false (o fluxo de corrida não quebra).
+    await expect(service.acquireLock('ride-503')).resolves.toBe(false);
+  });
+
+  it('stays resilient under repeated Core 503s — successive acquireLock calls degrade to false', async () => {
+    await register();
+    // Vários 503 seguidos: cada um conta como falha do NOSSO breaker e degrada p/ false,
+    // sem vazar exceção (resiliência ao 503 do Core).
+    for (let i = 0; i < 3; i++) {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ error: 'CIRCUIT_BREAKER_OPEN', message: 'bloqueado' }, 503),
+      );
+      await expect(service.acquireLock(`ride-503-${i}`)).resolves.toBe(false);
+    }
+  });
 });

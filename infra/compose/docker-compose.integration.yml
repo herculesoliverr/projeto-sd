@@ -1,0 +1,161 @@
+# Overlay de INTEGRAÇÃO com o Core (T-CORE-02/T-CORE-20 de docs/specs/CORE_INTEGRATION_TEST_SPEC.md).
+#
+# Sobe DUAS instâncias reais do RideBridge na MESMA rede do Core (`ridefleet-net`,
+# externa) para que o Core as alcance no scatter HTTP do leilão
+# (POST {serviceUrl}/rides/incoming) e na atribuição (POST .../assigned):
+#   - api-a (group-17)  → ORIGINADOR (sem frota): solicita e DELEGA via Core.
+#   - api-b (group-17b) → VENCEDOR-CONDUTOR (com motorista semeado): vence o leilão
+#     e dirige a saga até `complete`.
+# Mais um `mock-partner` (stub configurável) para cenários adversariais (T-CORE-22/23/31/32).
+#
+# ┌─ IMAGEM COMBINADA (temporário até os PRs de GAP entrarem na main) ────────────┐
+# │ api-a e api-b usam `image: ridefleet-api-fixed:int`, construída de um worktree │
+# │ com main + fix/gap-1 + fix/gap-2 + fix/gap-3 mesclados, para o E2E T-CORE-20   │
+# │ exercitar os fixes ponta-a-ponta (passengerName, polling de /status, lock 60s):│
+# │   git worktree add -b tmp/int-all-fixes <wt> main                              │
+# │   git -C <wt> merge fix/gap-3-lock-ttl fix/gap-1-passenger-name \              │
+# │                     fix/gap-2-track-outcome                                    │
+# │   docker build -f apps/api/Dockerfile -t ridefleet-api-fixed:int <wt>          │
+# │ Quando os GAPs entrarem na main, trocar `image:` por `build:` (context ../..). │
+# └───────────────────────────────────────────────────────────────────────────────┘
+#
+# Pré-requisito: o Core PRECISA estar no ar (cria a rede `ridefleet-net`):
+#   cd ../ridefleet-core && docker compose -f infra/docker-compose.core.yml up -d --build
+#
+# Subir este overlay (a partir da raiz do projeto-sd). Para T-CORE-20 o mock deve PASSAR
+# (declinar) para o leilão ser determinístico entre api-a (sem frota) e api-b (vencedor):
+#   MOCK_MODE=pass docker compose -f infra/compose/docker-compose.integration.yml up -d
+
+services:
+  # ── Instância A: ORIGINADOR sem frota (group-17) ──────────────────────────────
+  pg-a:
+    image: postgres:16-alpine
+    container_name: ridefleet-pg-a
+    environment:
+      POSTGRES_USER: ridefleet
+      POSTGRES_PASSWORD: ridefleet
+      POSTGRES_DB: ridefleet
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ridefleet']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ridefleet-net
+
+  redis-a:
+    image: redis:7-alpine
+    container_name: ridefleet-redis-a
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ridefleet-net
+
+  api-a:
+    image: ridefleet-api-fixed:int
+    container_name: ridefleet-api-a
+    # O estágio `runner` só roda `start`; aqui aplicamos o schema antes de subir.
+    command: ['sh', '-c', 'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start']
+    environment:
+      SERVICE_ID: group-17
+      SERVICE_NAME: Grupo 17 - Originador (sem frota)
+      SERVICE_CONTACT_EMAIL: grupo-17@ufv.br
+      PUBLIC_SERVICE_URL: http://api-a:3000
+      DATABASE_URL: postgresql://ridefleet:ridefleet@pg-a:5432/ridefleet
+      REDIS_HOST: redis-a
+      REDIS_PORT: 6379
+      CORE_BASE_URL: http://core:8080
+      # GAP-2: janela de polling de /status ~60s (40 × 1500ms) para o originador
+      # capturar o vencedor E o desfecho terminal enquanto a api-b dirige a saga.
+      CORE_STATUS_POLL_ATTEMPTS: '40'
+      CORE_STATUS_POLL_INTERVAL_MS: '1500'
+    ports:
+      - '3200:3000' # debug a partir do host (sem conflito com :3100/:8080)
+    depends_on:
+      pg-a:
+        condition: service_healthy
+      redis-a:
+        condition: service_healthy
+    networks:
+      - ridefleet-net
+
+  # ── Instância B: VENCEDOR-CONDUTOR (group-17b) ────────────────────────────────
+  pg-b:
+    image: postgres:16-alpine
+    container_name: ridefleet-pg-b
+    environment:
+      POSTGRES_USER: ridefleet
+      POSTGRES_PASSWORD: ridefleet
+      POSTGRES_DB: ridefleet
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ridefleet']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ridefleet-net
+
+  redis-b:
+    image: redis:7-alpine
+    container_name: ridefleet-redis-b
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ridefleet-net
+
+  # 2ª instância REAL do RideBridge — parceira de federação `group-17b`.
+  api-b:
+    image: ridefleet-api-fixed:int
+    container_name: ridefleet-api-b
+    # O estágio `runner` só roda `start`; aqui aplicamos o schema antes de subir.
+    command: ['sh', '-c', 'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start']
+    environment:
+      SERVICE_ID: group-17b
+      SERVICE_NAME: Grupo 17b - Parceiro de teste
+      SERVICE_CONTACT_EMAIL: grupo-17b@ufv.br
+      # serviceUrl alcançável pelo Core dentro da rede ridefleet-net:
+      PUBLIC_SERVICE_URL: http://api-b:3000
+      DATABASE_URL: postgresql://ridefleet:ridefleet@pg-b:5432/ridefleet
+      REDIS_HOST: redis-b
+      REDIS_PORT: 6379
+      CORE_BASE_URL: http://core:8080
+    ports:
+      - '3100:3000' # debug a partir do host (sem conflito com :3200/:8080)
+    depends_on:
+      pg-b:
+        condition: service_healthy
+      redis-b:
+        condition: service_healthy
+    networks:
+      - ridefleet-net
+
+  # Parceiro-stub configurável (auction-level). Ver infra/mock-partner/server.mjs.
+  # Para T-CORE-20 use MOCK_MODE=pass (declina) → api-b vence determinísticamente.
+  mock-partner:
+    build:
+      context: ../mock-partner
+    container_name: ridefleet-mock-partner
+    environment:
+      MODE: ${MOCK_MODE:-accept} # accept | pass | slow | crash-after-win
+      PRICE: ${MOCK_PRICE:-20}
+      ETA: ${MOCK_ETA:-200}
+      SLEEP_MS: ${MOCK_SLEEP_MS:-15000} # MODE=slow: atraso antes do 200 (estoura o auctionDeadline)
+      GROUP_ID: ${MOCK_GROUP_ID:-mock-partner}
+      PUBLIC_SERVICE_URL: http://mock-partner:8080
+      CORE_BASE_URL: http://core:8080
+    ports:
+      - '8090:8080' # debug a partir do host
+    networks:
+      - ridefleet-net
+
+networks:
+  # Rede criada pelo compose do Core (name fixo `ridefleet-net`). Externa aqui.
+  ridefleet-net:
+    external: true
+    name: ridefleet-net

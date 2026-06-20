@@ -623,6 +623,155 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 
 > Use [`CHECKPOINT_TEMPLATE.md`](CHECKPOINT_TEMPLATE.md) ao registrar cada checkpoint novo. Mantenha em ordem cronológica decrescente abaixo desta linha (mais recente no topo).
 
+### Checkpoint 010 — Fases 3, 4 e 5: mecanismos SD + resiliência/caos/carga + observabilidade/CI
+
+- **Data:** 2026-06-20
+- **Responsável:** Julio Cezar (sessão SDD — modelo HÍBRIDO: condução firsthand sequencial + verificação adversarial)
+- **Semana do cronograma:** Semana 6 (12/06–18/06) — Integração entre grupos + resiliência
+- **Branch:** `feat/core-integration-tests`. **Fonte de verdade detalhada:** `CORE_INTEGRATION_TEST_SPEC.md` §10 (rows 30–34, 40–42, 50 `DONE`; 51 `PARTIAL`), §10.1 (achados firsthand de cada task).
+- **Contexto:** Fechar as Fases 3 (mecanismos de SD via Core, REQ 1–5), 4 (resiliência/caos/carga, T4) e 5 (observabilidade + CI, T1/T2). Encerra a cobertura das 20 tasks T-CORE.
+
+**O que foi entregue (DONE, firsthand, com hardening adversarial):**
+- **Fase 3 (REQ 1–5):** `mutex-locks-30` (exclusão mútua sob concorrência real + achado de não-atomicidade de lock LIVRE do Core), `fed-compensation-31` (saga+compensação por lock expirado: `crash-after-win`→`lock_expired`→re-leilão→recuperação), `fed-auction-timeout-32` (parceiro `slow` cortado no timeout HTTP de scatter ~7s), `fed-breaker-33` (ciclo CLOSED→OPEN→HALF_OPEN→CLOSED do breaker do Core; threshold real=3, não 2), `fed-lamport-audit-34` (log causal entre 3 serviceId via `/audit`; fecha GAP-4).
+- **Fase 4 (T4):** **`idempotency-42`** (`/assigned` duplicado→upsert por rideUuid; counter `delegated_in` +1/+0 = a real superfície do gate; PATCH replay dedup por `(serviceId,ts)` ignora `newState`), **`fed-chaos-40`** (Core fora→breaker do CLIENTE abre em fc=5→corridas compensam FAILED sem perda/crash→Core volta→recupera; orquestra `docker stop/start ridefleet-core` com `finally` que re-sobe o Core incondicionalmente), **`fed-load-41`** (100 concorrentes→sem perda/duplicação no ingresso, Δcounter/Δstat=+100; drain SERIAL pelo concurrency=1).
+- **Fase 5 (T1/T2):** **`fed-metrics-50`** (reconciliação: stat==counter no cliente; `rides_local_total{service=core}`≥K correlaciona com as delegações — NÃO `rides_delegated_total`, que é compensation-only; breaker coerente em 2 superfícies), **T-CORE-51 wiring** (`.github/workflows/integration.yml` nightly/manual + `scripts/ci-integration.sh`: por arquivo recria Core enxuto + flush BullMQ + mock no modo certo + coleta `/metrics`).
+- **Arquivos novos:** `apps/api/test/integration/{mutex-locks-30,fed-compensation-31,fed-auction-timeout-32,fed-breaker-33,fed-lamport-audit-34,idempotency-42,fed-chaos-40,fed-load-41,fed-metrics-50}.int-spec.ts`, `.github/workflows/integration.yml`, `scripts/ci-integration.sh`. **Alterados:** `CORE_INTEGRATION_TEST_SPEC.md` (§10/§10.1), `docs/runbook.md` (§"CI de integração"), `apps/api/src/modules/core-client/core-client.contract.spec.ts` (parte-b do T-CORE-33). (Sem mudança de produção — Core intocado; os 4 fixes de GAP seguem em branches próprias.)
+
+**Achados firsthand que corrigem premissas (em §10.1):** breaker do Core trip = `counter>2` (3 falhas, não 2); `compensation_triggered` é RabbitMQ (não `/audit`); o worker de saída é SERIAL (concurrency=1 default) → carga é bounded; **counters do Core são labeled `service` — `rides_local_total` = corridas aceitas (counterpart de delegação), `rides_delegated_total` = SÓ compensação/re-leilão**; `docker stop/start` do Core preserva o DB (apiKeys válidas).
+
+**Verificação adversarial:** T-CORE-42 revisada por sub-agent cético (achou H1: o gate de idempotência só é visível no counter `/metrics`, não no `/api/rides/stats` DB-derived → corrigido). **O general-purpose sub-agent MISFIROU 2× depois** (0 tool uses, retorno inválido) → 40/41/50 receberam **auto-review adversarial rigoroso** (causação via `history` do breaker + `finally` incondicional na 40; deltas+escopo-por-passageiro na 41; `≥K` em counter global na 50).
+
+**Resultado dos testes:** cada arquivo `PASS` isolado em Core enxuto (40 ~53s, 41 ~48s, 42 ~12s, 50 ~5s; 30–34 conforme §10). Suíte inteira NÃO roda junta de propósito (contrato satura o scatter — ENV-3; o `ci-integration.sh` recria o Core por arquivo).
+
+**Impacto — No Core:** nenhum (intocado; só recriado pelo lifecycle). **No back-end:** nenhuma mudança de produção. **CI:** novo workflow de integração nightly/manual (não-gate).
+
+**Pendências:** **T-CORE-51 `green-on-Actions`** depende de (1) merge dos PRs de GAP na main (a imagem precisa dos fixes), (2) secret `CORE_REPO_TOKEN` (Core é de outro owner), (3) um run disparado. **4 PRs de fix prontos p/ abrir** (gap-1/2/3/4, locais/sem push). GAP-5 a decidir (mock-partner já cobre a variação). Render do painel `/audit` no front = follow-up FRONTEND_SPEC.
+
+**Próximo passo:** abrir os 4 PRs de GAP quando o usuário pedir; após o merge, trocar `image:`→`build:` no overlay e disparar o workflow de integração p/ a 1ª execução verde no Actions (fecha T-CORE-51).
+
+### Checkpoint 009 — T-CORE-22/23: determinismo do leilão + sem-propostas→compensação (fim da Fase 2)
+
+- **Data:** 2026-06-19
+- **Responsável:** Julio Cezar (sessão SDD / dynamic workflow de sub-agents + verificação adversarial firsthand)
+- **Semana do cronograma:** Semana 6 (12/06–18/06) — Integração entre grupos + resiliência
+- **Branch:** `feat/core-integration-tests`. **Fonte de verdade detalhada:** `CORE_INTEGRATION_TEST_SPEC.md` §10 (rows T-CORE-22 e 23 `DONE`), §10.1 (achados firsthand T-CORE-22/23).
+- **Contexto:** Fechar os dois cenários adversariais da Fase 2 que dependem do **mock-partner configurável** (não da 2ª instância sozinha): seleção determinística de vencedor (T-CORE-22, REQ 3) e cancelamento-sem-propostas com compensação local (T-CORE-23, REQ 2/T4). Encerra a **Fase 2 (federação E2E)** — 20, 21, 22, 23 todos `DONE`.
+
+**O que foi entregue (DONE, red→green, verificado firsthand):**
+- **`apps/api/test/integration/fed-auction-22.int-spec.ts`** — determinismo provado em **6 combinações verdes** (Core fresh por leilão). A regra **menor-preço → menor-ETA → groupId lexicográfico** é demonstrada como **experimento controlado** com pares-espelho que invertem só o campo decisivo (preço, ETA, groupId) com topologia constante → **descarta `responseTimeMs`** como explicação (em c2 e c3b o vencedor foi o **mais lento**; em c4↔c5 o vencedor VIRA com a ordem lexicográfica). Asserção dupla: regra recomputada sobre as propostas REAIS == `proposals.winner` + vencedor NOMEADO obrigatório (`AUCTION_EXPECT`).
+- **`apps/api/test/integration/fed-compensation-23.int-spec.ts`** — **1/1 verde**: api-a delega → 0 propostas → Core `cancelled` (`/proposals status:no_proposals`, winner null, parceiros `passed`) → compensação local **`DELEGATED_OUT→FAILED`** (`delegatedToService` segue `core-pending`, evento `delegation_failed` 1×, **1 `DelegationAttempt` `SUBMITTED`/rideStatus `FAILED`** via `GET /api/federation/delegations`).
+- **Arquivos alterados:** `docs/specs/CORE_INTEGRATION_TEST_SPEC.md` (§10/§10.1), `docs/specs/IMPLEMENTATION_SPEC.md` (este checkpoint). Novos: os 2 `*.int-spec.ts`. (Sem mudança de produção — Core intocado, fixes inalterados.)
+
+**Verificação adversarial firsthand (Core v0.4.0 vivo):**
+- **Sub-agent cético por arquivo** (review de falso-positivo). **T-CORE-22:** apontou o confound de latência no desempate (H1) → respondido com os pares-espelho; AUCTION_EXPECT obrigatório (H2); `accepted≥2` vira falha dura, não skip (H3); rejeição de preço/ETA não-finito (M1); ler `/proposals` após `match` (M2). **T-CORE-23:** re-verificar api-b com 0 AVAILABLE (H2); `status` exatamente `SUBMITTED` (M1); parceiros `passed` p/ distinguir de all-error (M2, já aplicado antes da review); `delegation_failed` exatamente 1× (H3); timeout 180s + dependência de `CORE_STATUS_POLL_ATTEMPTS=40` (M3).
+- **Premissa da spec corrigida ao REAL:** `/proposals` de leilão sem propostas usa `status:"no_proposals"` (não `"closed"`) — o teste falhou primeiro nisso e foi ajustado ao Core vivo (princípio: asserir o REAL, não a premissa).
+
+**Decisões / achados (replicados na §10.1):**
+- **Core fresh por leilão** (lifecycle `down -v && up` do Core + `docker restart` de api-a/api-b p/ re-registrar — `apiKey` é em-memória, `onModuleInit` re-POSTa — + `--force-recreate mock-partner` com env do caso) elimina carry-over de breaker/lock-expirado entre combinações. `MOCK_GROUP_ID` permite variar a ordem lexicográfica (c5).
+- T-CORE-22 origina via `CoreSession` (só importa a seleção); T-CORE-23 origina via **api-a** (fluxo de saída real) p/ exercitar o polling do GAP-2.
+
+**Resultado dos testes:** Integração `PASS` (T-CORE-22 6/6 combinações; T-CORE-23 1/1). Não rodei a suíte de contrato inteira de propósito (usa `uniqueGroupId` → poluiria o scatter — ENV-3).
+
+**Impacto — No Core:** Nenhum (intocado; só recriado pelo lifecycle). **No back-end:** nenhuma mudança de produção neste checkpoint; os 3 PRs de fix (GAP-1/2/3) seguem pendentes de abrir. **Observabilidade:** `/api/federation/delegations` confirmado como leitura honesta da tentativa de delegação (status PENDING/SUBMITTED/FAILED + rideStatus).
+
+**Pendências:** Fase 3 (T-CORE-30..34 mecanismos SD; 34 fecha GAP-4 consumindo `/audit` no painel Federação), Fase 4 (40–42 resiliência/caos/carga), Fase 5 (50–51 métricas + CI). Abrir os 3 PRs de fix quando o usuário pedir. Decidir GAP-5.
+
+**Riscos / atenção:** os `*.int-spec.ts` de federação DEVEM rodar isolados em Core enxuto (filtro `vitest run … <pattern>`; o `-- <path>` não filtra). T-CORE-23 depende do `CORE_STATUS_POLL_ATTEMPTS=40` do overlay (default do config = 15s não observaria o terminal a tempo).
+
+**Próximo passo:** Fase 3 — T-CORE-30 (locks concorrentes/exclusão mútua, REQ 1), T-CORE-31 (saga+compensação por expiração de lock — usar mock `crash-after-win`), T-CORE-32 (leilão sob latência/timeout — mock `slow`), T-CORE-33 (circuit breaker do Core por grupo, REQ 4), T-CORE-34 (Lamport/log causal entre serviços + consumir `/audit` = fecha GAP-4).
+
+### Checkpoint 008 — T-CORE-20: federação de SAÍDA E2E verde; GAP-1+GAP-2+GAP-3 exercitados ponta-a-ponta
+
+- **Data:** 2026-06-18
+- **Responsável:** Julio Cezar (sessão SDD / dynamic workflow de sub-agents + verificação adversarial firsthand)
+- **Semana do cronograma:** Semana 6 (12/06–18/06) — Integração entre grupos + resiliência
+- **Branch:** `feat/core-integration-tests`. **Fonte de verdade detalhada:** `CORE_INTEGRATION_TEST_SPEC.md` §10 (row T-CORE-20 `DONE`), §10.1 (achado firsthand T-CORE-20), §10.2 (validação conjunta dos 3 fixes).
+- **Contexto:** Fechar a delegação de **SAÍDA** ponta-a-ponta (T-CORE-20), que exigia uma 2ª instância originadora (ENV-2) e os fixes GAP-1/GAP-2 ativos no originador. Era o passo que prova o GAP-2 (crítico) de verdade — origem aprende o vencedor e o desfecho.
+
+**O que foi entregue (DONE, red→green, verificado firsthand):**
+- **`apps/api/test/integration/fed-outbound-20.int-spec.ts`** — E2E de saída **1/1 verde, 2× consecutivo** (6.9s; e 5.5s num Core não-pristino → robusto). api-a (`group-17`, sem frota) delega → Core leiloa → **api-b (`group-17b`) vence e dirige a saga** → Core `complete`; api-a captura o vencedor (`delegatedToService`: `core-pending`→`group-17b`) e o desfecho (`ride_outbound_assigned`+`ride_outbound_completed`).
+- **Overlay estendido** (`infra/compose/docker-compose.integration.yml`): adicionada a 2ª instância originadora `api-a`+`pg-a`+`redis-a` (host `:3200`, `CORE_STATUS_POLL_ATTEMPTS=40` → janela de polling ~60s). api-a e api-b passam a rodar de uma **imagem combinada `ridefleet-api-fixed:int`** = `main` + `fix/gap-1`+`fix/gap-2`+`fix/gap-3` (merge sem conflito num worktree), p/ exercitar os 3 fixes juntos. **Core intocado** (só recriado pelo ciclo de vida).
+- **Arquivos alterados:** `infra/compose/docker-compose.integration.yml`, `docs/specs/CORE_INTEGRATION_TEST_SPEC.md` (§10/§10.1/§10.2), `docs/specs/IMPLEMENTATION_SPEC.md` (este checkpoint). Novo: `apps/api/test/integration/fed-outbound-20.int-spec.ts`.
+
+**Verificação adversarial firsthand (Core v0.4.0 vivo):**
+- `/status` da corrida: `state=complete`, `assignedServiceId=group-17b`. `/proposals`: `winner=group-17b` (api-b `accepted` price25/eta300; mock `passed`; observador morto `error`). `/audit`: `group-17(ride_created@4) → core(auction_closed@9) → group-17b(lock_acquired×2, state_transition×3)`, `logicalTimestamp` estritamente crescente; origem precede o vencedor.
+- **Originador (api-a):** corrida local `DELEGATED_OUT` com `delegatedToService=group-17b`; timeline `ride_requested→ride_delegated_out→ride_outbound_dispatched→ride_outbound_assigned(ts11)→ride_outbound_completed(ts25)`.
+
+**Decisões / achados (replicar na §10.1):**
+- **Timing (refina FED-1):** run automatizado dirige a saga em segundos, DENTRO do lock de 60s (GAP-3) → sem `lock_expired`. Run pausado manualmente deixa o lock expirar → `lock_expired`→compensação→`cancelled`. O teste não pausa.
+- **Correlação de saída:** id local da api-a ≠ `rideUuid` do Core; `GET /rides` é paginado e não ecoa `passengerId` → correlação por diff de snapshot de `rideUuid`. Originador é excluído do próprio leilão.
+
+**Resultado dos testes:** Integração `PASS` (T-CORE-20 1/1, 2 execuções). Não rodei a suíte de contrato inteira de propósito (usa `uniqueGroupId` → poluiria o scatter — ENV-3).
+
+**Impacto — No Core:** Nenhum (intocado; recriado pelo lifecycle). **No back-end:** os 3 PRs de fix (GAP-1/2/3) seguem pendentes de abrir (sem push); nenhum quebra contrato HTTP público. **Observabilidade:** confirma os eventos de timeline `ride_outbound_assigned`/`ride_outbound_completed` (GAP-2).
+
+**Pendências:** T-CORE-22/23 (determinismo de leilão por preço/ETA com mock; sem-propostas→compensação), Fase 3 (30–34 mecanismos SD; T-CORE-34 fecha GAP-4), Fase 4 (40–42 resiliência/caos), Fase 5 (50–51 métricas + CI). Abrir os 3 PRs de fix quando o usuário pedir. Decidir GAP-5.
+
+**Riscos / atenção:** A imagem `ridefleet-api-fixed:int` é temporária (fixes não mergeados); quando os PRs entrarem na `main`, trocar `image:` por `build:` no overlay. Re-rodar suítes de contrato re-polui o Core → recriar enxuto antes de federação.
+
+**Próximo passo:** T-CORE-22 (mock com `PRICE/ETA` distintos → seleção determinística por menor-preço→ETA→groupId) e T-CORE-23 (todos passam → `cancelled` + compensação local), rodados isolados em Core enxuto.
+
+### Checkpoint 007 — GAP-2 (crítico) fechado: rastreio de desfecho de corrida delegada de saída
+
+- **Data:** 2026-06-18
+- **Responsável:** Julio Cezar (sessão SDD / dynamic workflow de sub-agents)
+- **Semana do cronograma:** Semana 6 (12/06–18/06) — Integração entre grupos + resiliência
+- **Branch de fix:** `fix/gap-2-track-outcome` (`289059b`, em worktree isolado off `main`, **sem push**, pronto p/ PR). **Fonte de verdade detalhada:** `CORE_INTEGRATION_TEST_SPEC.md` §10.2 (linha GAP-2) + §10.1 (validação firsthand de `/status`).
+- **Contexto:** GAP-2 era o pendente crítico — a corrida de SAÍDA marcava `delegatedToService:'core-pending'` e nunca consultava o Core, então a origem nunca sabia o vencedor nem o desfecho.
+
+**O que foi entregue (DONE, red→green, verificado):**
+- **Novo `CoreClientService.getRideStatus(uuid)`** — `GET /rides/{uuid}/status` no idioma existente (circuit breaker + `lamport.update`; `undefined` em falha/timeout/HTTP-erro).
+- **`processOutboundRide` agora faz polling leve** do `/status` após o dispatch: grava o **vencedor real** (`assignedServiceId` → sai de `core-pending`); `complete` → evento de conclusão mantendo `DELEGATED_OUT` (custódia do parceiro); `cancelled`/`compensating` → `compensateDelegationFailure` (`DELEGATED_OUT→FAILED`, transição já legal). **Sem migração** (rideUuid usado no escopo do job). 2 envs novas em `@ridefleet/config`: `CORE_STATUS_POLL_ATTEMPTS`×`CORE_STATUS_POLL_INTERVAL_MS` (default 10×1500ms = 15s > auction 10s).
+- **Testes:** contrato `getRideStatus` (2 casos) + **nova suíte `rides.service.spec.ts`** (vencedor / complete / cancelled→FAILED / breaker aberto não quebra o job) — antes inexistente p/ `RidesService`. **63/63 unit verdes, typecheck limpo.** Diff: 5 arq +400.
+
+**Verificação adversarial firsthand (Core v0.4.0 vivo):** o shape de `/status` bate 1:1 com `CoreRideStatus`. Corrida-sonda (`gap2-probe`, auction 5s): `request`→ (sem propostas) →**`cancelled`**. Logo o caminho terminal `cancelled` é REAL → a branch de compensação está validada contra o Core, não só a spec. `assignedServiceId`/`complete` exigem proponente (driver semeado / `MOCK_MODE=accept`) = escopo do T-CORE-20.
+
+**Decisão de domínio em aberto (registrada, não decidida):** promover `DELEGATED_OUT→COMPLETED` quando o Core reporta `complete` (hoje proibido em `ride-state.ts`). MVP mantém `DELEGATED_OUT` + evento de conclusão.
+
+**Limite conhecido (follow-up):** o polling é janela limitada; conclusões muito posteriores não são capturadas — canal definitivo = evento RabbitMQ `ride_status_changed` (exchange `ridefleet.core.events`) ou persistir `coreRideUuid` + poller recorrente. Avaliar com T-CORE-20.
+
+**Impacto — No Core:** Nenhum (intocado; só uma sonda transitória `gap2-probe`). **No back-end:** +1 PR pendente (agora 3: GAP-1/GAP-2/GAP-3); nenhum quebra contrato HTTP público. **Observabilidade:** novos eventos de timeline `ride_outbound_assigned`/`ride_outbound_completed`.
+
+**Próximo passo:** **T-CORE-20** (saída E2E — exige 2ª instância originadora `api-a`; fecha GAP-1+GAP-2 ponta-a-ponta), recriando o Core enxuto antes (sobrou `fed-origin-a` morto). Depois T-CORE-22/23 e fases 3–5. Abrir os 3 PRs de fix quando o usuário pedir.
+
+### Checkpoint 006 — Testes de integração com o Core (Semana 6): Fase 1 + fixes de GAP + 1º E2E de federação
+
+- **Data:** 2026-06-17
+- **Responsável:** Julio Cezar (com sessão SDD / dynamic workflow de sub-agents)
+- **Semana do cronograma:** Semana 6 (12/06–18/06) — Integração entre grupos + resiliência
+- **Branch:** `feat/core-integration-tests`. **Fonte de verdade detalhada:** `docs/specs/CORE_INTEGRATION_TEST_SPEC.md` §10 (status por task), §10.1 (achados de verificação adversarial), §10.2 (branches de fix de GAP).
+- **Contexto:** Cobrir a única dimensão sem testes — a integração real com o Core (mediador). Core agora sobe localmente (Python/FastAPI v0.4.0). Executado como dynamic workflow delegando tasks `T-CORE-xx` a sub-agents, com verificação adversarial firsthand de cada achado.
+
+**O que foi entregue (DONE, verificado):**
+- **T-CORE-02:** 2ª instância live — `api-b` (group-17b) buildada/registrada no Core; overlay `infra/compose/docker-compose.integration.yml` + `infra/mock-partner/`. Core alcança api-b e mock no scatter.
+- **Fase 1 (contrato) COMPLETA — T-CORE-10..15:** `apps/api/test/integration/{contract-register,contract-rides-auction,contract-locks,contract-transitions,contract-reads,contract-callbacks}.int-spec.ts`. **55 testes de integração verdes** (verificado rodando a suíte). Cada asserção reflete o comportamento REAL do Core (não a premissa da spec).
+- **T-CORE-21 (federação ENTRADA E2E) — provado firsthand + codificado** (`fed-inbound-21.int-spec.ts`): com Core enxuto + mock=pass + motorista semeado na api-b, api-b VENCE o leilão (assigned=group-17b) e, ao simular o motorista (`POST /api/rides/:id/confirm|start|complete`), a saga chega a **`complete`** no Core; `/audit` mostra cadeia causal correta (origem precede vencedor, logicalTimestamp crescente). Exercita GAP-3. (Teste tem guards de precondição: pula limpo se Core poluído ou mock≠pass.)
+
+**Fixes de conformidade (client-side, branches locais p/ PR separado — Core INTOCADO; sem trailer Co-Authored-By; ver §10.2):**
+- **GAP-1** `fix/gap-1-passenger-name` (commit 9f9d0bd): `requestAuction` passa a enviar `passengerName` (de `Ride.passenger.name`; sem migração). Red→green; 57/57 unit.
+- **GAP-3** `fix/gap-3-lock-ttl` (commit fd047e4): `acquireLock(rideUuid, ttlSeconds=30)` parametrizado; `/assigned` pede 60s (não encurta o lock do vencedor). Red→green; 57/57 unit.
+
+**Achados de verificação adversarial (firsthand, registrados em CORE_INTEGRATION_TEST_SPEC §10.1):**
+- **GAP-1 não é runtime-422:** Core v0.4.0 aceita `POST /rides` sem `passengerName` (→202), embora o openapi (`openapi.yaml:786`) o exija. É gap de **conformidade de contrato** (forward-compat com v0.4.1), não de runtime.
+- **ENV-3:** ~42 grupos registrados já SATURAM o scatter do leilão (fica `open`/0 propostas). Federação exige Core enxuto + testes que reusem groupIds estáveis. A poluição vem dos nossos próprios fixtures (`uniqueGroupId`).
+- **FED-1:** corrida delegada-de-ENTRADA **não é auto-dirigida** pela api-b (só adquire lock + persiste); sem ação do motorista o lock expira → Core compensa/cancela. Decisão de produto a discutir.
+
+**Decisões tomadas (replicar na §6):**
+- **D-Core-Imutável:** o Core é externo e imutável; só adaptamos o nosso cliente. Para limpar estado poluído do Core, vale apenas **recriar pelo ciclo de vida dele** (`down -v && up`), nunca mutar seu DB. Justificativa: é fonte de verdade compartilhada da federação. Status: DONE (aplicado em ENV-1).
+- **D-Fix-Client-Side:** correções de GAP são sempre no nosso cliente, em PR próprio por GAP. Status: DONE p/ GAP-1/GAP-3.
+
+**Resultado dos testes:** Integração `PASS` (55 verdes, suíte completa contra Core vivo). Unit (com fixes GAP) `PASS` (57/57). Pré-req p/ rodar: `pnpm --filter @ridefleet/config --filter @ridefleet/shared build` + `prisma generate`.
+
+**Impacto — No Core:** Nenhum (intocado). **No back-end:** 2 PRs pendentes de abrir (GAP-1/GAP-3); nenhum quebra contrato HTTP público. **Na observabilidade:** Nenhum novo agora.
+
+**Pendências novas (replicar na §15):** GAP-2 (crítico — consumir `/status` p/ rastrear desfecho de saída), GAP-4 (consumir `/audit` no painel Federação), GAP-5 (proposta fixa — avaliar se precisa fix); **T-CORE-20** (saída E2E — exige 2ª instância nossa, ver ENV-2), **T-CORE-22/23** (determinismo de leilão / compensação), **Fase 3** (30–34 mecanismos SD), **Fase 4** (40–42 resiliência), **Fase 5** (50–51 observabilidade/CI). Correção de runbook: filtro de arquivo único do vitest é `vitest run --config vitest.integration.config.ts <pattern>` (o `-- <path>` NÃO filtra → roda a suíte toda e polui o Core).
+
+**Riscos / atenção:** Re-rodar a suíte de contrato (que usa `uniqueGroupId`) re-polui o Core → recriar enxuto antes de federação. Branches de fix ainda não deployados na imagem viva da api-b (TTL do lock segue 30s lá → dirigir saga rápido nos E2E até os fixes serem mergeados). Worktrees temporários em `.claude/worktrees/agent-*` podem ser removidos (`git worktree remove`) preservando os branches.
+
+**Próximo passo:** Retomar pela §10 de `CORE_INTEGRATION_TEST_SPEC.md` (tasks `PENDING`): GAP-2 (crítico), depois T-CORE-20 (subir 2ª instância originadora) e o restante das fases 2–5, sempre com Core enxuto + IDs estáveis, checkpointando por fase.
+
+**Notas para sessões futuras:** Antes de qualquer E2E de federação: (1) `cd ../ridefleet-core && docker compose -f infra/docker-compose.core.yml down -v && up -d`; (2) re-subir overlay (com `MOCK_MODE` conforme cenário); (3) rodar SÓ o arquivo alvo via pattern nu. api-b exposta no host em `:3100`; mock em `:8090`. Seed de motorista: `POST :3100/api/drivers {name,vehiclePlate}`. Id local da corrida na api-b === rideUuid do Core.
+
 ### Checkpoint 005 — Fechamento técnico da Semana 5 sem deploy
 
 - **Data:** 2026-06-12

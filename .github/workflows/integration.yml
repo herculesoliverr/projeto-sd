@@ -1,0 +1,65 @@
+name: Integration (Core)
+
+# T-CORE-51 — Suíte de integração cliente ↔ Core (Python/FastAPI).
+# NÃO é gate de PR: é cara (~25-30min), sobe o Core + overlay de federação, recria o
+# Core entre arquivos (higiene ENV-3) e inclui um teste de caos que para/sobe o Core.
+# Roda sob demanda (workflow_dispatch) e como nightly (schedule).
+#
+# Pré-requisitos (ver docs/runbook.md "CI de integração"):
+#   - Secret `CORE_REPO_TOKEN`: PAT com leitura no repo do Core
+#     (Matt1211/ridefleet-core-sin142, owner distinto → o GITHUB_TOKEN não basta).
+#   - A imagem `ridefleet-api-fixed:int` precisa conter os gap-fixes (GAP-1/2/3/4).
+#     Enquanto os PRs de GAP não entrarem na main, o `docker build` desta branch NÃO
+#     os inclui → este job só fica 100% verde DEPOIS do merge dos GAPs (ou buildando
+#     de uma branch com os 4 fixes mesclados). Ver §10.2 da spec.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *' # 06:00 UTC diário (nightly)
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout (cliente)
+        uses: actions/checkout@v4
+
+      - name: Checkout (Core)
+        uses: actions/checkout@v4
+        with:
+          repository: Matt1211/ridefleet-core-sin142
+          token: ${{ secrets.CORE_REPO_TOKEN }}
+          path: ridefleet-core
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Run integration suite (Core + overlay)
+        env:
+          CORE_DIR: ridefleet-core
+          CORE_BASE_URL: http://localhost:8080
+          ARTIFACTS_DIR: artifacts
+        run: bash scripts/ci-integration.sh
+
+      - name: Upload artifacts (/metrics, /audit, logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-integration-artifacts
+          path: artifacts/
+          if-no-files-found: warn
