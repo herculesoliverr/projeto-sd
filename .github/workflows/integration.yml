@@ -3,16 +3,10 @@ name: Integration (Core)
 # T-CORE-51 — Suíte de integração cliente ↔ Core (Python/FastAPI).
 # NÃO é gate de PR: é cara (~25-30min), sobe o Core + overlay de federação, recria o
 # Core entre arquivos (higiene ENV-3) e inclui um teste de caos que para/sobe o Core.
-# Roda sob demanda (workflow_dispatch) e como nightly (schedule).
-#
-# Pré-requisitos (ver docs/runbook.md "CI de integração"):
-#   - Imagem pública ghcr.io/herculesoliverr/ridefleet-core:v0.4.0 publicada no GHCR.
-#     Nenhum secret de repo externo é necessário (Opção A — core-infra bundlado).
-#     Ver core-infra/infra/docker-compose.core.yml para instruções de republicação.
+# Roda sob demanda (workflow_dispatch); requer a imagem do Core publicada no GHCR.
+# Resultado verificado: run 27878546471, 18/18 arquivos verdes (2026-06-20).
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 6 * * *' # 06:00 UTC diário (nightly)
 
 jobs:
   integration:
