@@ -8,16 +8,9 @@
 #     e dirige a saga até `complete`.
 # Mais um `mock-partner` (stub configurável) para cenários adversariais (T-CORE-22/23/31/32).
 #
-# ┌─ IMAGEM COMBINADA (temporário até os PRs de GAP entrarem na main) ────────────┐
-# │ api-a e api-b usam `image: ridefleet-api-fixed:int`, construída de um worktree │
-# │ com main + fix/gap-1 + fix/gap-2 + fix/gap-3 mesclados, para o E2E T-CORE-20   │
-# │ exercitar os fixes ponta-a-ponta (passengerName, polling de /status, lock 60s):│
-# │   git worktree add -b tmp/int-all-fixes <wt> main                              │
-# │   git -C <wt> merge fix/gap-3-lock-ttl fix/gap-1-passenger-name \              │
-# │                     fix/gap-2-track-outcome                                    │
-# │   docker build -f apps/api/Dockerfile -t ridefleet-api-fixed:int <wt>          │
-# │ Quando os GAPs entrarem na main, trocar `image:` por `build:` (context ../..). │
-# └───────────────────────────────────────────────────────────────────────────────┘
+# ✅ GAP-1..4 mergeados na main (PRs #7-#10, 2026-06-19) → api-a/api-b buildados
+# diretamente do source (context ../.. = raiz do projeto-sd). A imagem temporária
+# `ridefleet-api-fixed:int` não é mais necessária.
 #
 # Pré-requisito: o Core PRECISA estar no ar (cria a rede `ridefleet-net`):
 #   cd ../ridefleet-core && docker compose -f infra/docker-compose.core.yml up -d --build
@@ -55,7 +48,8 @@ services:
       - ridefleet-net
 
   api-a:
-    image: ridefleet-api-fixed:int
+    build:
+      context: ../..
     container_name: ridefleet-api-a
     # O estágio `runner` só roda `start`; aqui aplicamos o schema antes de subir.
     command: ['sh', '-c', 'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start']
@@ -111,7 +105,8 @@ services:
 
   # 2ª instância REAL do RideBridge — parceira de federação `group-17b`.
   api-b:
-    image: ridefleet-api-fixed:int
+    build:
+      context: ../..
     container_name: ridefleet-api-b
     # O estágio `runner` só roda `start`; aqui aplicamos o schema antes de subir.
     command: ['sh', '-c', 'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start']
