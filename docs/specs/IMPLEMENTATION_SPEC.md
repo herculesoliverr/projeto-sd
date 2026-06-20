@@ -623,6 +623,28 @@ Critérios da própria criação desta documentação SDD (não dos requisitos d
 
 > Use [`CHECKPOINT_TEMPLATE.md`](CHECKPOINT_TEMPLATE.md) ao registrar cada checkpoint novo. Mantenha em ordem cronológica decrescente abaixo desta linha (mais recente no topo).
 
+### Checkpoint 011 — T-CORE-51 DONE: 18/18 arquivos verdes em CI (PR #13 mergeado)
+
+- **Data:** 2026-06-20
+- **Responsável:** Julio Cezar
+- **Branch:** `feat/core-integration-tests` → mergeado na `main` via PR #13 (2026-06-20T17:55Z).
+- **Contexto:** Fechar T-CORE-51: primeiro `green` real do job de integração no GitHub Actions.
+
+**O que foi entregue:**
+- **Run `27878546471` (13m34s) → ✅ verde:** 18/18 arquivos de integração passaram (8 contrato + 10 federação) em CI.
+- **Fixes de race com `auction_worker`** (URLs fictícias → connection refused instantâneo → worker fecha leilão em <100ms e deleta o lock):
+  - `core-helpers.ts`: `waitForAuctionDone(session, rideUuid)` — polling de `/status` até `state !== 'request'`.
+  - `contract-locks.int-spec.ts`: aguarda fechamento antes de `A.acquireLock` no teste de 403 (sem espera: worker deletava o lock → `B.releaseLock` retornava 404).
+  - `mutex-locks-30.int-spec.ts`: `freshHeldRide()` agora chama `waitForAuctionDone` + `owner.acquireLock` após o fechamento para lock estável.
+  - `contract-transitions.int-spec.ts`: assert `updatedAt >= updatedAtAfterFirst` (Core retorna estado ATUAL; `auction_worker` aciona `onupdate` concorrentemente).
+  - `idempotency-42.int-spec.ts`: 3 asserts de `logicalTimestamp` e 2 de `updatedAt` relaxados para `toBeGreaterThanOrEqual` / `>=` (`auction_worker` chama `lamport_clock.tick()` → `core_logical_ts` avança; replay retorna estado ATUAL).
+- **PR #13 mergeado** na main. `core-infra/app/` segue bundled (temporário — remover antes de produção).
+- **CORE_INTEGRATION_TEST_SPEC.md §10** row 51 atualizado para `DONE`.
+
+**Impacto — No Core:** nenhum (imutável). **No back-end:** nenhuma mudança de produção. **CI:** job `integration.yml` verde e funcionando como nightly + manual.
+
+**Pendências:** remover `core-infra/app/` antes da entrega final de produção. GAP-5/front-end = follow-up FRONTEND_SPEC.
+
 ### Checkpoint 010 — Fases 3, 4 e 5: mecanismos SD + resiliência/caos/carga + observabilidade/CI
 
 - **Data:** 2026-06-20
