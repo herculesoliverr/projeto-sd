@@ -33,7 +33,9 @@ wait_core_health() {
     if curl -sf -m 3 "$CORE_URL/api/v1/health" >/dev/null 2>&1; then return 0; fi
     sleep 2
   done
-  echo "✗ Core não ficou saudável em $CORE_URL" >&2
+  echo "✗ Core não ficou saudável em $CORE_URL — capturando logs para diagnóstico" >&2
+  docker compose -f "$CORE_COMPOSE" logs --no-color >> "$ART/core-boot-failure.txt" 2>&1 || true
+  docker ps -a >> "$ART/core-boot-failure.txt" 2>&1 || true
   return 1
 }
 
@@ -42,7 +44,7 @@ wait_core_health() {
 recreate_env() {
   local mode="$1"
   docker compose -f "$CORE_COMPOSE" down -v >/dev/null 2>&1 || true
-  docker compose -f "$CORE_COMPOSE" up -d >/dev/null 2>&1
+  docker compose -f "$CORE_COMPOSE" up -d 2>&1 | tail -3
   wait_core_health || return 1
   # Limpa o backlog BullMQ (T-CORE-41 deixa jobs em fila) p/ não poluir o próximo teste.
   docker exec ridefleet-redis-a redis-cli FLUSHALL >/dev/null 2>&1 || true
@@ -70,7 +72,7 @@ run_file() {
 log "build da imagem da api (requer os gap-fixes na branch — ver pré-requisitos)"
 docker build -t ridefleet-api-fixed:int -f apps/api/Dockerfile . || exit 1
 log "subindo o Core + overlay"
-docker compose -f "$CORE_COMPOSE" up -d --build >/dev/null 2>&1
+docker compose -f "$CORE_COMPOSE" up -d --build 2>&1 | tee -a "$ART/core-boot-failure.txt" | tail -5
 wait_core_health || exit 1
 MOCK_MODE=pass docker compose -f "$OVERLAY" up -d --build >/dev/null 2>&1
 sleep 12
