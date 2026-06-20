@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CoreSession, createSession, uniqueId } from './core-helpers';
+import { CoreSession, createSession } from './core-helpers';
 
 /**
  * T-CORE-20 — Delegação de **SAÍDA** (happy path E2E). **Fecha GAP-1, exercita GAP-2/GAP-3.**

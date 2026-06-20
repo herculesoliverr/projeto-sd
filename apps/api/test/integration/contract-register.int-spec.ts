@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { coreHttp, registerGroup, createSession, uniqueGroupId } from './core-helpers';
+import { coreHttp, createSession, uniqueGroupId } from './core-helpers';
 
 /**
  * T-CORE-10 — Conformidade de `/api/v1/groups/register` + `GET /api/v1/groups`.
