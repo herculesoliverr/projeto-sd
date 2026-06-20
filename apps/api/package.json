@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:contract": "vitest run src/modules/core-client/core-client.contract.spec.ts src/modules/delegation/delegation.contract.spec.ts",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "typecheck": "tsc -p tsconfig.build.json --noEmit",
     "db:generate": "prisma generate --schema prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
