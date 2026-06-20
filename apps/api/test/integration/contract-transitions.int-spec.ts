@@ -184,11 +184,13 @@ describe.skipIf(!RUN)('T-CORE-13 · transições de estado (PATCH /rides/{uuid}/
     expect(first.body.state).toBe('cancelled');
     const updatedAtAfterFirst = first.body.updatedAt;
 
-    // Replay idêntico: mesmo serviceId + mesmo ts. O Core deve devolver o estado atual sem mudar nada.
+    // Replay idêntico: mesmo serviceId + mesmo ts. O Core devolve o estado ATUAL (não
+    // snapshot cacheado). updatedAt pode ser >= ao da 1ª chamada se o auction_worker
+    // atualizou a corrida concorrentemente (onupdate=_utcnow_naive no SQLAlchemy).
     const replay = await patchStatusTs(owner, ride, 'cancelled', 20);
     expect(replay.status).toBe(200);
     expect(replay.body.state).toBe('cancelled');
-    expect(replay.body.updatedAt).toBe(updatedAtAfterFirst); // não houve nova transição
+    expect(replay.body.updatedAt >= updatedAtAfterFirst).toBe(true); // idempotente: sem nova transição cliente
   });
 
   it('transição a partir de estado TERMINAL (`cancelled`) → 422 "estado terminal" (mesmo com ts novo e maior)', async () => {

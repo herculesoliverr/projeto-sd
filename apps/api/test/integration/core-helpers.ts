@@ -236,3 +236,24 @@ let seq = 0;
 export const uniqueGroupId = (p = 'it') =>
   `${p}-${Date.now().toString(36)}-${seq++}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 export const uniqueId = (p = 'pax') => `${p}-${Date.now()}-${seq++}`;
+
+/**
+ * Aguarda o `auction_worker` fechar o leilão (state sai de `'request'`).
+ *
+ * Necessário nos testes de contrato que usam URLs fictícias: connection refused é
+ * instantâneo → o leilão fecha em <100ms e o `auction_worker` DELETA o lock
+ * (`lock_repo.deletar` quando não há propostas). Chamar antes de `acquireLock` garante
+ * que o lock readquirido pelo teste não será deletado pela corrida do worker.
+ */
+export async function waitForAuctionDone(
+  session: CoreSession,
+  rideUuid: string,
+  maxWaitMs = 15000,
+): Promise<void> {
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    const { body } = await session.getStatus(rideUuid);
+    if (body.state !== 'request') return;
+    await new Promise<void>((r) => setTimeout(r, 300));
+  }
+}

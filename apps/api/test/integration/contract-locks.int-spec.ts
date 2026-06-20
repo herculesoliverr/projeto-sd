@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
   createSession,
+  waitForAuctionDone,
   uniqueGroupId,
   uniqueId,
   ORIGIN,
@@ -125,6 +126,10 @@ describe.skipIf(!RUN)('T-CORE-12 · contrato de locks (POST/DELETE /locks/{uuid}
 
   it('release por NÃO-dono → 403 (após A readquirir); detail nomeia o detentor', async () => {
     const uuid = await freshRideUuid();
+
+    // Aguarda o auction_worker fechar o leilão (URLs fictícias → fecha em <100ms,
+    // deletando o lock). Só então A readquire para garantir lock estável.
+    await waitForAuctionDone(A, uuid);
 
     // A é o dono atual do lock.
     expect((await A.acquireLock(uuid, 30)).status).toBe(200);
