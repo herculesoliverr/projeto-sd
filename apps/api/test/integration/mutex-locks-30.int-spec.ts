@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   CORE_BASE_URL,
   createSession,
+  waitForAuctionDone,
   uniqueGroupId,
   uniqueId,
   ORIGIN,
@@ -125,7 +126,7 @@ describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — RE
     polluted = Array.isArray(list) && list.length > MAX_GROUPS_FOR_LOCK_TEST;
   });
 
-  /** Cria uma corrida via `owner` com leilão LONGO (o Core auto-adquire o lock). */
+  /** Cria uma corrida via `owner` com o lock garantidamente retido após o leilão. */
   async function freshHeldRide(): Promise<string> {
     const { status, body } = await owner.createRide({
       passengerId: uniqueId('pax-mutex'),
@@ -137,6 +138,11 @@ describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — RE
     expect(status).toBe(202);
     const uuid = (body as { rideUuid: string }).rideUuid;
     expect(uuid).toMatch(/^[0-9a-f-]{36}$/);
+    // URLs fictícias → connection refused instantâneo → auction_worker fecha o leilão em
+    // <100ms e DELETA o lock. Aguardamos o fechamento e readquirimos para o owner manter
+    // um lock estável durante as asserções de exclusão mútua.
+    await waitForAuctionDone(owner, uuid);
+    expect((await owner.acquireLock(uuid, 60)).status).toBe(200);
     return uuid;
   }
 

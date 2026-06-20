@@ -1,13 +1,8 @@
-# Core lean compose para CI (T-CORE-51 — Opção A: imagem pré-publicada no GHCR).
+# Core lean compose para CI (T-CORE-51 — Opção A: source bundlado em core-infra/).
 # Elimina a necessidade de acesso ao repo Matt1211/ridefleet-core-sin142 em CI:
-# usa `image:` em vez de `build:`, sem prometheus/grafana (não usados pelos testes).
-#
-# Para republicar a imagem após atualização do Core (v0.4.0 é a versão atual/imutável):
-#   cd <local-ridefleet-core>
-#   gh auth token | docker login ghcr.io -u herculesoliverr --password-stdin
-#   docker build -t ghcr.io/herculesoliverr/ridefleet-core:v0.4.0 -f app/Dockerfile --target base .
-#   docker push ghcr.io/herculesoliverr/ridefleet-core:v0.4.0
-#   # Tornar o package público em: github.com/herculesoliverr → Packages → ridefleet-core → Settings
+# constrói a imagem do Core a partir do source copiado para core-infra/app/.
+# Sem prometheus/grafana (não usados pelos testes).
+# TEMPORÁRIO: remover core-infra/app/ antes de subir para produção.
 
 version: "3.9"
 
@@ -48,7 +43,10 @@ services:
       - ridefleet-net
 
   core:
-    image: ghcr.io/herculesoliverr/ridefleet-core:v0.4.0
+    build:
+      context: ..
+      dockerfile: app/Dockerfile
+      target: base
     container_name: ridefleet-core
     restart: on-failure
     ports:

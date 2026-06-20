@@ -50,6 +50,7 @@ services:
   api-a:
     build:
       context: ../..
+      dockerfile: apps/api/Dockerfile
     container_name: ridefleet-api-a
     # O estágio `runner` só roda `start`; aqui aplicamos o schema antes de subir.
     command: ['sh', '-c', 'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start']
@@ -107,6 +108,7 @@ services:
   api-b:
     build:
       context: ../..
+      dockerfile: apps/api/Dockerfile
     container_name: ridefleet-api-b
     # O estágio `runner` só roda `start`; aqui aplicamos o schema antes de subir.
     command: ['sh', '-c', 'pnpm --filter @ridefleet/api db:push && pnpm --filter @ridefleet/api start']
