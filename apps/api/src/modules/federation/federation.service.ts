@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   type CircuitBreakerSnapshot,
   type DelegationAttemptView,
+  type LockView,
   type RideCausalAuditView,
   type RideEvent,
   type RideStatus,
@@ -49,9 +50,58 @@ export class FederationService {
     }));
   }
 
-  /** Real client-side breaker over the Core dependency (§7.5 / REQ 4). */
+  /** Real client-side breaker over the Core dependency. */
   getBreakers(): CircuitBreakerSnapshot[] {
     return this.core.getBreakerState();
+  }
+
+  /**
+   * Real lock state for rides currently DELEGATED_OUT. Reads `lockHeldBy` and
+   * `lockExpiresAt` from the Core's ride-status endpoint for each delegated ride.
+   * Best-effort: rides whose Core status is unreachable are omitted silently.
+   */
+  async getLocks(): Promise<LockView[]> {
+    const rides = await this.prisma.ride.findMany({
+      where: {
+        status: 'DELEGATED_OUT' as RideStatus,
+        coreRideUuid: { not: null },
+      },
+      select: { id: true, coreRideUuid: true },
+      take: 20,
+    });
+
+    const now = Date.now();
+    const results = await Promise.all(
+      rides.map(async (ride) => {
+        const coreRideUuid = ride.coreRideUuid as string;
+        const snapshot = await this.core
+          .getRideStatus(coreRideUuid)
+          .catch(() => null);
+        if (!snapshot) return null;
+
+        const expiresAt = snapshot.lockExpiresAt;
+        const remainingSeconds = expiresAt
+          ? Math.max(0, Math.round((new Date(expiresAt).getTime() - now) / 1000))
+          : 0;
+        const state: LockView['state'] =
+          snapshot.lockHeldBy && remainingSeconds > 0
+            ? 'held'
+            : snapshot.lockHeldBy
+              ? 'expired'
+              : 'none';
+
+        return {
+          rideId: ride.id,
+          coreRideUuid,
+          lockHeldBy: snapshot.lockHeldBy,
+          lockExpiresAt: expiresAt,
+          remainingSeconds,
+          state,
+        } satisfies LockView;
+      }),
+    );
+
+    return results.filter((r): r is LockView => r !== null && r.state !== 'none');
   }
 
   /**

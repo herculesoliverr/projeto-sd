@@ -59,12 +59,11 @@ export function QueuesCard() {
   const total = flows.reduce((sum, f) => sum + f.value, 0) || 1;
 
   return (
-    <SdCard icon={Split} title="Locais vs delegadas (in/out)" req="§7.1" real>
+    <SdCard icon={Split} title="Locais vs delegadas (in/out)" real>
       <p className="queues__note">
-        Repartição <strong>real</strong> das corridas por origem de domínio
-        (counters da <strong>T-BE5</strong>, agregados do banco). As filas
-        operacionais já estão nos KPIs de saúde acima — aqui é só a visão local
-        × delegadas.
+        Repartição <strong>real</strong> das corridas por origem de domínio,
+        agregada do banco. As filas operacionais já estão nos KPIs de saúde
+        acima — aqui é só a visão local × delegadas.
       </p>
 
       <SdState loading={loading} error={error} empty={!data} onRetry={reload}>

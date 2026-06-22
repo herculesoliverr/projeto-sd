@@ -158,12 +158,7 @@ export function AuctionPanel() {
   const singleTarget = targets.length === 1 ? targets[0] : null;
 
   return (
-    <SdCard
-      icon={Gavel}
-      title="Delegação ao Core — tentativas reais"
-      req="REQ 3"
-      real
-    >
+    <SdCard icon={Gavel} title="Delegação ao Core — tentativas reais" real>
       <p className="sd-note">
         Histórico <strong>real</strong> das tentativas deste serviço de delegar
         corridas ao Core (overflow). As{' '}

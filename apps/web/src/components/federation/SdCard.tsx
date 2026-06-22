@@ -6,11 +6,7 @@ import { Card } from '../ui';
 type SdCardProps = {
   icon: LucideIcon;
   title: string;
-  /** Requisito de SD coberto (ex.: "REQ 5"). */
-  req?: string;
-  /** Task de backend que troca o [SIM] por dado real (§15.3). Só aparece se `!real`. */
-  dep?: string;
-  /** Quando true, o dado vem do backend: selo "dado real · [REAL]" e sem rodapé de dependência. */
+  /** Quando true, o dado vem do backend: selo "dado real · [REAL]". */
   real?: boolean;
   /** Marca o card como ocupando a largura toda da grade. */
   wide?: boolean;
@@ -29,8 +25,6 @@ type SdCardProps = {
 export function SdCard({
   icon: Icon,
   title,
-  req,
-  dep,
   real,
   wide,
   className,
@@ -48,20 +42,11 @@ export function SdCard({
         </span>
         <div className="sd-card__titles">
           <h3 className="sd-card__title">{title}</h3>
-          {req ? (
-            // Jargão de spec não vaza sem tradução (§5 P3): tooltip explica o token.
-            <span
-              className="sd-card__req"
-              title={`${req} — requisito do trabalho de Sistemas Distribuídos coberto por este card`}
-            >
-              {req}
-            </span>
-          ) : null}
         </div>
         {real ? (
           <span
             className="sd-card__real"
-            title="Dado real — vem do backend (§10.7)"
+            title="Dado real — vem do backend"
           >
             <Database size={12} aria-hidden="true" />
             dado real
@@ -70,7 +55,7 @@ export function SdCard({
         ) : (
           <span
             className="sd-card__sim"
-            title="Dados ilustrativos — ainda não vêm do backend (§10.7)"
+            title="Dados ilustrativos — ainda não vêm do backend"
           >
             <FlaskConical size={12} aria-hidden="true" />
             dado de exemplo
@@ -79,11 +64,6 @@ export function SdCard({
         )}
       </header>
       <div className="sd-card__body">{children}</div>
-      {dep && !real ? (
-        <p className="sd-card__dep">
-          Vira dado real com <strong>{dep}</strong>.
-        </p>
-      ) : null}
     </Card>
   );
 }

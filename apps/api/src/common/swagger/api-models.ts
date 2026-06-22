@@ -444,3 +444,23 @@ export class RideCausalAuditResponse {
   })
   declare localStatus?: RideStatus | null;
 }
+
+export class LockViewResponse {
+  @ApiProperty({ format: 'uuid' })
+  declare rideId: string;
+
+  @ApiProperty({ format: 'uuid' })
+  declare coreRideUuid: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'ridefleet-client' })
+  declare lockHeldBy: string | null;
+
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' })
+  declare lockExpiresAt: string | null;
+
+  @ApiProperty({ example: 18 })
+  declare remainingSeconds: number;
+
+  @ApiProperty({ enum: ['held', 'expired', 'none'], example: 'held' })
+  declare state: 'held' | 'expired' | 'none';
+}

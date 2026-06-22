@@ -266,12 +266,9 @@ export function Federation() {
             <h2>Mecanismos de Sistemas Distribuídos</h2>
             <p>
               Linha de Lamport, delegação ao Core, filas e circuit breaker já
-              vêm do backend (<strong>[REAL]</strong>). Só os{' '}
-              <strong>locks</strong> (§7.4) seguem como{' '}
-              <strong>
-                dado de exemplo (<code>[SIM]</code>)
-              </strong>{' '}
-              — o Core ainda não expõe o estado dos locks.
+              vêm do backend (<strong>[REAL]</strong>). Os{' '}
+              <strong>locks</strong> mostram o estado lido do Core para corridas
+              delegadas em andamento.
             </p>
           </div>
         </header>

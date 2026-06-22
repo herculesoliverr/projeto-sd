@@ -8,6 +8,7 @@ import {
 import {
   CircuitBreakerSnapshotResponse,
   DelegationAttemptResponse,
+  LockViewResponse,
   RideCausalAuditResponse,
 } from '../../common/swagger/api-models';
 import { FederationService } from './federation.service';
@@ -60,8 +61,14 @@ export class FederationController {
     return this.federation.getRideAudit(uuid);
   }
 
-  // Locks (§7.4) are enforced during assignment, but intentionally not exposed.
-  // The Core contract has no list/read endpoint, so there is no honest global
-  // lock table to return. The frontend keeps its simulated view until that read
-  // surface exists.
+  @Get('locks')
+  @ApiOperation({
+    summary: 'Lock state for currently delegated rides',
+    description:
+      'Reads lockHeldBy/lockExpiresAt from the Core ride-status endpoint for each DELEGATED_OUT ride. Best-effort: rides whose Core status is unreachable are omitted. Returns only rides with an active or expired lock.',
+  })
+  @ApiOkResponse({ type: [LockViewResponse] })
+  getLocks() {
+    return this.federation.getLocks();
+  }
 }
