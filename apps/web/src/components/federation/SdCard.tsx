@@ -44,10 +44,7 @@ export function SdCard({
           <h3 className="sd-card__title">{title}</h3>
         </div>
         {real ? (
-          <span
-            className="sd-card__real"
-            title="Dado real — vem do backend"
-          >
+          <span className="sd-card__real" title="Dado real — vem do backend">
             <Database size={12} aria-hidden="true" />
             dado real
             <code>[REAL]</code>

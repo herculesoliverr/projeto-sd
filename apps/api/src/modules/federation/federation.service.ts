@@ -81,7 +81,10 @@ export class FederationService {
 
         const expiresAt = snapshot.lockExpiresAt;
         const remainingSeconds = expiresAt
-          ? Math.max(0, Math.round((new Date(expiresAt).getTime() - now) / 1000))
+          ? Math.max(
+              0,
+              Math.round((new Date(expiresAt).getTime() - now) / 1000),
+            )
           : 0;
         const state: LockView['state'] =
           snapshot.lockHeldBy && remainingSeconds > 0
@@ -101,7 +104,9 @@ export class FederationService {
       }),
     );
 
-    return results.filter((r): r is LockView => r !== null && r.state !== 'none');
+    return results.filter(
+      (r): r is LockView => r !== null && r.state !== 'none',
+    );
   }
 
   /**

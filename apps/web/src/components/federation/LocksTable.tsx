@@ -72,9 +72,7 @@ export function LocksTable() {
                   </Badge>
                 </div>
                 <div className="locks__meta">
-                  <span className="locks__owner">
-                    {lock.lockHeldBy ?? '—'}
-                  </span>
+                  <span className="locks__owner">{lock.lockHeldBy ?? '—'}</span>
                   <span className="locks__lease tnum">
                     resta {lock.remainingSeconds}s
                   </span>
