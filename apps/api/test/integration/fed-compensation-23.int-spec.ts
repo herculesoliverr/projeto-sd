@@ -407,7 +407,6 @@ describe.skipIf(!RUN)(
       console.warn(
         '[T-CORE-23] RAN — todas as asserções de cancelamento+compensação passaram',
       );
-    }, // no overlay; o default do config é só 15s → este teste DEPENDE do override do overlay). [review M3] // create + auction (10s) + janela de polling da api-a (~60s, CORE_STATUS_POLL_ATTEMPTS=40
-    180000);
+    }, 180000); // no overlay; o default do config é só 15s → este teste DEPENDE do override do overlay). [review M3] // create + auction (10s) + janela de polling da api-a (~60s, CORE_STATUS_POLL_ATTEMPTS=40
   },
 );
