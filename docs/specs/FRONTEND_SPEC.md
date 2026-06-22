@@ -284,8 +284,14 @@ dois grupos **Operação × Mecanismos**, grade masonry equilibrada e 5 KPIs.
 - **Tentativas reais de delegação** de `GET /api/federation/delegations` (`DelegationAttemptView[]`:
   PENDING/SUBMITTED/FAILED + destino/motivo/status), mais recente primeiro; **linha de resumo agregada** ("N
   tentativas · X falharam · Y enviadas"), tabela capada (preview 3, "Ver todas" rola dentro do card), `rideTag()`.
-- **Propostas dos parceiros e o vencedor do leilão** são visão do Core — **não fabricados** (slot fantasma
-  "Proposta vencedora — visão do Core (não exposta)"). `BLOCKED_BY_CORE`.
+- **Motor de preço `[REAL]` (C-BE-08) + scatter-gather `[SIM]`** (T-FE9): o `AuctionPanel` exibe em dois blocos:
+  1. **Breakdown da proposta** — distância haversine da corrida ativa → `R$ 5,00 (base) + R$ 2,50 × {X} km = R$ {Y}` + ETA
+     em minutos; fórmula idêntica ao backend; badge `[REAL]`. Sem corrida ativa: placeholder instrucional.
+  2. **Diagrama scatter-gather animado** — Core dispara → colunas de resposta (a nossa destacada com preço/ETA
+     reais; os outros grupos com `?` marcados `[SIM]`) → seleção do vencedor. Status final via `DelegationAttemptView`
+     (SUBMITTED → destaca nossa coluna em verde; FAILED → âmbar). `prefers-reduced-motion` colapsa para estado final.
+- **Propostas dos parceiros e o vencedor do leilão** são visão do Core — **não fabricados** (slot "Grupo ?"
+  honestamente `[SIM]` + texto *"visão do Core — não exposta"*). `BLOCKED_BY_CORE`.
 
 ### 7.4 Locks (REQ 1) `[SIM]`
 - Locks por corrida (em posse / aguardando / expirado, lease/TTL), **honestamente marcados `[SIM]`** —
@@ -618,6 +624,59 @@ token/billing virar bloqueio — toda a estrutura `Source/Layer/Marker/Popup/fit
 **Testes:** unitários (vitest, lógica pura) **não** tocam o mapa — sem quebra. Validação visual via Playwright MCP
 (seletores `.mapboxgl-*`, inspeção de `getSource`/`querySourceFeatures`).
 
+### 15.6 FASE 6 — Visualização do motor de preço no leilão — `PENDING`
+
+#### T-FE9 — `AuctionPanel`: breakdown de preço + diagrama scatter-gather `PENDING`
+
+**Objetivo:** tornar visível, dentro do `AuctionPanel` existente (§7.3), como o nosso motor de preço (C-BE-08)
+calcula a proposta e como o leilão scatter-gather opera — sem tocar no Core nem inventar dados.
+
+**Dois blocos a adicionar no `AuctionPanel`** (acima da tabela de tentativas já existente):
+
+**Bloco 1 — Breakdown da proposta `[REAL]`**
+
+- Usa `activeRide?.origin` + `activeRide?.destination` (de `RideContext`) e a função `haversineKm` já presente
+  em `lib/osrm.ts` para reproduzir a mesma fórmula do backend:
+  ```
+  estimatedPrice = 5,00 + 2,50 × distKm   (arredondado 2 casas)
+  estimatedEta   = Math.round((distKm / 30) × 60) min
+  ```
+- Exibe como cálculo progressivo: **`{dist} km`** → `R$ 5,00 + R$ 2,50 × {dist} = **R$ {price}**` · `ETA {eta} min`.
+- Sem corrida ativa (sem coords): placeholder *"Solicite uma corrida para ver a proposta calculada"*.
+- Badge `[REAL]` (`SdCard` padrão); caption *"Fórmula idêntica ao backend — C-BE-08"*.
+
+**Bloco 2 — Diagrama scatter-gather `[SIM]` + `[REAL]`**
+
+- Três colunas fixas: **Core** (centro) · **RideBridge/nós** (à direita, destaque laranja) · **Grupo ? × N**
+  (à esquerda, `[SIM]`, ícone `?`, texto *"visão do Core"*).
+- Animação em 3 fases (`@keyframes` ou CSS transition, protegida por `prefers-reduced-motion`):
+  1. **Scatter** — seta do Core para cada coluna de grupo (simultâneas).
+  2. **Proposta** — nossa coluna exibe o preço/ETA calculado; outros grupos exibem `—` ou `?`.
+  3. **Seleção** — baseada em `DelegationAttemptView.status` mais recente:
+     - `SUBMITTED` → anel/highlight verde na nossa coluna + `✓ Vencemos`.
+     - `FAILED` + `failureReason` → nossa coluna âmbar + motivo curto.
+     - `PENDING` → seta pulsando (aguardando resultado).
+     - Sem delegação ativa → estado neutro estático.
+- Grupos desconhecidos: 2–3 slots fantasmas `[SIM]` com badge e texto *"Grupo ? — visão do Core (não exposta)"*.
+- `prefers-reduced-motion`: remove animação, exibe estado final diretamente.
+
+**Dados necessários (já disponíveis):**
+
+| Dado | Fonte | Status |
+|------|-------|--------|
+| Coords da corrida ativa | `RideContext.activeRide.origin/destination` | ✅ disponível |
+| `haversineKm` | `lib/osrm.ts` | ✅ disponível |
+| Status das tentativas de delegação | `GET /api/federation/delegations` (já em `useApiResource`) | ✅ disponível |
+| `SdCard`, tokens de cor, badges | design system (§10) | ✅ disponível |
+
+**Guardrails de honestidade (§10.7):**
+
+- Bloco 1 → badge `[REAL]`: dado calculado localmente com fórmula pública do backend.
+- Bloco 2 → badge `[SIM]` nos grupos desconhecidos; badge `[REAL]` no nosso resultado; nunca inventar vencedor.
+- Nunca mostrar propostas de outros grupos como reais.
+
+**Fora de escopo desta task:** criar endpoint novo, alterar o Core, alterar `delegation.controller.ts`.
+
 ---
 
 ## 16. Reconciliação (protótipo × spec × código × refino)
@@ -649,22 +708,21 @@ token/billing virar bloqueio — toda a estrutura `Source/Layer/Marker/Popup/fit
 
 > Estado para retomada. Atualizar a cada entrega.
 
-### Estado atual — **Front-end FECHADO (Fases 1–5)**
+### Estado atual — **Fases 1–5 fechadas · T-FE9 PENDING**
 
-- **Data:** 2026-06-16 · **Branch:** `feat/pente-fino-UI` · **Responsável:** Julio Cezar
+- **Data:** 2026-06-22 · **Branch:** `feat/correction-spec` · **Responsável:** Julio Cezar
 - **O que está pronto:** T5 inteiro (solicitar, acompanhar no mapa em tempo real, transparência de delegação,
   histórico) + Painel da Federação (saúde, frota e 5 mecanismos) + tempo real (WebSocket + fallback) + **pente-fino
   visual/UX** das 5 telas (WCAG AA, reduced-motion, identidade "calor honesto") + **mapa Mapbox GL** (token
   funcionando, tema day/night). Geocoding/rota OSRM+Nominatim `[EXT]` reais.
+- **Próxima task:** **T-FE9** — Expandir `AuctionPanel` com breakdown do motor de preço (C-BE-08) +
+  diagrama scatter-gather animado (§15.6). Sem endpoints novos; sem alteração no Core.
 - **Gaps conhecidos (intencionais, não esquecimento):**
   - 🧪 **Locks `[SIM]`** — `BLOCKED_BY_CORE` (sem list/read no Core nem persistência local).
   - 🧪 **Movimento do motorista `[SIM]`** — backend não emite GPS (§6.2).
-  - 🧪 **Propostas/vencedor do leilão** — visão do Core (`BLOCKED_BY_CORE`); só nossas tentativas reais aparecem.
+  - 🧪 **Propostas/vencedor do leilão** — visão do Core (`BLOCKED_BY_CORE`); slot fantasma `[SIM]` honesto (T-FE9).
 - **Validação:** `pnpm --filter @ridefleet/web typecheck`/`lint`/`build` verdes; Playwright MCP por tela (0 erro de
   console); contrastes AA conferidos; fallbacks de reduced-motion confirmados.
-- **Pendências operacionais:** commit do trabalho (branch `feat/pente-fino-UI`, ainda não commitado) — inclui
-  arquivos novos a `git add` (`markers.tsx`, `RideStatusHero.tsx`, `format.ts`, `geocode.ts`, `osrm.ts`,
-  `useScrollFade.ts`, `Showcase.tsx`) e a remoção dos satélites (`EtaPill.tsx`, `SegTabs.tsx`, `markers.ts`).
 
 ### Histórico de checkpoints (resumo)
 
