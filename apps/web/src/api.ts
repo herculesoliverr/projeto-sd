@@ -6,6 +6,7 @@ import {
   type Driver,
   type DriverAvailability,
   type HealthResponse,
+  type LockView,
   type Passenger,
   type Ride,
   type RideCausalAuditView,
@@ -116,6 +117,9 @@ export const api = {
   },
   getHealth() {
     return request<HealthResponse>('/health');
+  },
+  getLocks() {
+    return request<LockView[]>('/api/federation/locks');
   },
   /** Log causal cross-serviço de uma corrida (GAP-4 / REQ 5). */
   getRideCausalAudit(coreRideUuid: string) {

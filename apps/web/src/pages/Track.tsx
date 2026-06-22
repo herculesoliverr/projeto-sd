@@ -82,7 +82,7 @@ function staticFraction(status: RideStatus): number {
   switch (status) {
     case RideStatus.MATCHED:
     case RideStatus.CONFIRMED:
-      return 0.08; // chegando ao embarque (perto da origem)
+      return 0; // motorista no ponto de embarque
     case RideStatus.IN_TRANSIT:
       return 0.5; // meio do caminho (degradação sob prefers-reduced-motion)
     case RideStatus.COMPLETED:
@@ -311,10 +311,9 @@ export function Track() {
       setFraction(staticFraction(status));
       return;
     }
-    // Em trânsito: avança suavemente em direção ao destino (sem "pulo" brusco),
-    // segurando em ~0.92 até a conclusão marcar 1.
+    // Em trânsito: avança suavemente até o destino.
     const interval = window.setInterval(() => {
-      setFraction((current) => Math.min(0.92, current + 0.018));
+      setFraction((current) => Math.min(1, current + 0.018));
     }, 140);
     return () => window.clearInterval(interval);
   }, [status, reducedMotion]);
@@ -456,7 +455,10 @@ export function Track() {
         }
         return { label, lat: spawn.point.lat, lng: spawn.point.lng };
       }
-      // approaching
+      // approaching — snap to exact A when fully arrived (OSRM endpoint ≠ ride coords)
+      if (approachFraction >= 1) {
+        return { label, lat: originLL.lat, lng: originLL.lng };
+      }
       if (approachMetrics) {
         const [lat, lng] = pointAlongRoute(
           approachMetrics.coords,
@@ -469,6 +471,14 @@ export function Track() {
       const start =
         spawn.finishing && spawn.dropoff ? spawn.dropoff : spawn.point;
       return { label, lat: start.lat, lng: start.lng };
+    }
+    // Phase 'riding' durante pré-embarque: motorista chegou em A, aguardando início.
+    if (preBoarding) {
+      return { label, lat: originLL.lat, lng: originLL.lng };
+    }
+    // Snap to exact B when fraction reaches 1 (OSRM endpoint ≠ ride coords)
+    if (fraction >= 1) {
+      return { label, lat: destinationLL.lat, lng: destinationLL.lng };
     }
     // [SIM] sobre o traçado viário A→B: a fração mapeia para o comprimento acumulado
     // da rota, então o carro percorre a RUA (T2). Sem rota real → lerp reto (atual).

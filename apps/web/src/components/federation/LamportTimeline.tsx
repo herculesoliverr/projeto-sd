@@ -52,12 +52,7 @@ export function LamportTimeline() {
   const events = data ?? [];
 
   return (
-    <SdCard
-      icon={Clock}
-      title="Linha causal — relógios de Lamport"
-      req="REQ 5"
-      real
-    >
+    <SdCard icon={Clock} title="Linha causal — relógios de Lamport" real>
       <p className="lamport__hint">
         Eventos ordenados pelo relógio lógico de <strong>Lamport</strong> —
         reconstrói a ordem causal (<code>happened-before</code>) mesmo entre

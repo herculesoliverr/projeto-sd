@@ -49,7 +49,7 @@ export function CircuitBreakerPanel() {
   const breakers = data ?? [];
 
   return (
-    <SdCard icon={ShieldAlert} title="Circuit breaker" req="REQ 4" real>
+    <SdCard icon={ShieldAlert} title="Circuit breaker" real>
       <p className="sd-note">
         Estado <strong>real</strong> do breaker client-side sobre a dependência{' '}
         <strong>Core</strong> (1 breaker, não por parceiro). Sem o Core no ar,

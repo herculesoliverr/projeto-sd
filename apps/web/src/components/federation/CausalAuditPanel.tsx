@@ -81,12 +81,7 @@ export function CausalAuditPanel() {
   const events = data ? mergeEvents(data) : [];
 
   return (
-    <SdCard
-      icon={GitBranch}
-      title="Log causal cross-serviço"
-      req="REQ 5 / GAP-4"
-      real
-    >
+    <SdCard icon={GitBranch} title="Log causal cross-serviço" real>
       <p className="lamport__hint">
         Eventos do Core + timeline local mesclados por{' '}
         <strong>relógio de Lamport</strong> — reconstrói o{' '}

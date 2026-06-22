@@ -126,14 +126,6 @@ export type RideFlowStats = {
   delegatedIn: number;
 };
 
-/**
- * Circuit breaker (§7.5 / REQ 4 — "circuit breaker se for do cliente").
- * RideFleet runs ONE client-side breaker around its outbound calls to the Core
- * mediator (the only remote dependency this node talks to). This is genuinely
- * local state — distinct from the per-partner breakers the Core itself would own
- * (those stay BLOCKED_BY_CORE). See
- * `apps/api/src/modules/core-client/circuit-breaker.ts` (T-BE6).
- */
 export type CircuitBreakerState = 'closed' | 'open' | 'half-open';
 
 export type CircuitBreakerTransition = {
@@ -200,6 +192,19 @@ export type CoreAuditEvent = {
    * own timeline (the Lamport receive rule `recorded >= clientLogicalTimestamp + 1`).
    */
   payload?: Record<string, unknown> | null;
+};
+
+/**
+ * Lock state for a delegated ride, read from the Core's ride status endpoint.
+ * Only rides currently DELEGATED_OUT with a Core UUID are queried.
+ */
+export type LockView = {
+  rideId: string;
+  coreRideUuid: string;
+  lockHeldBy: string | null;
+  lockExpiresAt: string | null;
+  remainingSeconds: number;
+  state: 'held' | 'expired' | 'none';
 };
 
 /**

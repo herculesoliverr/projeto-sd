@@ -438,14 +438,13 @@ FASE 6 (Apresentação e entrega)
 
 ## 9. Itens BLOCKED (informativo — não implementar neste ciclo)
 
-| #     | Item                                         | Bloqueio                             | O que fazer                                                                                |
-| ----- | -------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ |
-| BC-01 | Bundle oficial de testes de contrato do Core | Core não publicou                    | A suíte consumer/provider local (`test:contract`) já roda no CI como substituto            |
-| BC-02 | Dashboards Grafana oficiais do Core          | Stack Core não disponível            | Dashboard local (Grafana `:3001`) é a evidência para T1                                    |
-| BC-03 | Sessão de integração com grupo parceiro real | Depende da coordenação da Semana 6/7 | Usar api-b (`group-17b`) + mock-partner como substituto demonstrável                       |
-| BC-04 | Propostas/vencedor do leilão na UI           | Core não expõe endpoint de parceiros | Slot fantasma "Visão do Core — não exposta" já está no painel (honesto)                    |
-| BC-05 | Locks em lista/leitura na UI                 | Core não expõe list/read de locks    | `LocksTable [SIM]` permanece; enfatizar na apresentação que o lock é **real na aquisição** |
-| BC-06 | ETA real do Core no payload de `assigned`    | Core não inclui ETA no callback      | C-BE-06 usa heurística local como substituto                                               |
+| #     | Item                                         | Bloqueio                             | O que fazer                                                                     |
+| ----- | -------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------- |
+| BC-01 | Bundle oficial de testes de contrato do Core | Core não publicou                    | A suíte consumer/provider local (`test:contract`) já roda no CI como substituto |
+| BC-02 | Dashboards Grafana oficiais do Core          | Stack Core não disponível            | Dashboard local (Grafana `:3001`) é a evidência para T1                         |
+| BC-03 | Sessão de integração com grupo parceiro real | Depende da coordenação da Semana 6/7 | Usar api-b (`group-17b`) + mock-partner como substituto demonstrável            |
+| BC-04 | Propostas/vencedor do leilão na UI           | Core não expõe endpoint de parceiros | Slot fantasma "Visão do Core — não exposta" já está no painel (honesto)         |
+| BC-06 | ETA real do Core no payload de `assigned`    | Core não inclui ETA no callback      | C-BE-06 usa heurística local como substituto                                    |
 
 ---
 
