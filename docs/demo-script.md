@@ -112,6 +112,34 @@ curl http://localhost:3000/health
 
 ---
 
+## Cenário C (Alternativa) — Mock-Partner em Modo "Pass"
+
+**Objetivo:** demonstrar comportamento configurável do mock-partner sem depender do Core em tempo real.
+
+**Passos:**
+
+1. Derrubar a frota (como no Cenário B).
+2. Definir o mock-partner para modo "pass" (recusa participar do leilão):
+   ```bash
+   bash scripts/inject-fault.sh --mock-mode pass
+   ```
+3. Solicitar uma corrida → `DELEGATED_OUT`.
+4. Observar: leilão enviado ao Core, mock-partner recusa (`pass`), Core escolhe outro participante.
+5. Para testar falha na aceitação, mudar para `crash-after-win`:
+   ```bash
+   bash scripts/inject-fault.sh --mock-mode crash-after-win
+   ```
+6. Solicitar nova corrida → mock-partner vence mas falha no processamento → saga compensada.
+
+**Modos disponíveis:**
+
+- `accept` — participa normalmente do leilão (padrão)
+- `pass` — recusa participar (declina a proposta)
+- `slow` — proposta atrasada (estoura o auctionDeadline)
+- `crash-after-win` — vence o leilão mas falha ao processar a corrida
+
+---
+
 ## Comandos úteis durante a demo
 
 ```bash
@@ -129,4 +157,10 @@ bash scripts/inject-fault.sh --core-down
 bash scripts/inject-fault.sh --core-up
 bash scripts/inject-fault.sh --drain-fleet
 bash scripts/inject-fault.sh --restore-fleet
+
+# Configurar mock-partner
+bash scripts/inject-fault.sh --mock-mode accept        # padrão: participa normalmente
+bash scripts/inject-fault.sh --mock-mode pass          # recusa o leilão
+bash scripts/inject-fault.sh --mock-mode slow          # proposta atrasada
+bash scripts/inject-fault.sh --mock-mode crash-after-win  # vence mas falha
 ```
