@@ -1365,6 +1365,304 @@
   word-break: break-all;
 }
 
+/* ================================================================== */
+/* T-FE9 — Bloco 1: motor de preço [REAL]                             */
+/* ================================================================== */
+
+.auction__price {
+  margin-bottom: 14px;
+  padding: 11px 13px;
+  border-radius: var(--r-card);
+  border: 1px solid color-mix(in srgb, var(--success) 30%, var(--border));
+  background: color-mix(in srgb, var(--success) 5%, var(--surface));
+}
+.auction__price-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+  flex-wrap: wrap;
+}
+.auction__price-caption {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.auction__price-calc {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 14px;
+  color: var(--body2);
+}
+.auction__price-sep {
+  color: var(--muted);
+  user-select: none;
+}
+.auction__price-result {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--bridge-orange);
+}
+.auction__price-eta {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.auction__price-placeholder {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* ================================================================== */
+/* T-FE9 — Bloco 2: scatter-gather [SIM]+[REAL]                       */
+/* ================================================================== */
+
+.auction__sg {
+  margin-bottom: 16px;
+  padding: 11px 13px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--border);
+  background: var(--canvas);
+}
+.auction__sg-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 11px;
+  flex-wrap: wrap;
+}
+.auction__sg-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--body2);
+  flex: 1;
+  min-width: 0;
+}
+.auction__sg-sim-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  border: 1px dashed color-mix(in srgb, var(--amber) 55%, var(--border));
+  background: color-mix(in srgb, var(--amber) 10%, var(--surface));
+  color: color-mix(in srgb, var(--amber) 72%, var(--ink));
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.auction__sg-real-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--success) 45%, var(--border));
+  color: color-mix(in srgb, var(--success) 75%, var(--ink));
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.auction__sg-sim-badge code,
+.auction__sg-real-badge code {
+  font-size: 10px;
+  font-weight: 700;
+}
+.auction__sg-cols {
+  display: grid;
+  grid-template-columns: 1fr 72px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+/* Ghost groups (left column) */
+.auction__sg-ghosts {
+  display: grid;
+  gap: 6px;
+}
+.auction__sg-ghost {
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: var(--r-card);
+  border: 1px dashed color-mix(in srgb, var(--amber) 50%, var(--border));
+  background: color-mix(in srgb, var(--amber) 5%, var(--surface));
+}
+.auction__sg-ghost-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.auction__sg-ghost-sim {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--amber) 72%, var(--ink));
+}
+.auction__sg-ghost-value {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.auction__sg-ghost-caption {
+  font-size: 10.5px;
+  color: var(--muted);
+  opacity: 0.75;
+}
+/* Core column (center) */
+.auction__sg-core {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.auction__sg-scatter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.auction__sg-arrow {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  transition:
+    opacity 300ms var(--ease),
+    color 300ms var(--ease);
+}
+.auction__sg-core-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: center;
+  white-space: nowrap;
+}
+.auction__sg-core-node span:last-child {
+  font-weight: 400;
+  color: var(--muted);
+}
+/* Our node (right column) */
+.auction__sg-ours-wrap {
+  display: flex;
+  justify-content: flex-start;
+}
+.auction__sg-ours {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: var(--r-card);
+  border: 2px solid var(--bridge-orange);
+  background: color-mix(in srgb, var(--bridge-orange) 5%, var(--surface));
+  transition:
+    border-color 300ms var(--ease),
+    background 300ms var(--ease);
+}
+.auction__sg-ours[data-sel='SUBMITTED'] {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 7%, var(--surface));
+}
+.auction__sg-ours[data-sel='FAILED'] {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 5%, var(--surface));
+}
+.auction__sg-ours[data-sel='PENDING'] {
+  border-color: var(--amber);
+}
+.auction__sg-ours-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--bridge-orange);
+}
+.auction__sg-ours[data-sel='SUBMITTED'] .auction__sg-ours-label {
+  color: var(--success);
+}
+.auction__sg-ours[data-sel='FAILED'] .auction__sg-ours-label {
+  color: var(--danger);
+}
+.auction__sg-ours[data-sel='PENDING'] .auction__sg-ours-label {
+  color: var(--amber);
+}
+.auction__sg-ours-label code {
+  font-size: 9.5px;
+  font-weight: 700;
+}
+/* Preço/ETA aparecem com fade na fase 1 */
+.auction__sg-ours-prices {
+  display: grid;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 300ms var(--ease);
+}
+.auction__sg-ours-prices.is-visible {
+  opacity: 1;
+}
+.auction__sg-ours-price {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.auction__sg-ours-eta {
+  font-size: 12px;
+  color: var(--muted);
+}
+.auction__sg-ours-win {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--success);
+}
+.auction__sg-ours-fail {
+  font-size: 11.5px;
+  color: var(--danger);
+}
+.auction__sg-ours-pending {
+  font-size: 11.5px;
+  color: var(--amber);
+}
+/* Seta pulsante quando PENDING (keyframe opacity 0.4↔1) */
+@media (prefers-reduced-motion: no-preference) {
+  .auction__sg-arrow--pending {
+    animation: sg-pulse 1.2s ease-in-out infinite;
+  }
+}
+@keyframes sg-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* prefers-reduced-motion: sem transitions, estado final direto */
+@media (prefers-reduced-motion: reduce) {
+  .auction__sg-arrow,
+  .auction__sg-ours,
+  .auction__sg-ours-prices {
+    transition: none;
+  }
+  .auction__sg-ours-prices {
+    opacity: 1;
+  }
+}
+
 /* Telas estreitas: a grade de SD vira coluna única; a linha de motorista quebra (§9.3). */
 @media (max-width: 980px) {
   .fed-grid {
