@@ -13,6 +13,8 @@ type RideStatusHeroProps = {
   info: DelegationInfo;
   /** Conexão de tempo real derivada do socket + saúde (§8). */
   connection: ConnectionMode;
+  /** Estimativa de preço em reais (C-BE-08). Exibe quando não-nulo. */
+  priceEstimate?: number | null;
 };
 
 /** Ícone da delegação — cor NUNCA sozinha (cor + ícone, §9.3). */
@@ -51,7 +53,7 @@ function supportLine(status: RideStatus): string {
  * (laranja, grande, com formatação progressiva de `formatDuration`) + linha de
  * apoio + chips de frota e conexão. ETA some em estado terminal (sem fantasma).
  */
-export function RideStatusHero({ status, etaMinutes, info, connection }: RideStatusHeroProps) {
+export function RideStatusHero({ status, etaMinutes, info, connection, priceEstimate }: RideStatusHeroProps) {
   const terminal = isTerminal(status);
   const completed = status === RideStatus.COMPLETED;
   const DelegIcon = DELEG_ICON[info.kind];
@@ -82,6 +84,15 @@ export function RideStatusHero({ status, etaMinutes, info, connection }: RideSta
         ) : null}
 
         <p className="track-hero__sub">{supportLine(status)}</p>
+
+        {priceEstimate != null ? (
+          <p className="track-hero__price">
+            Estimativa de preço:{' '}
+            <strong className="tnum">
+              R$ {priceEstimate.toFixed(2).replace('.', ',')}
+            </strong>
+          </p>
+        ) : null}
 
         <div className="track-hero__divider" aria-hidden="true" />
 

@@ -797,7 +797,13 @@ export function Track() {
 
       <aside className="track__panel scroll-fade" ref={panelRef}>
         {/* Status hero card (T-PF-T5): ETA + status + chips de frota/conexão no topo. */}
-        <RideStatusHero status={activeRide.status} etaMinutes={eta} info={info} connection={connection} />
+        <RideStatusHero
+          status={activeRide.status}
+          etaMinutes={eta}
+          info={info}
+          connection={connection}
+          priceEstimate={activeRide.priceCents != null ? activeRide.priceCents / 100 : null}
+        />
 
         {/* Transparência da delegação — dado REAL (§6.2 / T5.4). O hero já mostra a
             frota como chip; o badge autônomo fica só para delegação de ENTRADA/SAÍDA

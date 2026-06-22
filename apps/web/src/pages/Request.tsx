@@ -529,6 +529,17 @@ export function Request() {
             </p>
           ) : null}
 
+          {/* Estimativa de preço (C-BE-08): bandeirada R$5 + R$2,50/km, calculada
+              client-side pela mesma fórmula do backend (haversine via rota já obtida). */}
+          {route ? (
+            <p className="request__price-estimate" role="status">
+              <strong className="tnum">
+                ~R$ {(5.0 + 2.5 * route.distanceKm).toFixed(2).replace('.', ',')}
+              </strong>
+              <span className="request__price-label"> estimativa de preço</span>
+            </p>
+          ) : null}
+
           {/* Card cinza explicativo (único lugar que informa a seleção pelo mapa).
               As ações "Usar minha localização" / "Definir no mapa" seguem no
               dropdown de cada campo (a11y por teclado). */}

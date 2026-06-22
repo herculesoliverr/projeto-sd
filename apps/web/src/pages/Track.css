@@ -104,6 +104,15 @@
   font-size: 13px;
   color: var(--muted);
 }
+.track-hero__price {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.track-hero__price strong {
+  color: var(--ink);
+  font-weight: 600;
+}
 .track-hero__divider {
   height: 1px;
   margin: 12px 0;
