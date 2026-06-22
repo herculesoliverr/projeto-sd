@@ -17,14 +17,18 @@ export function CreateDriverForm({ onCreate }: CreateDriverFormProps) {
   const [plate, setPlate] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const canSubmit = name.trim().length > 0 && plate.trim().length > 0 && !submitting;
+  const canSubmit =
+    name.trim().length > 0 && plate.trim().length > 0 && !submitting;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
     try {
-      await onCreate({ name: name.trim(), vehiclePlate: plate.trim().toUpperCase() });
+      await onCreate({
+        name: name.trim(),
+        vehiclePlate: plate.trim().toUpperCase(),
+      });
       setName('');
       setPlate('');
     } finally {

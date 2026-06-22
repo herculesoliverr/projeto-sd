@@ -34,7 +34,9 @@ export function FleetTable({
   bulkPending,
 }: FleetTableProps) {
   const total = drivers.length;
-  const available = drivers.filter((d) => d.availability === DriverAvailability.AVAILABLE).length;
+  const available = drivers.filter(
+    (d) => d.availability === DriverAvailability.AVAILABLE,
+  ).length;
   const exhausted = total > 0 && available === 0;
 
   // Confirmação inline do bulk destrutivo (§5 P2, mesmo padrão do remover):
@@ -46,7 +48,10 @@ export function FleetTable({
     if (!confirmingOffline) {
       setConfirmingOffline(true);
       window.clearTimeout(confirmTimer.current);
-      confirmTimer.current = window.setTimeout(() => setConfirmingOffline(false), 3000);
+      confirmTimer.current = window.setTimeout(
+        () => setConfirmingOffline(false),
+        3000,
+      );
       return;
     }
     window.clearTimeout(confirmTimer.current);
@@ -55,11 +60,15 @@ export function FleetTable({
   }
 
   // "Restaurar" e "tornar indisponíveis" só fazem sentido para não-BUSY (3 estados).
-  const togglable = drivers.filter((d) => d.availability !== DriverAvailability.BUSY);
+  const togglable = drivers.filter(
+    (d) => d.availability !== DriverAvailability.BUSY,
+  );
   const canAllOffline =
-    !bulkPending && togglable.some((d) => d.availability === DriverAvailability.AVAILABLE);
+    !bulkPending &&
+    togglable.some((d) => d.availability === DriverAvailability.AVAILABLE);
   const canRestore =
-    !bulkPending && togglable.some((d) => d.availability === DriverAvailability.OFFLINE);
+    !bulkPending &&
+    togglable.some((d) => d.availability === DriverAvailability.OFFLINE);
 
   return (
     <Card className="fleet" pad={false}>
@@ -68,10 +77,12 @@ export function FleetTable({
           <Users size={18} aria-hidden="true" />
           <h2>Controle da Frota</h2>
           <span
-            className={['fleet__count', exhausted ? 'is-exhausted' : ''].filter(Boolean).join(' ')}
+            className={['fleet__count', exhausted ? 'is-exhausted' : '']
+              .filter(Boolean)
+              .join(' ')}
           >
-            <strong className="tnum">{available}</strong>/<span className="tnum">{total}</span>{' '}
-            disponíveis
+            <strong className="tnum">{available}</strong>/
+            <span className="tnum">{total}</span> disponíveis
           </span>
         </div>
         <div className="fleet__demo">
@@ -88,7 +99,9 @@ export function FleetTable({
             ) : (
               <PowerOff size={14} aria-hidden="true" />
             )}
-            {confirmingOffline ? 'Confirmar — derrubar frota?' : 'Tornar todos indisponíveis'}
+            {confirmingOffline
+              ? 'Confirmar — derrubar frota?'
+              : 'Tornar todos indisponíveis'}
           </Button>
           <Button
             variant="ghost"

@@ -14,29 +14,29 @@ Dois públicos coexistem na mesma SPA, e o design serve aos dois sem diluir nenh
    acompanhar o motorista em tempo real, ver de qual frota ele veio.
 2. **Avaliador / engenheiro** — professor na arguição da disciplina (SIN142 — Sistemas
    Distribuídos) e, fora dela, recrutadores olhando isto como portfólio. Contexto: precisa
-   *ver os mecanismos de SD funcionando* — relógios de Lamport, delegação/leilão, circuit
+   _ver os mecanismos de SD funcionando_ — relógios de Lamport, delegação/leilão, circuit
    breaker, locks. Tela primária: `/federacao` (a "sala de controle"). A régua dele é
    "isto demonstra domínio real de sistemas distribuídos", não "é bonito".
 
-A barra de qualidade é **dupla e igual**: precisa brilhar na arguição acadêmica *e* sustentar
+A barra de qualidade é **dupla e igual**: precisa brilhar na arguição acadêmica _e_ sustentar
 um portfólio de front-end. Ou seja, o padrão é "produto de verdade", não "trabalho de faculdade".
 
 ## Product Purpose
 
 O **RideBridge** é um app de transporte (estilo Uber/99) que pertence a uma **federação** de
 serviços. Quando a frota local lota ou cai, a corrida é **delegada** automaticamente a um
-parceiro, por um leilão mediado pelo **Core**. A promessa de produto é: *"quando a frota local
-lota, a corrida continua."*
+parceiro, por um leilão mediado pelo **Core**. A promessa de produto é: _"quando a frota local
+lota, a corrida continua."_
 
 O front tem dois objetivos que coexistem deliberadamente:
 
 1. **App de transporte crível** para o passageiro — pedir, acompanhar no mapa, ver ETA e a
    procedência do motorista.
-2. **Sala de controle da federação** para o avaliador — tornar *visíveis* os mecanismos de
+2. **Sala de controle da federação** para o avaliador — tornar _visíveis_ os mecanismos de
    Sistemas Distribuídos que normalmente ficam escondidos no backend.
 
-> *"Um app de corrida bonito por fora, com uma sala de controle da federação distribuída
-> por dentro."*
+> _"Um app de corrida bonito por fora, com uma sala de controle da federação distribuída
+> por dentro."_
 
 Sucesso = o avaliador entende e confia nos mecanismos de SD ao vivo **e** um estranho olharia
 a tela e diria "isto é um produto real", não "isto é um projeto acadêmico".
@@ -49,7 +49,7 @@ Socket.IO para tempo real, `lucide-react`, tipos em `@ridefleet/shared`. UI 100%
 
 **Moderno · ousado · distinto** — mas com a **identidade atual como base e keeper**. O laranja
 de marca (`#f04e23`), o off-white quente (`#faf8f5`), o Inter e o **showcase ilustrado** da Home
-são o que dá *calor e personalidade* ao produto — e o usuário gosta deles. A régua é **"Calor
+são o que dá _calor e personalidade_ ao produto — e o usuário gosta deles. A régua é **"Calor
 honesto"**: um app de corrida crível e caloroso que nunca esconde a federação por baixo (ver
 `DESIGN.md`).
 
@@ -57,7 +57,7 @@ honesto"**: um app de corrida crível e caloroso que nunca esconde a federação
 (paleta cyan-azure + console escuro + tema dual + tiras de gauges em mono) foi **testada ao vivo
 e rejeitada pelo usuário como slop** — perdeu o calor que faz o original funcionar. Lição: a
 ambição "ousado/distinto" continua válida, mas **evolução ≠ rebrand**. Qualquer direção nova tem
-de *partir* da identidade calorosa atual (laranja + ilustração + honestidade), não substituí-la
+de _partir_ da identidade calorosa atual (laranja + ilustração + honestidade), não substituí-la
 por um look de dashboard genérico. "Liberdade de cor" existe, mas o ônus é provar que algo é
 **mais caloroso e mais distinto** que o original — não mais "premium-genérico".
 
@@ -82,16 +82,16 @@ sem corporativês.
 
 1. **Tornar o invisível visível.** O diferencial do projeto é expor mecanismos de Sistemas
    Distribuídos que normalmente ficam escondidos. Causalidade, delegação e falha são o
-   *conteúdo* — devem ser legíveis, não enfeite. Quando em dúvida, favoreça a clareza do
+   _conteúdo_ — devem ser legíveis, não enfeite. Quando em dúvida, favoreça a clareza do
    mecanismo.
 2. **Honestidade de dados acima de impressão.** Nada de maquiar. Cada dado declara sua
    procedência (`[REAL]`/`[SIM]`/`[DEP]`/`[EXT]`). Um `[SIM]` bem marcado vale mais que um
    `[REAL]` falso. Isso é credibilidade técnica, e credibilidade é o produto.
 3. **Duas vozes, um sistema.** App do passageiro (humano, claro, tranquilizador) e sala de
-   controle (técnico, escuro, denso) são personalidades distintas — mas saem dos *mesmos*
+   controle (técnico, escuro, denso) são personalidades distintas — mas saem dos _mesmos_
    tokens, da mesma tipografia, dos mesmos primitivos. A dualidade é tese, não inconsistência.
 4. **Precisão com caráter.** Rigor de Linear/Stripe (alinhamento, números tabulares,
-   hierarquia firme) sem cair no cinza-corporativo. Cada tela deve ter *uma* decisão de design
+   hierarquia firme) sem cair no cinza-corporativo. Cada tela deve ter _uma_ decisão de design
    com opinião — não ser segura até virar genérica.
 5. **Acessível por padrão, não por remendo.** Contraste WCAG AA já estabelecido (commit
    `645022c`); estado nunca comunicado só por cor (sempre cor + ícone/rótulo); foco visível;

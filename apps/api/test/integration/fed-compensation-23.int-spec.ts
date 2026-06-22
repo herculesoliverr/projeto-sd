@@ -90,7 +90,11 @@ type LocalRide = {
   delegatedToService: string | null;
   delegatedFromService: string | null;
 };
-type LocalEvent = { event: string; serviceOrigin?: string; logicalTimestamp: string | null };
+type LocalEvent = {
+  event: string;
+  serviceOrigin?: string;
+  logicalTimestamp: string | null;
+};
 type Driver = { id: string; availability?: string };
 type DelegationAttempt = {
   id: string;
@@ -116,7 +120,9 @@ async function mockMode(): Promise<string | null> {
 async function ensureNoAvailableDriverB(): Promise<number> {
   const { status, body } = await apiB<Driver[]>('GET', '/api/drivers');
   if (status !== 200 || !Array.isArray(body)) return -1;
-  const available = body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE');
+  const available = body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  );
   for (const d of available) await apiB('DELETE', `/api/drivers/${d.id}`);
   return available.length;
 }
@@ -125,7 +131,9 @@ async function ensureNoAvailableDriverB(): Promise<number> {
 async function countAvailableDriversB(): Promise<number> {
   const { status, body } = await apiB<Driver[]>('GET', '/api/drivers');
   if (status !== 200 || !Array.isArray(body)) return -1;
-  return body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE').length;
+  return body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  ).length;
 }
 
 async function coreGroupCount(session: CoreSession): Promise<number> {
@@ -138,7 +146,9 @@ async function coreGroupCount(session: CoreSession): Promise<number> {
 }
 
 /** Conjunto atual de `rideUuid` originados por group-17 (lista paginada do Core). */
-async function coreOutboundRideUuids(session: CoreSession): Promise<Set<string>> {
+async function coreOutboundRideUuids(
+  session: CoreSession,
+): Promise<Set<string>> {
   const res = await fetch(
     `${CORE_BASE_URL}/api/v1/rides?originServiceId=${ORIGINATOR_GROUP_ID}&limit=50`,
     { headers: { 'X-API-Key': session.apiKey } },
@@ -189,7 +199,11 @@ async function pollLocalRide(
 ): Promise<LocalRide | null> {
   let last: LocalRide | null = null;
   for (let i = 0; i < maxTries; i++) {
-    const { status, body } = await httpJson<LocalRide>(base, 'GET', `/api/rides/${rideId}`);
+    const { status, body } = await httpJson<LocalRide>(
+      base,
+      'GET',
+      `/api/rides/${rideId}`,
+    );
     if (status === 200) {
       last = body;
       if (predicate(body)) return body;
@@ -200,21 +214,26 @@ async function pollLocalRide(
 }
 
 /** Tentativas de delegação da api-a para uma corrida (endpoint real /api/federation/delegations). */
-async function delegationsForRide(rideId: string): Promise<DelegationAttempt[]> {
-  const { status, body } = await apiA<DelegationAttempt[]>('GET', '/api/federation/delegations');
+async function delegationsForRide(
+  rideId: string,
+): Promise<DelegationAttempt[]> {
+  const { status, body } = await apiA<DelegationAttempt[]>(
+    'GET',
+    '/api/federation/delegations',
+  );
   if (status !== 200 || !Array.isArray(body)) return [];
   return body.filter((d) => d.rideId === rideId);
 }
 
-describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensação local — REQ 2/T4', () => {
-  let mode: string | null = null;
-  beforeAll(async () => {
-    mode = await mockMode();
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-23 · sem propostas → cancelamento + compensação local — REQ 2/T4',
+  () => {
+    let mode: string | null = null;
+    beforeAll(async () => {
+      mode = await mockMode();
+    });
 
-  it(
-    'api-a delega → 0 propostas → Core cancela → compensação local (DELEGATED_OUT→FAILED), 1 DelegationAttempt',
-    async () => {
+    it('api-a delega → 0 propostas → Core cancela → compensação local (DELEGATED_OUT→FAILED), 1 DelegationAttempt', async () => {
       if (mode !== 'pass') {
         console.warn(
           `[T-CORE-23] PULADO: mock-partner mode='${mode}' (esperado 'pass' p/ NÃO haver ` +
@@ -253,7 +272,9 @@ describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensaç�
         stillAvailableB,
         'api-b ainda tem motorista AVAILABLE → ela proporia e o leilão NÃO cancelaria',
       ).toBe(0);
-      console.warn(`[T-CORE-23] api-b AVAILABLE removidos=${removed}, restantes=${stillAvailableB}`);
+      console.warn(
+        `[T-CORE-23] api-b AVAILABLE removidos=${removed}, restantes=${stillAvailableB}`,
+      );
 
       // Snapshot dos uuids de saída ANTES de originar (correlação por diff).
       const before = await coreOutboundRideUuids(obs);
@@ -268,8 +289,16 @@ describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensaç�
 
       const created = await apiA<LocalRide>('POST', '/api/rides', {
         passengerId,
-        origin: { label: 'Patos de Minas - Centro', lat: -18.5789, lng: -46.5181 },
-        destination: { label: 'Patos de Minas - Bairro', lat: -18.5912, lng: -46.5076 },
+        origin: {
+          label: 'Patos de Minas - Centro',
+          lat: -18.5789,
+          lng: -46.5181,
+        },
+        destination: {
+          label: 'Patos de Minas - Bairro',
+          lat: -18.5912,
+          lng: -46.5076,
+        },
       });
       expect([200, 201]).toContain(created.status);
       const localId = created.body.id;
@@ -292,7 +321,13 @@ describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensaç�
       expect(terminal.state).not.toBe('match');
       // Estado terminal de reversão do Core. Em geral `cancelled`; aceitamos a janela
       // transitória `compensating` (o Core caminha sozinho p/ cancelled) e confirmamos.
-      const cancelled = await pollCoreState(obs, rideUuid!, (s) => s === 'cancelled', 20, 500);
+      const cancelled = await pollCoreState(
+        obs,
+        rideUuid!,
+        (s) => s === 'cancelled',
+        20,
+        500,
+      );
       expect(cancelled.state).toBe('cancelled');
       expect(cancelled.assignedServiceId).toBeNull();
 
@@ -300,7 +335,10 @@ describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensaç�
       //     `closed` — verificado firsthand contra o Core v0.4.0), `winner:null`,
       //     0 aceitas.
       const { body: proposals } = await obs.getProposals(rideUuid!);
-      const plist = (proposals.proposals ?? []) as Array<{ groupId: string; status: string }>;
+      const plist = (proposals.proposals ?? []) as Array<{
+        groupId: string;
+        status: string;
+      }>;
       console.warn(
         `[T-CORE-23] /proposals status=${proposals.status} winner=${proposals.winner} | ` +
           plist.map((p) => `${p.groupId}:${p.status}`).join(', '),
@@ -318,7 +356,11 @@ describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensaç�
 
       // 4) **Compensação local (GAP-2):** o polling de /status vê `cancelled` →
       //    compensateDelegationFailure → a corrida local vai a FAILED.
-      const aFinal = await pollLocalRide(API_A_URL, localId, (r) => r.status === 'FAILED');
+      const aFinal = await pollLocalRide(
+        API_A_URL,
+        localId,
+        (r) => r.status === 'FAILED',
+      );
       expect(aFinal).not.toBeNull();
       expect(aFinal!.status).toBe('FAILED');
       // delegatedToService preservado e AINDA `core-pending`: nenhum vencedor capturado
@@ -336,7 +378,9 @@ describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensaç�
       console.warn(`[T-CORE-23] eventos api-a: ${[...events].join(', ')}`);
       // Compensação disparou EXATAMENTE 1×: `delegation_failed` único (insensível a um
       // eventual retry storm da fila — `FAILED→FAILED` é bloqueado em ride-state.ts). [review H3]
-      const failedCount = evList.filter((e) => e.event === 'delegation_failed').length;
+      const failedCount = evList.filter(
+        (e) => e.event === 'delegation_failed',
+      ).length;
       expect(failedCount).toBe(1);
       expect(events.has('ride_outbound_assigned')).toBe(false);
       expect(events.has('ride_outbound_completed')).toBe(false);
@@ -345,7 +389,11 @@ describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensaç�
       const attempts = await delegationsForRide(localId);
       console.warn(
         `[T-CORE-23] DelegationAttempt(${localId}): ` +
-          attempts.map((a) => `${a.status}/ride=${a.rideStatus}/svc=${a.targetService}`).join(' | '),
+          attempts
+            .map(
+              (a) => `${a.status}/ride=${a.rideStatus}/svc=${a.targetService}`,
+            )
+            .join(' | '),
       );
       expect(attempts.length).toBe(1);
       const attempt = attempts[0];
@@ -356,10 +404,9 @@ describe.skipIf(!RUN)('T-CORE-23 · sem propostas → cancelamento + compensaç�
       // — cancelamento pelo motivo ERRADO, que o teste deve PEGAR, não tolerar. [review M1]
       expect(attempt.status).toBe('SUBMITTED');
 
-      console.warn('[T-CORE-23] RAN — todas as asserções de cancelamento+compensação passaram');
-    },
-    // create + auction (10s) + janela de polling da api-a (~60s, CORE_STATUS_POLL_ATTEMPTS=40
-    // no overlay; o default do config é só 15s → este teste DEPENDE do override do overlay). [review M3]
-    180000,
-  );
-});
+      console.warn(
+        '[T-CORE-23] RAN — todas as asserções de cancelamento+compensação passaram',
+      );
+    }, 180000); // no overlay; o default do config é só 15s → este teste DEPENDE do override do overlay). [review M3] // create + auction (10s) + janela de polling da api-a (~60s, CORE_STATUS_POLL_ATTEMPTS=40
+  },
+);

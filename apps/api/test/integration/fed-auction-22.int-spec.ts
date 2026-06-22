@@ -1,5 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CoreSession, createSession, DESTINATION, ORIGIN, uniqueId } from './core-helpers';
+import {
+  CoreSession,
+  createSession,
+  DESTINATION,
+  ORIGIN,
+  uniqueId,
+} from './core-helpers';
 
 /**
  * T-CORE-22 — Determinismo do leilão (seleção de vencedor). **REQ 3.**
@@ -163,7 +169,11 @@ async function readClosedProposals(
   maxTries = 12,
   intervalMs = 500,
 ): Promise<{ status: string; winner: string | null; proposals: Proposal[] }> {
-  let last = { status: 'unknown', winner: null as string | null, proposals: [] as Proposal[] };
+  let last = {
+    status: 'unknown',
+    winner: null as string | null,
+    proposals: [] as Proposal[],
+  };
   for (let i = 0; i < maxTries; i++) {
     const { body } = await session.getProposals(rideUuid);
     last = {
@@ -208,15 +218,15 @@ function expectedWinnerByRule(proposals: Proposal[]): string | null {
   return sorted[0].groupId;
 }
 
-describe.skipIf(!RUN)('T-CORE-22 · determinismo do leilão (seleção de vencedor) — REQ 3', () => {
-  let mode: string | null = null;
-  beforeAll(async () => {
-    mode = await mockMode();
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-22 · determinismo do leilão (seleção de vencedor) — REQ 3',
+  () => {
+    let mode: string | null = null;
+    beforeAll(async () => {
+      mode = await mockMode();
+    });
 
-  it(
-    `seleção do Core segue preço→ETA→groupId [caso=${AUCTION_CASE}, esperado=${AUCTION_EXPECT ?? '(NÃO SETADO!)'}]`,
-    async () => {
+    it(`seleção do Core segue preço→ETA→groupId [caso=${AUCTION_CASE}, esperado=${AUCTION_EXPECT ?? '(NÃO SETADO!)'}]`, async () => {
       // ── Precondições de AMBIENTE (pulam limpo; não são falha do produto) ──────
       if (mode !== 'accept') {
         console.warn(
@@ -315,7 +325,6 @@ describe.skipIf(!RUN)('T-CORE-22 · determinismo do leilão (seleção de venced
       } finally {
         await removeDriverB(driverId);
       }
-    },
-    90000, // auction (10s) + polling — folgado.
-  );
-});
+    }, 90000); // auction (10s) + polling — folgado.
+  },
+);

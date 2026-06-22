@@ -1,4 +1,8 @@
-import { RideStatus, ServiceHealthStatus, DriverAvailability } from '@ridefleet/shared';
+import {
+  RideStatus,
+  ServiceHealthStatus,
+  DriverAvailability,
+} from '@ridefleet/shared';
 import type { Ride } from '@ridefleet/shared';
 // type-only (erased em runtime) — sem ciclo: RideContext não importa labels.
 import type { ConnectionMode } from '../context/RideContext';
@@ -43,8 +47,15 @@ export const rideStatusColor: Record<RideStatus, string> = {
  * Fonte ÚNICA do status hero (T-PF-T5) e do card on-map do track (T-PF-T8):
  * mesmo vocabulário/cor para o mesmo sinal real de `connection` (RideContext).
  */
-export const connectionChip: Record<ConnectionMode, { label: string; color: string; offline: boolean }> = {
-  websocket: { label: 'WebSocket ativo', color: 'var(--success)', offline: false },
+export const connectionChip: Record<
+  ConnectionMode,
+  { label: string; color: string; offline: boolean }
+> = {
+  websocket: {
+    label: 'WebSocket ativo',
+    color: 'var(--success)',
+    offline: false,
+  },
   polling: { label: 'Atualizando…', color: 'var(--amber)', offline: false },
   offline: { label: 'Offline', color: 'var(--muted)', offline: true },
 };
@@ -83,7 +94,9 @@ export type DelegationInfo = {
  * Origem/destino da delegação para o DelegationBadge / FleetTag (§6.2/§6.3).
  * Porte de `delegationInfo` do protótipo (lib.jsx).
  */
-export function delegationInfo(ride: Pick<Ride, 'delegatedFromService' | 'delegatedToService'>): DelegationInfo {
+export function delegationInfo(
+  ride: Pick<Ride, 'delegatedFromService' | 'delegatedToService'>,
+): DelegationInfo {
   if (ride.delegatedFromService) {
     return {
       kind: 'in',
@@ -128,5 +141,5 @@ export const healthStatusColor: Record<ServiceHealthStatus, string> = {
 export const driverAvailabilityLabels: Record<DriverAvailability, string> = {
   [DriverAvailability.AVAILABLE]: 'Disponível',
   [DriverAvailability.BUSY]: 'Em corrida',
-  [DriverAvailability.OFFLINE]: 'Indisponível',
+  [DriverAvailability.OFFLINE]: 'Offline',
 };

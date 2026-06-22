@@ -23,6 +23,7 @@ import { RidesService } from '../rides/rides.service';
 import { LamportClockService } from '../core-client/lamport-clock.service';
 import { DriversService } from '../drivers/drivers.service';
 import { StructuredLogger } from '../../common/logging/structured-logger.service';
+import { haversineKm, AVERAGE_URBAN_SPEED_KMH } from '../rides/eta';
 
 type CoreMessage = {
   logicalTimestamp?: number | string;
@@ -34,6 +35,8 @@ type IncomingAuctionRequest = CoreMessage & {
   rideUuid?: string;
   rideId?: string;
   id?: string;
+  origin?: { lat?: number; lng?: number; [key: string]: unknown };
+  destination?: { lat?: number; lng?: number; [key: string]: unknown };
 };
 
 type AssignmentRequest = CoreMessage & {
@@ -89,10 +92,25 @@ export class DelegationController {
       return res.status(204).send();
     }
 
-    // Proposta fixa para o leilão
+    // Preço calculado pela heurística haversine (C-BE-08)
+    const distKm = haversineKm(
+      { label: '', lat: body.origin?.lat, lng: body.origin?.lng },
+      { label: '', lat: body.destination?.lat, lng: body.destination?.lng },
+    );
+    const BASE_RATE = 5.0;
+    const PER_KM_RATE = 2.5;
+    const estimatedPrice =
+      distKm != null
+        ? Math.round((BASE_RATE + PER_KM_RATE * distKm) * 100) / 100
+        : 25.0;
+    const estimatedEta =
+      distKm != null
+        ? Math.round((distKm / AVERAGE_URBAN_SPEED_KMH) * 3600)
+        : 300;
+
     const proposal = {
-      estimatedEta: 300, // 5 minutos
-      estimatedPrice: 25.0,
+      estimatedEta,
+      estimatedPrice,
       logicalTimestamp: this.lamport.tick(),
     };
 

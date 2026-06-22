@@ -161,7 +161,10 @@ async function pollLocalRide(
 ): Promise<LocalRide | null> {
   let last: LocalRide | null = null;
   for (let i = 0; i < maxTries; i++) {
-    const { status, body } = await apiB<LocalRide>('GET', `/api/rides/${rideUuid}`);
+    const { status, body } = await apiB<LocalRide>(
+      'GET',
+      `/api/rides/${rideUuid}`,
+    );
     if (status === 200) {
       last = body;
       if (predicate(body.status)) return body;
@@ -171,17 +174,17 @@ async function pollLocalRide(
   return last;
 }
 
-describe.skipIf(!RUN)('T-CORE-21 · delegação de ENTRADA (happy path E2E)', () => {
-  // Precondição de ambiente: mock-partner em MODE=pass (declina) → api-b é a única
-  // proponente e VENCE. Se não estiver, pulamos com mensagem clara (não falhamos).
-  let mode: string | null = null;
-  beforeAll(async () => {
-    mode = await mockMode();
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-21 · delegação de ENTRADA (happy path E2E)',
+  () => {
+    // Precondição de ambiente: mock-partner em MODE=pass (declina) → api-b é a única
+    // proponente e VENCE. Se não estiver, pulamos com mensagem clara (não falhamos).
+    let mode: string | null = null;
+    beforeAll(async () => {
+      mode = await mockMode();
+    });
 
-  it(
-    'fed-origin-a origina → group-17b vence → api-b dirige a saga → Core chega a complete; /audit mostra a cadeia causal',
-    async () => {
+    it('fed-origin-a origina → group-17b vence → api-b dirige a saga → Core chega a complete; /audit mostra a cadeia causal', async () => {
       if (mode !== 'pass') {
         // Precondição não satisfeita: o mock poderia também propor (ou estar fora),
         // tornando o vencedor não-determinístico. Documenta e pula (verde).
@@ -265,15 +268,24 @@ describe.skipIf(!RUN)('T-CORE-21 · delegação de ENTRADA (happy path E2E)', ()
         // 6) Dirige a saga via endpoints LOCAIS da api-b, RÁPIDO (janela do lock 30s,
         //    GAP-3 não corrigido na imagem viva). Cada transição local dispara
         //    `notifyStatus` ao Core (a corrida tem `delegatedFromService`).
-        const confirm = await apiB<LocalRide>('POST', `/api/rides/${rideUuid}/confirm`);
+        const confirm = await apiB<LocalRide>(
+          'POST',
+          `/api/rides/${rideUuid}/confirm`,
+        );
         expect([200, 201]).toContain(confirm.status);
         expect(confirm.body.status).toBe('CONFIRMED');
 
-        const start = await apiB<LocalRide>('POST', `/api/rides/${rideUuid}/start`);
+        const start = await apiB<LocalRide>(
+          'POST',
+          `/api/rides/${rideUuid}/start`,
+        );
         expect([200, 201]).toContain(start.status);
         expect(start.body.status).toBe('IN_TRANSIT');
 
-        const complete = await apiB<LocalRide>('POST', `/api/rides/${rideUuid}/complete`);
+        const complete = await apiB<LocalRide>(
+          'POST',
+          `/api/rides/${rideUuid}/complete`,
+        );
         expect([200, 201]).toContain(complete.status);
         expect(complete.body.status).toBe('COMPLETED');
 
@@ -307,16 +319,21 @@ describe.skipIf(!RUN)('T-CORE-21 · delegação de ENTRADA (happy path E2E)', ()
         expect(services.has(WINNER_GROUP_ID)).toBe(true);
 
         const created_ev = events.find(
-          (e) => e.eventType === 'ride_created' && e.serviceId === ORIGIN_GROUP_ID,
+          (e) =>
+            e.eventType === 'ride_created' && e.serviceId === ORIGIN_GROUP_ID,
         );
         expect(created_ev).toBeTruthy();
-        const winnerEvents = events.filter((e) => e.serviceId === WINNER_GROUP_ID);
+        const winnerEvents = events.filter(
+          (e) => e.serviceId === WINNER_GROUP_ID,
+        );
         expect(winnerEvents.length).toBeGreaterThanOrEqual(1);
         // happened-before: a criação (origem) precede causalmente os eventos do vencedor.
         const firstWinnerTs = Math.min(
           ...winnerEvents.map((e) => Number(e.logicalTimestamp)),
         );
-        expect(Number(created_ev!.logicalTimestamp)).toBeLessThan(firstWinnerTs);
+        expect(Number(created_ev!.logicalTimestamp)).toBeLessThan(
+          firstWinnerTs,
+        );
 
         // O Core registra >=3 transições de estado do vencedor (confirm/in_transit/complete).
         const winnerTransitions = events.filter(
@@ -329,7 +346,6 @@ describe.skipIf(!RUN)('T-CORE-21 · delegação de ENTRADA (happy path E2E)', ()
         // 9) Cleanup: remove o motorista semeado (não vaza estado p/ outros leilões).
         await removeDriverB(driverId);
       }
-    },
-    28000, // dentro do testTimeout (30s) e da janela do lock (30s, GAP-3): agir rápido.
-  );
-});
+    }, 28000); // dentro do testTimeout (30s) e da janela do lock (30s, GAP-3): agir rápido.
+  },
+);

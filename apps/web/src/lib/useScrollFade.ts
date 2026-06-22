@@ -23,7 +23,9 @@ type FadeEdges = 'both' | 'bottom';
  *
  * @param edges `both` (topo + base) ou `bottom` (só a base — preserva thead sticky).
  */
-export function useScrollFade<T extends HTMLElement = HTMLElement>(edges: FadeEdges = 'both') {
+export function useScrollFade<T extends HTMLElement = HTMLElement>(
+  edges: FadeEdges = 'both',
+) {
   const cleanupRef = useRef<(() => void) | null>(null);
 
   return useCallback(
@@ -40,7 +42,14 @@ export function useScrollFade<T extends HTMLElement = HTMLElement>(edges: FadeEd
         const slack = 2; // tolerância sub-pixel (zoom/rounding não acende o fade à toa)
         const canUp = edges === 'both' && scrollTop > slack;
         const canDown = scrollTop + clientHeight < scrollHeight - slack;
-        const next = canUp && canDown ? 'both' : canDown ? 'bottom' : canUp ? 'top' : 'none';
+        const next =
+          canUp && canDown
+            ? 'both'
+            : canDown
+              ? 'bottom'
+              : canUp
+                ? 'top'
+                : 'none';
         if (node.dataset.scrollFade !== next) node.dataset.scrollFade = next;
       };
 

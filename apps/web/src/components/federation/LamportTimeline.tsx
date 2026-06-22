@@ -35,7 +35,8 @@ export function LamportTimeline() {
   const latestRide = useMemo(() => {
     if (rides.length === 0) return null;
     return [...rides].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     )[0];
   }, [rides]);
 
@@ -51,10 +52,16 @@ export function LamportTimeline() {
   const events = data ?? [];
 
   return (
-    <SdCard icon={Clock} title="Linha causal — relógios de Lamport" req="REQ 5" real>
+    <SdCard
+      icon={Clock}
+      title="Linha causal — relógios de Lamport"
+      req="REQ 5"
+      real
+    >
       <p className="lamport__hint">
-        Eventos ordenados pelo relógio lógico de <strong>Lamport</strong> — reconstrói a ordem
-        causal (<code>happened-before</code>) mesmo entre serviços diferentes.
+        Eventos ordenados pelo relógio lógico de <strong>Lamport</strong> —
+        reconstrói a ordem causal (<code>happened-before</code>) mesmo entre
+        serviços diferentes.
         {rideId ? (
           <>
             {' '}
@@ -68,7 +75,12 @@ export function LamportTimeline() {
       </p>
 
       {!rideId ? (
-        <SdState loading={false} error={null} empty emptyLabel="Nenhuma corrida no histórico ainda — peça uma corrida para ver a linha causal.">
+        <SdState
+          loading={false}
+          error={null}
+          empty
+          emptyLabel="Nenhuma corrida no histórico ainda — peça uma corrida para ver a linha causal."
+        >
           {null}
         </SdState>
       ) : (
@@ -81,8 +93,12 @@ export function LamportTimeline() {
         >
           <ol className="lamport">
             {events.map((evt, index) => {
-              const prev = evt.previousStatus ? rideStatusLabels[evt.previousStatus] : '—';
-              const next = evt.nextStatus ? rideStatusLabels[evt.nextStatus] : '—';
+              const prev = evt.previousStatus
+                ? rideStatusLabels[evt.previousStatus]
+                : '—';
+              const next = evt.nextStatus
+                ? rideStatusLabels[evt.nextStatus]
+                : '—';
               const noClock = evt.logicalTimestamp == null;
               // "Batida" (§5 assinatura 1): o evento mais recente pulsa UMA vez
               // quando a corrida está ativa — o relógio lógico avança ao vivo.
@@ -90,17 +106,32 @@ export function LamportTimeline() {
               return (
                 <li key={evt.id} className="lamport__row">
                   <span
-                    className={['lamport__clock', 'tnum', noClock ? 'is-empty' : '']
+                    className={[
+                      'lamport__clock',
+                      'tnum',
+                      noClock ? 'is-empty' : '',
+                    ]
                       .filter(Boolean)
                       .join(' ')}
-                    aria-label={noClock ? 'Sem relógio lógico' : `Relógio de Lamport ${evt.logicalTimestamp}`}
-                    title={noClock ? 'Sem relógio lógico — ordenado por horário (fallback)' : 'Relógio de Lamport'}
+                    aria-label={
+                      noClock
+                        ? 'Sem relógio lógico'
+                        : `Relógio de Lamport ${evt.logicalTimestamp}`
+                    }
+                    title={
+                      noClock
+                        ? 'Sem relógio lógico — ordenado por horário (fallback)'
+                        : 'Relógio de Lamport'
+                    }
                   >
                     {noClock ? '—' : `L${evt.logicalTimestamp}`}
                   </span>
                   <span className="lamport__line" aria-hidden="true">
                     <span
-                      className={['lamport__dot', beat ? 'lamport__dot--beat' : '']
+                      className={[
+                        'lamport__dot',
+                        beat ? 'lamport__dot--beat' : '',
+                      ]
                         .filter(Boolean)
                         .join(' ')}
                     />
@@ -117,7 +148,9 @@ export function LamportTimeline() {
                       <span>{prev}</span>
                       <ArrowRight size={13} aria-hidden="true" />
                       <span className="lamport__next">{next}</span>
-                      <time className="lamport__time">{timeLabel(evt.createdAt)}</time>
+                      <time className="lamport__time">
+                        {timeLabel(evt.createdAt)}
+                      </time>
                     </div>
                   </div>
                 </li>

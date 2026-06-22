@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { CorrelationIdMiddleware } from './common/logging/correlation-id.middleware';
 import { CoreClientModule } from './modules/core-client/core-client.module';
 import { DelegationModule } from './modules/delegation/delegation.module';
 import { DriversModule } from './modules/drivers/drivers.module';
@@ -26,4 +27,8 @@ import { PrismaModule } from './common/prisma/prisma.module';
     RealtimeModule,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(CorrelationIdMiddleware).forRoutes('*');
+  }
+}

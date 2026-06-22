@@ -23,7 +23,8 @@ function initials(name: string): string {
  */
 export function DriverCard({ driver, delegation }: DriverCardProps) {
   // Frota: "Frota local RideBridge" ou, em delegação de entrada, a frota parceira.
-  const fleet = delegation.kind === 'in' ? delegation.label : 'Frota local RideBridge';
+  const fleet =
+    delegation.kind === 'in' ? delegation.label : 'Frota local RideBridge';
   return (
     <div className="driver-card">
       <span className="driver-card__avatar" aria-hidden="true">
@@ -35,7 +36,10 @@ export function DriverCard({ driver, delegation }: DriverCardProps) {
           <Car size={14} aria-hidden="true" />
           <span className="driver-card__plate tnum">{driver.vehiclePlate}</span>
         </span>
-        <span className="driver-card__fleet" style={{ ['--fleet-color' as string]: delegation.color }}>
+        <span
+          className="driver-card__fleet"
+          style={{ ['--fleet-color' as string]: delegation.color }}
+        >
           {fleet}
         </span>
         {/* Localização é [SIM] — não há GPS real no backend (§6.2 / §7.6).
@@ -43,7 +47,11 @@ export function DriverCard({ driver, delegation }: DriverCardProps) {
             sem sugerir precisão que não existe. */}
         <span className="driver-card__loc">
           <CircleDot size={13} aria-hidden="true" />
-          Localização aproximada <span className="driver-card__loc-sep" aria-hidden="true">·</span> demo
+          Localização aproximada{' '}
+          <span className="driver-card__loc-sep" aria-hidden="true">
+            ·
+          </span>{' '}
+          demo
         </span>
       </div>
     </div>

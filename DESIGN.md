@@ -2,109 +2,109 @@
 name: RideBridge
 description: App de corrida caloroso e crível por fora, com uma camada honesta de observabilidade da federação por dentro.
 colors:
-  bridge-orange: "#f04e23"
-  bridge-orange-hover: "#d9431e"
-  bridge-orange-press: "#c03a1a"
-  btn-primary-bg: "#c03a1a"
-  btn-primary-bg-hover: "#a93316"
-  btn-primary-bg-press: "#92290f"
-  graphite: "#1f2328"
-  urban-teal: "#17afa5"
-  delegated: "#7c3aed"
-  amber: "#d1972e"
-  info: "#2563eb"
-  success: "#15803d"
-  danger: "#b42318"
-  canvas: "#faf8f5"
-  surface: "#ffffff"
-  input: "#fcfbf9"
-  tint: "#fdede9"
-  track: "#e8e5e0"
-  border: "#dde1e6"
-  border-input: "#cdd2d8"
-  border-strong: "#bcc2c9"
-  ink: "#1f2328"
-  body2: "#434952"
-  muted: "#5e656d"
-  muted2: "#7a828b"
+  bridge-orange: '#f04e23'
+  bridge-orange-hover: '#d9431e'
+  bridge-orange-press: '#c03a1a'
+  btn-primary-bg: '#c03a1a'
+  btn-primary-bg-hover: '#a93316'
+  btn-primary-bg-press: '#92290f'
+  graphite: '#1f2328'
+  urban-teal: '#17afa5'
+  delegated: '#7c3aed'
+  amber: '#d1972e'
+  info: '#2563eb'
+  success: '#15803d'
+  danger: '#b42318'
+  canvas: '#faf8f5'
+  surface: '#ffffff'
+  input: '#fcfbf9'
+  tint: '#fdede9'
+  track: '#e8e5e0'
+  border: '#dde1e6'
+  border-input: '#cdd2d8'
+  border-strong: '#bcc2c9'
+  ink: '#1f2328'
+  body2: '#434952'
+  muted: '#5e656d'
+  muted2: '#7a828b'
 typography:
   h1:
     fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
-    fontSize: "32px"
+    fontSize: '32px'
     fontWeight: 700
     lineHeight: 1.15
-    letterSpacing: "-0.01em"
+    letterSpacing: '-0.01em'
   h2:
     fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
-    fontSize: "20px"
+    fontSize: '20px'
     fontWeight: 600
     lineHeight: 1.3
-    letterSpacing: "normal"
+    letterSpacing: 'normal'
   body:
     fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
-    fontSize: "15px"
+    fontSize: '15px'
     fontWeight: 400
     lineHeight: 1.5
-    letterSpacing: "normal"
+    letterSpacing: 'normal'
   data:
     fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif"
-    fontSize: "15px"
+    fontSize: '15px'
     fontWeight: 600
     lineHeight: 1.5
-    letterSpacing: "normal"
-    fontFeature: "tnum"
+    letterSpacing: 'normal'
+    fontFeature: 'tnum'
 rounded:
-  ctrl: "6px"
-  card: "8px"
-  panel: "14px"
-  pill: "999px"
+  ctrl: '6px'
+  card: '8px'
+  panel: '14px'
+  pill: '999px'
 spacing:
-  xs: "8px"
-  sm: "12px"
-  md: "16px"
-  lg: "20px"
-  xl: "24px"
+  xs: '8px'
+  sm: '12px'
+  md: '16px'
+  lg: '20px'
+  xl: '24px'
 components:
   button-primary:
-    backgroundColor: "{colors.btn-primary-bg}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.ctrl}"
-    padding: "0 16px"
-    height: "42px"
+    backgroundColor: '{colors.btn-primary-bg}'
+    textColor: '{colors.surface}'
+    rounded: '{rounded.ctrl}'
+    padding: '0 16px'
+    height: '42px'
   button-primary-hover:
-    backgroundColor: "{colors.btn-primary-bg-hover}"
-    textColor: "{colors.surface}"
+    backgroundColor: '{colors.btn-primary-bg-hover}'
+    textColor: '{colors.surface}'
   button-secondary:
-    backgroundColor: "{colors.graphite}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.ctrl}"
-    padding: "0 16px"
-    height: "42px"
+    backgroundColor: '{colors.graphite}'
+    textColor: '{colors.surface}'
+    rounded: '{rounded.ctrl}'
+    padding: '0 16px'
+    height: '42px'
   button-ghost:
-    backgroundColor: "transparent"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.ctrl}"
-    padding: "0 16px"
-    height: "42px"
+    backgroundColor: 'transparent'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.ctrl}'
+    padding: '0 16px'
+    height: '42px'
   button-lg:
-    backgroundColor: "{colors.btn-primary-bg}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.ctrl}"
-    padding: "0 20px"
-    height: "52px"
+    backgroundColor: '{colors.btn-primary-bg}'
+    textColor: '{colors.surface}'
+    rounded: '{rounded.ctrl}'
+    padding: '0 20px'
+    height: '52px'
   card:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.card}"
-    padding: "20px"
+    backgroundColor: '{colors.surface}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.card}'
+    padding: '20px'
   badge:
-    rounded: "{rounded.pill}"
-    padding: "2px 10px"
-    height: "26px"
+    rounded: '{rounded.pill}'
+    padding: '2px 10px'
+    height: '26px'
   pillselect:
-    backgroundColor: "{colors.track}"
-    rounded: "{rounded.pill}"
-    padding: "3px"
+    backgroundColor: '{colors.track}'
+    rounded: '{rounded.pill}'
+    padding: '3px'
 ---
 
 # Design System: RideBridge
@@ -133,6 +133,7 @@ de gauges em mono, cartões de pipeline empilhados, glassmorphism). Esse caminho
 **descartado**: ficou com cara de slop, sem o calor que faz o original funcionar.
 
 **Key Characteristics:**
+
 - **Caloroso e crível:** laranja de marca confiante (`#f04e23`), Inter firme, showcase ilustrado.
 - **Honesto por convenção:** todo dado declara procedência (`[REAL]`/`[SIM]`/`[DEP]`/`[EXT]`).
 - **Uma voz visual, dois usos:** mesmo sistema serve o passageiro e o avaliador (sem rebrand por tela).
@@ -146,26 +147,31 @@ Estratégia **Restrained com uma marca quente committed**: neutros levemente que
 marca para ação/identidade, e um vocabulário semântico nomeado para os estados da federação.
 
 ### Primary
+
 - **Bridge Orange** (`#f04e23`): a cor da marca — logo, rota da corrida no mapa, dots, acentos,
   o `.accent` do headline. Como texto branco sobre `#f04e23` dá só 3.62:1, o **fundo do botão
   primário** usa um laranja mais profundo (`#c03a1a`, branco = 4.67:1 AA); o `#f04e23` puro fica
   para acentos/ícones/rota. Hover `#d9431e` / press `#c03a1a`.
 
 ### Secondary
+
 - **Graphite** (`#1f2328`): texto principal (`--ink`), avatares, botão secundário sólido. O
   contraponto sóbrio ao calor do laranja.
 - **Urban Teal** (`#17afa5`): acento secundário frio — vitais da federação, sinais "ok/urbano",
   a ponta de origem da rota ilustrada. Forma o gradiente de progresso com o laranja.
 
 ### Tertiary (vocabulário semântico da federação)
+
 - **Delegated / roxo** (`#7c3aed`): corridas delegadas (genérico).
 - **Amber** (`#d1972e`): aviso / overflow / delegação de **saída** (buscando parceiro).
 - **Info / azul** (`#2563eb`): delegação de **entrada** (motorista de parceiro).
 - **Success** (`#15803d`) · **Danger** (`#b42318`): concluída/operacional · falhou/cancelar.
 
 ### Neutral
+
 Off-white **levemente quente** e uma rampa de cinzas para texto/bordas.
-- **Canvas** (`#faf8f5`): fundo da página. *Nota honesta:* fica na banda "off-white quente" que a
+
+- **Canvas** (`#faf8f5`): fundo da página. _Nota honesta:_ fica na banda "off-white quente" que a
   doutrina anti-slop costuma alertar — aqui é uma escolha deliberada e madura do projeto, que
   carrega o calor da marca; mantida porque o time gosta dela e ela passa no contraste.
 - **Surface** (`#ffffff`) · **Input** (`#fcfbf9`) · **Tint** (`#fdede9`, tinta laranja p/ realces).
@@ -175,6 +181,7 @@ Off-white **levemente quente** e uma rampa de cinzas para texto/bordas.
   AA) · Muted2 `#7a828b` (chevrons/ícones decorativos — não usar como texto de corpo).
 
 ### Named Rules
+
 **The Provenance Rule.** Toda superfície de dado declara origem (`[REAL]`/`[SIM]`/`[DEP]`/`[EXT]`)
 e todo estado é cor **+ ícone + rótulo** — nunca só cor. É a assinatura de honestidade do projeto.
 
@@ -194,6 +201,7 @@ família única, ao estilo de produto. Sem par display/corpo.
 cor, não de uma fonte de exibição.
 
 ### Hierarchy
+
 - **H1** (700, 32px, lh 1.15, tracking -0.01em): headline da Home e títulos de tela. Escala
   **fixa em px** (não fluida) — produto, não landing.
 - **H2** (600, 20px, lh 1.3): títulos de seção/painel.
@@ -203,6 +211,7 @@ cor, não de uma fonte de exibição.
   alinhados em colunas.
 
 ### Named Rules
+
 **The Tabular-Numbers Rule.** Qualquer número que muda ao vivo ou se alinha em coluna (ETA,
 Lamport, latência, contadores) usa `font-variant-numeric: tabular-nums` (`.tnum`).
 
@@ -212,17 +221,20 @@ Sombras **discretas e funcionais** sobre superfícies brancas; a separação pri
 hairline** `#dde1e6`. Profundidade é leve e serve a estado (cartão que flutua, popover, toast).
 
 ### Shadow Vocabulary
+
 - **sh-1** (`0 1px 2px rgba(31,35,40,0.06)`): cartões em repouso (`.ui-card`).
 - **sh-2** (`0 4px 16px rgba(31,35,40,0.1)`): cartão elevado / em destaque (`.ui-card--pop`).
 - **sh-pop** (`0 12px 32px rgba(31,35,40,0.18)`): popovers, dropdowns, toasts, painel sobre o mapa.
 
 ### Named Rules
+
 **The Quiet-Shadow Rule.** Sombras são suaves e cinza-azuladas (alpha do graphite), nunca pesadas
 ou escuras. A borda hairline faz o trabalho de separação; a sombra só sugere flutuação.
 
 ## 5. Components
 
 ### Buttons (`.ui-btn`)
+
 - **Shape:** 6px (`r-ctrl`); alturas 34 (`--sm`) / 42 (base) / 52 (`--lg`); `font-weight: 600`;
   transição 140ms com `--ease`. `:disabled` → opacity 0.45.
 - **Primary:** fundo laranja profundo (`--btn-primary-bg #c03a1a`), texto branco; hover/press mais
@@ -231,6 +243,7 @@ ou escuras. A borda hairline faz o trabalho de separação; a sombra só sugere 
 - **Block** (`--block`): largura total (usado em ações de coluna, ex.: "Cancelar corrida").
 
 ### Chips / Badges (`.ui-badge`)
+
 - **Style:** pill (`r-pill`), `min-height` 26px. Fundo = `color-mix(--badge-color 12%, surface)`,
   borda = `color-mix(--badge-color 35%, transparent)`, **texto escurecido** =
   `color-mix(--badge-color 58%, ink)` para WCAG AA sobre a tinta clara; **dot** na cor vívida.
@@ -238,28 +251,34 @@ ou escuras. A borda hairline faz o trabalho de separação; a sombra só sugere 
   (local=laranja · saída=âmbar · entrada=azul · delegada=roxo).
 
 ### Cards / Containers (`.ui-card`)
+
 - **Corner:** 8px (`r-card`); painéis maiores 14px (`r-panel`). **Background** `surface`, **border**
   hairline `--border`, **shadow** `sh-1` (ou `sh-2` no `--pop`). **Padding** 20px (`.ui-card__pad`).
 
 ### Inputs / Fields
+
 - **Style:** fundo `--input` (`#fcfbf9`), borda `--border-input`, 6px. **Foco:** anel da marca —
   `box-shadow` laranja (`--bridge-orange` ~16%) no `:focus-within` do controle; o `outline` global
   azul é zerado no input (decisão `T-PF-S6`).
 
 ### Navigation (`AppHeader`)
+
 - Barra `surface` com hairline; marca (BridgeMark + "RideBridge") à esquerda, nav central, indicador
   de conexão ("Tempo real") + health-pill à direita. Ativo = ink; inativo = muted.
 
 ### Segmented (`.ui-pillselect`)
+
 - Trilho `--track`, pílulas internas; opção ativa = `surface` + `sh-1` + texto ink (filtros
   Todas/Locais/Delegadas do Histórico).
 
 ### Toast (`.ui-toast`)
+
 - `surface` + borda + **acento de 4px à esquerda** na cor do tipo (info/success/danger) + `sh-pop`,
-  entrada 220ms. *Nota:* é o único lugar que usa uma tira lateral colorida; candidato a revisitar
+  entrada 220ms. _Nota:_ é o único lugar que usa uma tira lateral colorida; candidato a revisitar
   se a borda completa/ícone comunicar igual.
 
 ### Signature Components
+
 - **Showcase da Home:** ilustração SVG de um mapa estilizado com a **rota** (origem teal → destino
   laranja tracejado), o nó **Core**, o **fluxo Local → Core → Parceira** e um card de "Delegada com
   sucesso" + motorista + `Lamport`. É a alma calorosa da Home — não substituir por gauges/cartões genéricos.
@@ -270,6 +289,7 @@ ou escuras. A borda hairline faz o trabalho de separação; a sombra só sugere 
 ## 6. Do's and Don'ts
 
 ### Do:
+
 - **Do** usar o laranja de marca para **ação primária, identidade e a rota da corrida**; semânticos (teal/roxo/âmbar/azul) para os estados da federação.
 - **Do** declarar a procedência de todo dado (`[REAL]`/`[SIM]`/`[DEP]`/`[EXT]`) e comunicar estado por **cor + ícone + rótulo**.
 - **Do** manter **uma família** (Inter); hierarquia por peso/tamanho; números em `tabular-nums`.
@@ -278,6 +298,7 @@ ou escuras. A borda hairline faz o trabalho de separação; a sombra só sugere 
 - **Do** preservar o **showcase ilustrado** como a personalidade calorosa da Home.
 
 ### Don't:
+
 - **Don't** cair no **"SaaS premium genérico"** (paleta cyan + console escuro + tiras de gauges em mono + cartões de pipeline empilhados). Tentado nesta fase, **descartado** — vira slop sem calor.
 - **Don't** entregar cara de **Bootstrap/trabalho de faculdade** nem **cinza-sobre-cinza corporativo**.
 - **Don't** usar **gradientes decorativos** como fundo, **gradient text** (`background-clip: text`), nem **glassmorphism**.

@@ -16,7 +16,9 @@ type Stats = { local: number; delegatedOut: number; delegatedIn: number };
 type Delegation = { rideId: string; status: string };
 
 async function newPassenger() {
-  const { body } = await post<{ id: string }>('/api/passengers', { name: uniq('Pass') });
+  const { body } = await post<{ id: string }>('/api/passengers', {
+    name: uniq('Pass'),
+  });
   return body.id;
 }
 async function newAvailableDriver() {
@@ -41,9 +43,12 @@ describe('E2E cancelamento (T-QA7 / T-BE2)', () => {
     expect(ride.status).toBe('MATCHED');
     const driverId = ride.assignedDriverId as string;
 
-    const { status, body: cancelled } = await post<Ride>(`/api/rides/${ride.id}/cancel`, {
-      reason: 'teste e2e',
-    });
+    const { status, body: cancelled } = await post<Ride>(
+      `/api/rides/${ride.id}/cancel`,
+      {
+        reason: 'teste e2e',
+      },
+    );
     expect(status).toBe(201);
     expect(cancelled.status).toBe('CANCELLED');
 
@@ -74,7 +79,9 @@ describe('E2E overflow → delegação (T-QA7 / T-BE5 + T-BE6)', () => {
     // Zera a frota: todo motorista AVAILABLE vira OFFLINE para forçar overflow.
     const { body: drivers } = await get<Driver[]>('/api/drivers');
     for (const d of drivers.filter((x) => x.availability === 'AVAILABLE')) {
-      await patch(`/api/drivers/${d.id}/availability`, { availability: 'OFFLINE' });
+      await patch(`/api/drivers/${d.id}/availability`, {
+        availability: 'OFFLINE',
+      });
       offlined.push(d.id);
     }
     const { body: health } = await get<{ availableDrivers: number }>('/health');
@@ -84,7 +91,9 @@ describe('E2E overflow → delegação (T-QA7 / T-BE5 + T-BE6)', () => {
   afterAll(async () => {
     // Restaura a frota ao estado anterior (boa cidadania na base compartilhada).
     for (const id of offlined) {
-      await patch(`/api/drivers/${id}/availability`, { availability: 'AVAILABLE' });
+      await patch(`/api/drivers/${id}/availability`, {
+        availability: 'AVAILABLE',
+      });
     }
   });
 
@@ -107,7 +116,9 @@ describe('E2E overflow → delegação (T-QA7 / T-BE5 + T-BE6)', () => {
 
     // T-BE6: nasce um DelegationAttempt para a corrida (rota REAL do back,
     // /api/federation/* — alinhada ao contrato do front após a correção do BUG-01, ver T-QA8).
-    const { body: delegations } = await get<Delegation[]>('/api/federation/delegations');
+    const { body: delegations } = await get<Delegation[]>(
+      '/api/federation/delegations',
+    );
     expect(delegations.some((d) => d.rideId === ride.id)).toBe(true);
   });
 
@@ -132,7 +143,9 @@ describe('E2E overflow → delegação (T-QA7 / T-BE5 + T-BE6)', () => {
     // Consolidação (QA-003): existe EXATAMENTE UM DelegationAttempt FAILED para a
     // corrida — marcado por processOutboundRide; compensateDelegationFailure não
     // cria um segundo registro.
-    const { body: delegations } = await get<Delegation[]>('/api/federation/delegations');
+    const { body: delegations } = await get<Delegation[]>(
+      '/api/federation/delegations',
+    );
     const failed = delegations.filter(
       (d) => d.rideId === ride.id && d.status === 'FAILED',
     );

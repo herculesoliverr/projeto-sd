@@ -8,16 +8,26 @@ import { SdCard } from './SdCard';
 import { SdState } from './SdState';
 
 /** Cor + ÍCONE + rótulo por estado do breaker (nunca cor sozinha, §9.3). */
-const BREAKER_META: Record<CircuitBreakerState, { label: string; color: string; icon: LucideIcon }> = {
+const BREAKER_META: Record<
+  CircuitBreakerState,
+  { label: string; color: string; icon: LucideIcon }
+> = {
   closed: { label: 'CLOSED', color: 'var(--success)', icon: ShieldCheck },
-  'half-open': { label: 'HALF-OPEN', color: 'var(--amber)', icon: ShieldQuestion },
+  'half-open': {
+    label: 'HALF-OPEN',
+    color: 'var(--amber)',
+    icon: ShieldQuestion,
+  },
   open: { label: 'OPEN', color: 'var(--danger)', icon: ShieldAlert },
 };
 
 function timeLabel(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(d);
+  return new Intl.DateTimeFormat('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
 }
 
 /**
@@ -29,17 +39,21 @@ function timeLabel(iso: string): string {
  * com contador de falhas, limite, cooldown (quando OPEN) e a última transição.
  */
 export function CircuitBreakerPanel() {
-  const { data, loading, error, reload } = useApiResource(() => api.getBreakers(), [], {
-    intervalMs: 5000,
-  });
+  const { data, loading, error, reload } = useApiResource(
+    () => api.getBreakers(),
+    [],
+    {
+      intervalMs: 5000,
+    },
+  );
   const breakers = data ?? [];
 
   return (
     <SdCard icon={ShieldAlert} title="Circuit breaker" req="REQ 4" real>
       <p className="sd-note">
-        Estado <strong>real</strong> do breaker client-side sobre a dependência <strong>Core</strong>{' '}
-        (1 breaker, não por parceiro). Sem o Core no ar, ele abre de propósito — é o comportamento
-        defensivo esperado.
+        Estado <strong>real</strong> do breaker client-side sobre a dependência{' '}
+        <strong>Core</strong> (1 breaker, não por parceiro). Sem o Core no ar,
+        ele abre de propósito — é o comportamento defensivo esperado.
       </p>
 
       <SdState
@@ -54,7 +68,8 @@ export function CircuitBreakerPanel() {
             const meta = BREAKER_META[b.state];
             const Icon = meta.icon;
             // `history` é oldest-first (push) — a transição mais recente é a última.
-            const last = b.history.length > 0 ? b.history[b.history.length - 1] : null;
+            const last =
+              b.history.length > 0 ? b.history[b.history.length - 1] : null;
             return (
               <li key={b.serviceId} className="breaker__row">
                 <div className="breaker__top">
@@ -77,7 +92,8 @@ export function CircuitBreakerPanel() {
                 </div>
                 {last ? (
                   <p className="breaker__history">
-                    Última transição: {last.from.toUpperCase()} → {last.to.toUpperCase()} às{' '}
+                    Última transição: {last.from.toUpperCase()} →{' '}
+                    {last.to.toUpperCase()} às{' '}
                     <time className="tnum">{timeLabel(last.at)}</time>
                   </p>
                 ) : null}

@@ -14,7 +14,11 @@ import { AmbientLayer } from '../components/home/AmbientLayer';
 import { Showcase } from '../components/home/Showcase';
 import { Button } from '../components/ui';
 import { useRide } from '../context/RideContext';
-import { healthStatusColor, healthStatusLabels, rideStatusLabels } from '../lib/labels';
+import {
+  healthStatusColor,
+  healthStatusLabels,
+  rideStatusLabels,
+} from '../lib/labels';
 import './Home.css';
 
 const TAGLINE =
@@ -37,7 +41,6 @@ export function Home() {
       <AmbientLayer />
 
       <div className="home-inner">
-
         <div className="hero2">
           <div className="hero-l">
             <span className="hero-badge">
@@ -58,8 +61,8 @@ export function Home() {
             {availableDrivers === 0 && status !== ServiceHealthStatus.UP ? (
               <p className="hero-reassure">
                 <GitFork size={15} aria-hidden="true" />
-                Frota local sem carros livres agora — sua corrida é delegada a um parceiro
-                automaticamente.
+                Frota local sem carros livres agora — sua corrida é delegada a
+                um parceiro automaticamente.
               </p>
             ) : null}
 
@@ -68,7 +71,11 @@ export function Home() {
                 <MapPin size={18} aria-hidden="true" />
                 Pedir corrida
               </Button>
-              <Button size="lg" variant="ghost" onClick={() => navigate('/federacao')}>
+              <Button
+                size="lg"
+                variant="ghost"
+                onClick={() => navigate('/federacao')}
+              >
                 <GitFork size={18} aria-hidden="true" />
                 Ver painel da federação
               </Button>
@@ -85,7 +92,11 @@ export function Home() {
                       style={{ ['--dot' as string]: 'var(--urban-teal)' }}
                       aria-hidden="true"
                     />
-                    Latência <span className="tnum">{health.recentAverageLatencyMs}</span> ms
+                    Latência{' '}
+                    <span className="tnum">
+                      {health.recentAverageLatencyMs}
+                    </span>{' '}
+                    ms
                   </span>
                   <span className="hero-ind__sep" aria-hidden="true" />
                   <span className="hero-ind__item">
@@ -94,7 +105,8 @@ export function Home() {
                       style={{ ['--dot' as string]: 'var(--urban-teal)' }}
                       aria-hidden="true"
                     />
-                    <span className="tnum">{health.pendingRideQueueSize}</span> na fila
+                    <span className="tnum">{health.pendingRideQueueSize}</span>{' '}
+                    na fila
                   </span>
                   <span className="hero-ind__sep" aria-hidden="true" />
                   <span className="hero-ind__item">
@@ -121,7 +133,11 @@ export function Home() {
               ) : (
                 // Fallback com recuperação (§2 P2): ícone âmbar + retry funcional.
                 <span className="hero-ind__item">
-                  <AlertTriangle size={14} className="hero-ind__warn" aria-hidden="true" />
+                  <AlertTriangle
+                    size={14}
+                    className="hero-ind__warn"
+                    aria-hidden="true"
+                  />
                   Dados da federação indisponíveis
                   <button
                     type="button"
@@ -138,9 +154,12 @@ export function Home() {
           <Showcase />
         </div>
 
-
         <div className="home-cards">
-          <button type="button" className="hcard" onClick={() => navigate('/federacao')}>
+          <button
+            type="button"
+            className="hcard"
+            onClick={() => navigate('/federacao')}
+          >
             <span className="hc-ic hc-ic--teal">
               <Activity size={22} aria-hidden="true" />
             </span>
@@ -148,7 +167,9 @@ export function Home() {
               <span className="hc-title">Status do serviço</span>
               <span
                 className="hc-badge"
-                style={{ ['--badge-color' as string]: healthStatusColor[status] }}
+                style={{
+                  ['--badge-color' as string]: healthStatusColor[status],
+                }}
               >
                 <span className="hc-badge__dot" aria-hidden="true" />
                 {isLoading ? 'Verificando…' : healthStatusLabels[status]}
@@ -166,7 +187,11 @@ export function Home() {
             </span>
           </button>
 
-          <button type="button" className="hcard" onClick={() => navigate('/federacao')}>
+          <button
+            type="button"
+            className="hcard"
+            onClick={() => navigate('/federacao')}
+          >
             <span className="hc-ic hc-ic--orange">
               <Users size={22} aria-hidden="true" />
             </span>
@@ -174,7 +199,9 @@ export function Home() {
               <span className="hc-title">Motoristas disponíveis</span>
               <span
                 className="hc-num tnum"
-                style={availableDrivers === 0 ? { color: 'var(--amber)' } : undefined}
+                style={
+                  availableDrivers === 0 ? { color: 'var(--amber)' } : undefined
+                }
               >
                 {availableDrivers}
               </span>
@@ -192,15 +219,22 @@ export function Home() {
           </button>
 
           {activeRide ? (
-            <button type="button" className="hcard" onClick={() => navigate('/acompanhar')}>
+            <button
+              type="button"
+              className="hcard"
+              onClick={() => navigate('/acompanhar')}
+            >
               <span className="hc-ic hc-ic--blue">
                 <CarFront size={22} aria-hidden="true" />
               </span>
               <span className="hc-body">
                 <span className="hc-title">Corrida ativa</span>
-                <span className="hc-main">{rideStatusLabels[activeRide.status]}</span>
+                <span className="hc-main">
+                  {rideStatusLabels[activeRide.status]}
+                </span>
                 <span className="hc-text">
-                  {activeRide.etaMinutes != null && activeRide.etaMinutes > 0 ? (
+                  {activeRide.etaMinutes != null &&
+                  activeRide.etaMinutes > 0 ? (
                     <>
                       Previsão de chegada: <b>{activeRide.etaMinutes} min</b>.
                     </>
@@ -214,7 +248,11 @@ export function Home() {
               </span>
             </button>
           ) : (
-            <button type="button" className="hcard" onClick={() => navigate('/solicitar')}>
+            <button
+              type="button"
+              className="hcard"
+              onClick={() => navigate('/solicitar')}
+            >
               <span className="hc-ic hc-ic--blue">
                 <CarFront size={22} aria-hidden="true" />
               </span>

@@ -58,6 +58,7 @@ model Ride {
   status               RideStatus           @default(REQUESTED)
   delegatedToService   String?
   delegatedFromService String?
+  coreRideUuid         String?              @unique
   etaMinutes           Int?
   priceCents           Int?
   events               RideEvent[]

@@ -29,9 +29,15 @@ async function setupMatchedRide() {
 
 function connect(): Promise<Socket> {
   // Direto na instância (:3000), fora do LB — Nginx sem upgrade de WS (§8).
-  const socket = io(BASE_URL, { transports: ['websocket'], reconnection: false });
+  const socket = io(BASE_URL, {
+    transports: ['websocket'],
+    reconnection: false,
+  });
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout ao conectar no WS')), 8000);
+    const timer = setTimeout(
+      () => reject(new Error('timeout ao conectar no WS')),
+      8000,
+    );
     socket.on('connect', () => {
       clearTimeout(timer);
       resolve(socket);
@@ -74,7 +80,10 @@ function nextUpdate(
   ms = 8000,
 ): Promise<Ride> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('não recebeu ride.updated')), ms);
+    const timer = setTimeout(
+      () => reject(new Error('não recebeu ride.updated')),
+      ms,
+    );
     const handler = (payload: Ride) => {
       if (predicate(payload)) {
         clearTimeout(timer);

@@ -57,8 +57,18 @@ const API_B_URL = process.env.API_B_BASE_URL ?? 'http://localhost:3100';
 const MOCK_URL = process.env.MOCK_PARTNER_BASE_URL ?? 'http://localhost:8090';
 
 const MAX_GROUPS_FOR_FEDERATION = 8;
-const ORIGIN = { lat: -18.5789, lng: -46.5181, city: 'Patos de Minas', state: 'MG' };
-const DESTINATION = { lat: -18.5912, lng: -46.5076, city: 'Patos de Minas', state: 'MG' };
+const ORIGIN = {
+  lat: -18.5789,
+  lng: -46.5181,
+  city: 'Patos de Minas',
+  state: 'MG',
+};
+const DESTINATION = {
+  lat: -18.5912,
+  lng: -46.5076,
+  city: 'Patos de Minas',
+  state: 'MG',
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -99,9 +109,17 @@ async function delegatedInCounterB(): Promise<number | null> {
   return Number.isFinite(v) ? v : null;
 }
 
-type LocalRide = { id: string; status: string; delegatedFromService: string | null };
+type LocalRide = {
+  id: string;
+  status: string;
+  delegatedFromService: string | null;
+};
 type LocalEvent = { event: string; logicalTimestamp: string | null };
-type RideFlowStats = { local: number; delegatedOut: number; delegatedIn: number };
+type RideFlowStats = {
+  local: number;
+  delegatedOut: number;
+  delegatedIn: number;
+};
 type Driver = { id: string; availability?: string };
 type CoreStatus = {
   state: string;
@@ -134,14 +152,18 @@ async function coreGroupCount(session: CoreSession): Promise<number> {
 async function ensureNoAvailableDriverB(): Promise<number> {
   const { status, body } = await apiB<Driver[]>('GET', '/api/drivers');
   if (status !== 200 || !Array.isArray(body)) return -1;
-  const available = body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE');
+  const available = body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  );
   for (const d of available) await apiB('DELETE', `/api/drivers/${d.id}`);
   return available.length;
 }
 async function countAvailableDriversB(): Promise<number> {
   const { status, body } = await apiB<Driver[]>('GET', '/api/drivers');
   if (status !== 200 || !Array.isArray(body)) return -1;
-  return body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE').length;
+  return body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  ).length;
 }
 
 async function pollStatus(
@@ -151,7 +173,12 @@ async function pollStatus(
   maxTries = 30,
   intervalMs = 500,
 ): Promise<CoreStatus> {
-  let last = { state: 'unknown', assignedServiceId: null, lockHeldBy: null, logicalTimestamp: -1 } as CoreStatus;
+  let last = {
+    state: 'unknown',
+    assignedServiceId: null,
+    lockHeldBy: null,
+    logicalTimestamp: -1,
+  } as CoreStatus;
   for (let i = 0; i < maxTries; i++) {
     const { body } = await session.getStatus(rideUuid);
     last = body as CoreStatus;
@@ -163,20 +190,23 @@ async function pollStatus(
 
 /** Conta eventos `ride_delegated_in` de uma corrida na api-b. -1 se a leitura falhar. */
 async function countDelegatedInEventsB(rideUuid: string): Promise<number> {
-  const { status, body } = await apiB<LocalEvent[]>('GET', `/api/rides/${rideUuid}/events`);
+  const { status, body } = await apiB<LocalEvent[]>(
+    'GET',
+    `/api/rides/${rideUuid}/events`,
+  );
   if (status !== 200 || !Array.isArray(body)) return -1;
   return body.filter((e) => e.event === 'ride_delegated_in').length;
 }
 
-describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasados — REQ 2/5, T4', () => {
-  let mode: string | null = null;
-  beforeAll(async () => {
-    mode = await mockMode();
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-42 · idempotência / eventos duplicados e atrasados — REQ 2/5, T4',
+  () => {
+    let mode: string | null = null;
+    beforeAll(async () => {
+      mode = await mockMode();
+    });
 
-  it(
-    '(a) /assigned duplicado → upsert por rideUuid (1 linha; counter delegated_in não soma 2×)',
-    async (ctx) => {
+    it('(a) /assigned duplicado → upsert por rideUuid (1 linha; counter delegated_in não soma 2×)', async (ctx) => {
       const orig = await createSession({
         groupId: 't42-assigned-orig',
         groupName: 'T42 Assigned Orig',
@@ -202,7 +232,9 @@ describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasad
       }
       const removed = await ensureNoAvailableDriverB();
       if (removed < 0) {
-        ctx.skip('[T-CORE-42a] GET /api/drivers da api-b falhou — ambiente fora.');
+        ctx.skip(
+          '[T-CORE-42a] GET /api/drivers da api-b falhou — ambiente fora.',
+        );
         return;
       }
       const stillAvailableB = await countAvailableDriversB();
@@ -215,7 +247,9 @@ describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasad
       }
       const counterStart = await delegatedInCounterB();
       if (counterStart === null) {
-        ctx.skip('[T-CORE-42a] /metrics da api-b sem ridefleet_rides_delegated_in_total — ambiente fora.');
+        ctx.skip(
+          '[T-CORE-42a] /metrics da api-b sem ridefleet_rides_delegated_in_total — ambiente fora.',
+        );
         return;
       }
 
@@ -247,11 +281,20 @@ describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasad
         );
         return;
       }
-      expect(freed.lockHeldBy, 'lock do originador deveria ter sido liberado').toBeNull();
+      expect(
+        freed.lockHeldBy,
+        'lock do originador deveria ter sido liberado',
+      ).toBeNull();
 
       // ── 2) Snapshots ANTES (counter Prometheus + stat DB-derived + ausência local).
-      const existsBefore = await apiB<LocalRide>('GET', `/api/rides/${rideUuid}`);
-      expect(existsBefore.status, 'corrida não deveria existir na api-b ainda').toBe(404);
+      const existsBefore = await apiB<LocalRide>(
+        'GET',
+        `/api/rides/${rideUuid}`,
+      );
+      expect(
+        existsBefore.status,
+        'corrida não deveria existir na api-b ainda',
+      ).toBe(404);
       const statsBefore = await apiB<RideFlowStats>('GET', '/api/rides/stats');
       expect(statsBefore.status).toBe(200);
       const delegatedInStatBefore = statsBefore.body.delegatedIn;
@@ -265,28 +308,54 @@ describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasad
       };
 
       // ── 3) 1ª entrega: cria a corrida local + soma o counter 1×.
-      const asg1 = await apiB('POST', `/rides/${rideUuid}/assigned`, assignedBody);
-      expect(asg1.status, `assigned #1 deveria aceitar (lock livre). corpo=${JSON.stringify(asg1.body)}`).toBe(200);
+      const asg1 = await apiB(
+        'POST',
+        `/rides/${rideUuid}/assigned`,
+        assignedBody,
+      );
+      expect(
+        asg1.status,
+        `assigned #1 deveria aceitar (lock livre). corpo=${JSON.stringify(asg1.body)}`,
+      ).toBe(200);
       await sleep(1500);
 
       const ride1 = await apiB<LocalRide>('GET', `/api/rides/${rideUuid}`);
-      expect(ride1.status, 'corrida local deveria existir após /assigned #1').toBe(200);
+      expect(
+        ride1.status,
+        'corrida local deveria existir após /assigned #1',
+      ).toBe(200);
       expect(ride1.body.delegatedFromService).toBe('t42-assigned-orig');
       const eventsAfter1 = await countDelegatedInEventsB(rideUuid);
-      expect(eventsAfter1, 'a 1ª entrega registra 1 evento ride_delegated_in').toBe(1);
+      expect(
+        eventsAfter1,
+        'a 1ª entrega registra 1 evento ride_delegated_in',
+      ).toBe(1);
       const counterAfter1 = await delegatedInCounterB();
-      expect(counterAfter1, 'counter Prometheus deveria somar +1 na 1ª entrega').toBe(counterStart + 1);
+      expect(
+        counterAfter1,
+        'counter Prometheus deveria somar +1 na 1ª entrega',
+      ).toBe(counterStart + 1);
 
       // ── 4) 2ª entrega (DUPLICADA): upsert → SEM 2ª linha, counter NÃO soma de novo.
-      const asg2 = await apiB('POST', `/rides/${rideUuid}/assigned`, assignedBody);
-      expect(asg2.status, 'assigned #2 (dup) também responde 200 (renova lock + upsert no-op)').toBe(200);
+      const asg2 = await apiB(
+        'POST',
+        `/rides/${rideUuid}/assigned`,
+        assignedBody,
+      );
+      expect(
+        asg2.status,
+        'assigned #2 (dup) também responde 200 (renova lock + upsert no-op)',
+      ).toBe(200);
       await sleep(1500);
 
       // Invariante DURO 1 (estado, por-uuid): exatamente UMA linha local.
       const allRides = await apiB<LocalRide[]>('GET', '/api/rides');
       expect(allRides.status).toBe(200);
       const matching = (allRides.body ?? []).filter((r) => r.id === rideUuid);
-      expect(matching.length, 'upsert por rideUuid → exatamente 1 linha local').toBe(1);
+      expect(
+        matching.length,
+        'upsert por rideUuid → exatamente 1 linha local',
+      ).toBe(1);
 
       // Invariante DURO 2 (review H1 — counter é a ÚNICA superfície do gate `if(!existing)`):
       // a re-entrega NÃO incrementa `ridefleet_rides_delegated_in_total`.
@@ -300,7 +369,10 @@ describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasad
       // sobe EXATAMENTE +1) — distingue "upsert no-op correto" de "2ª chamada abortou
       // antes do handler". O marcador duplicado é artefato honesto, não estado novo.
       const eventsAfter2 = await countDelegatedInEventsB(rideUuid);
-      expect(eventsAfter2, 'a re-entrega adiciona EXATAMENTE 1 evento ride_delegated_in (re-processou)').toBe(2);
+      expect(
+        eventsAfter2,
+        'a re-entrega adiciona EXATAMENTE 1 evento ride_delegated_in (re-processou)',
+      ).toBe(2);
 
       // Corroboração (DB-derived, /api/rides/stats): também dedup por linha. Em lane
       // isolada (disciplina de execução) o delta é exato; é secundário ao counter+linha. [review M2]
@@ -312,13 +384,9 @@ describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasad
           `linhas p/ uuid=${matching.length}; eventos ride_delegated_in ${eventsAfter1}→${eventsAfter2} ` +
           `(dup=+1, artefato de log não-corruptor)`,
       );
-    },
-    120000,
-  );
+    }, 120000);
 
-  it(
-    '(b) PATCH /status replay (serviceId,ts) → 200 cacheado (ignora newState); terminal+ts novo → 422',
-    async () => {
+    it('(b) PATCH /status replay (serviceId,ts) → 200 cacheado (ignora newState); terminal+ts novo → 422', async () => {
       const orig = await createSession({
         groupId: 't42-patch-orig',
         groupName: 'T42 Patch Orig',
@@ -341,42 +409,70 @@ describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasad
       expect(Number.isFinite(echoTs)).toBe(true);
 
       const T = echoTs + 50; // seguramente > último ts da corrida
-      const patch = (newState: string, ts: number, serviceId = 't42-patch-orig') =>
-        coreHttp<CoreStatus & { detail?: string }>('PATCH', `/api/v1/rides/${rideUuid}/status`, {
-          apiKey: orig.apiKey,
-          body: { newState, serviceId, logicalTimestamp: ts },
-        });
+      const patch = (
+        newState: string,
+        ts: number,
+        serviceId = 't42-patch-orig',
+      ) =>
+        coreHttp<CoreStatus & { detail?: string }>(
+          'PATCH',
+          `/api/v1/rides/${rideUuid}/status`,
+          {
+            apiKey: orig.apiKey,
+            body: { newState, serviceId, logicalTimestamp: ts },
+          },
+        );
 
       // 1) Transição válida: request→cancelled com ts=T → 200. O Core grava max(local,T)+1.
       const p1 = await patch('cancelled', T);
-      expect(p1.status, `cancel ts=${T} deveria ser 200. corpo=${JSON.stringify(p1.body)}`).toBe(200);
+      expect(
+        p1.status,
+        `cancel ts=${T} deveria ser 200. corpo=${JSON.stringify(p1.body)}`,
+      ).toBe(200);
       expect(p1.body.state).toBe('cancelled');
       const recordedTs = Number(p1.body.logicalTimestamp);
       const recordedUpdatedAt = p1.body.updatedAt;
       expect(Number.isFinite(recordedTs)).toBe(true);
       // O Core DEVE devolver updatedAt — é a prova mais forte do no-op (review M1): se uma
       // versão futura o omitir, falhamos AQUI em vez de degradar a prova silenciosamente.
-      expect(recordedUpdatedAt, 'PATCH deveria devolver updatedAt').toBeTruthy();
+      expect(
+        recordedUpdatedAt,
+        'PATCH deveria devolver updatedAt',
+      ).toBeTruthy();
 
       // 2) **REPLAY EXATO** (mesmo serviceId + mesmo ts + mesmo newState) → 200 no-op.
       //    O Core retorna o estado ATUAL (não snapshot cacheado): logicalTimestamp e
       //    updatedAt podem avançar se o auction_worker atualizou a corrida concorrentemente
       //    (lamport_clock.tick + onupdate=_utcnow_naive no SQLAlchemy).
       const p2 = await patch('cancelled', T);
-      expect(p2.status, 'replay exato (serviceId,ts) → 200 idempotente').toBe(200);
+      expect(p2.status, 'replay exato (serviceId,ts) → 200 idempotente').toBe(
+        200,
+      );
       expect(p2.body.state).toBe('cancelled');
-      expect(Number(p2.body.logicalTimestamp), 'replay não retrocede o relógio').toBeGreaterThanOrEqual(recordedTs);
-      expect(p2.body.updatedAt >= recordedUpdatedAt, 'replay não retrocede updatedAt').toBe(true);
+      expect(
+        Number(p2.body.logicalTimestamp),
+        'replay não retrocede o relógio',
+      ).toBeGreaterThanOrEqual(recordedTs);
+      expect(
+        p2.body.updatedAt >= recordedUpdatedAt,
+        'replay não retrocede updatedAt',
+      ).toBe(true);
 
       // 3) **REPLAY com newState DIFERENTE** mas mesmo (serviceId,ts) → ainda 200 com o
       //    corpo CACHEADO `cancelled` (review M1: prova decisiva de que a chave é
       //    (serviceId,ts) e o newState é IGNORADO — não é auto-loop de estado).
       const pNewState = await patch('in_transit', T);
-      expect(pNewState.status, 'replay (serviceId,ts) com newState diferente → 200 cacheado').toBe(200);
-      expect(pNewState.body.state, 'replay devolve o estado CACHEADO (cancelled), ignora o newState enviado').toBe(
-        'cancelled',
+      expect(
+        pNewState.status,
+        'replay (serviceId,ts) com newState diferente → 200 cacheado',
+      ).toBe(200);
+      expect(
+        pNewState.body.state,
+        'replay devolve o estado CACHEADO (cancelled), ignora o newState enviado',
+      ).toBe('cancelled');
+      expect(Number(pNewState.body.logicalTimestamp)).toBeGreaterThanOrEqual(
+        recordedTs,
       );
-      expect(Number(pNewState.body.logicalTimestamp)).toBeGreaterThanOrEqual(recordedTs);
       expect(pNewState.body.updatedAt >= recordedUpdatedAt).toBe(true);
 
       // 4) Corrida TERMINAL: um `ts` NOVO (T+10) → **422 terminal**. Contraste com (2)/(3):
@@ -384,28 +480,39 @@ describe.skipIf(!RUN)('T-CORE-42 · idempotência / eventos duplicados e atrasad
       //    permissividade de estado. (review H3: a razão é TERMINAL, não stale.)
       const pNewTs = await patch('cancelled', T + 10);
       expect(pNewTs.status, 'ts novo numa corrida terminal → 422').toBe(422);
-      expect(String(pNewTs.body?.detail ?? ''), 'razão do 422 deve ser estado terminal').toMatch(/terminal/i);
+      expect(
+        String(pNewTs.body?.detail ?? ''),
+        'razão do 422 deve ser estado terminal',
+      ).toMatch(/terminal/i);
 
       // 5) Corrida TERMINAL: um `ts` ANTIGO (T-40) → também **422 terminal** (o check de
       //    terminal precede o de stale → a razão é a MESMA "terminal", NÃO "ts ≤ último").
       //    O caso genuíno stale-em-NÃO-terminal ("ts ≤ último → 422") é coberto por T-CORE-13.
       const pOldTs = await patch('cancelled', T - 40);
       expect(pOldTs.status, 'ts antigo numa corrida terminal → 422').toBe(422);
-      expect(String(pOldTs.body?.detail ?? ''), 'razão do 422 deve ser estado terminal (não stale)').toMatch(
-        /terminal/i,
-      );
+      expect(
+        String(pOldTs.body?.detail ?? ''),
+        'razão do 422 deve ser estado terminal (não stale)',
+      ).toMatch(/terminal/i);
 
       // 6) Estado intacto após replays/rejeições: ainda cancelled; logicalTimestamp >= o
       //    gravado na 1ª transição (auction_worker pode ter avançado o relógio do Core).
-      const finalSt = await pollStatus(orig, rideUuid, (s) => s.state === 'cancelled', 1, 0);
+      const finalSt = await pollStatus(
+        orig,
+        rideUuid,
+        (s) => s.state === 'cancelled',
+        1,
+        0,
+      );
       expect(finalSt.state).toBe('cancelled');
-      expect(Number(finalSt.logicalTimestamp)).toBeGreaterThanOrEqual(recordedTs);
+      expect(Number(finalSt.logicalTimestamp)).toBeGreaterThanOrEqual(
+        recordedTs,
+      );
 
       console.warn(
         `[T-CORE-42b] RAN — replay(serviceId,ts) 200 cacheado (ts=${recordedTs}, newState ignorado); ` +
           `terminal+ts-novo→422; terminal+ts-antigo→422 (dedup por (serviceId,ts) provada)`,
       );
-    },
-    60000,
-  );
-});
+    }, 60000);
+  },
+);

@@ -161,19 +161,28 @@ const DASH_FLOW: number[][] = [
   [0, 3.5, 3, 0.5],
 ];
 
-function hasCoords(point?: GeoPoint | null): point is GeoPoint & { lat: number; lng: number } {
-  return !!point && typeof point.lat === 'number' && typeof point.lng === 'number';
+function hasCoords(
+  point?: GeoPoint | null,
+): point is GeoPoint & { lat: number; lng: number } {
+  return (
+    !!point && typeof point.lat === 'number' && typeof point.lng === 'number'
+  );
 }
 
 // --- Helpers de borda: a conversão [lat,lng] → [lng,lat] vive SÓ aqui (D2/§5.2).
 // ⚠️ A armadilha nº 1 da migração: inverter manda pino/rota pro oceano (0,0).
 
 /** Geometria de rota `[lat,lng]` → Feature GeoJSON `[lng,lat]` (Mapbox). */
-function pathToGeoJSON(path: [number, number][]): GeoJSON.Feature<GeoJSON.LineString> {
+function pathToGeoJSON(
+  path: [number, number][],
+): GeoJSON.Feature<GeoJSON.LineString> {
   return {
     type: 'Feature',
     properties: {},
-    geometry: { type: 'LineString', coordinates: path.map(([lat, lng]) => [lng, lat]) },
+    geometry: {
+      type: 'LineString',
+      coordinates: path.map(([lat, lng]) => [lng, lat]),
+    },
   };
 }
 
@@ -262,10 +271,18 @@ export function RideMap({
   // O canvas só aceita fitBounds/animações depois que o estilo carrega (onLoad).
   const [loaded, setLoaded] = useState(false);
 
-  const originLL = hasCoords(origin) ? { lat: origin.lat, lng: origin.lng } : null;
-  const destinationLL = hasCoords(destination) ? { lat: destination.lat, lng: destination.lng } : null;
-  const driverLL = hasCoords(driver) ? { lat: driver.lat, lng: driver.lng } : null;
-  const dropoffLL = hasCoords(dropoff) ? { lat: dropoff.lat, lng: dropoff.lng } : null;
+  const originLL = hasCoords(origin)
+    ? { lat: origin.lat, lng: origin.lng }
+    : null;
+  const destinationLL = hasCoords(destination)
+    ? { lat: destination.lat, lng: destination.lng }
+    : null;
+  const driverLL = hasCoords(driver)
+    ? { lat: driver.lat, lng: driver.lng }
+    : null;
+  const dropoffLL = hasCoords(dropoff)
+    ? { lat: dropoff.lat, lng: dropoff.lng }
+    : null;
 
   const hasRoutePath = Array.isArray(routePath) && routePath.length >= 2;
   const hasRoutePath2 = Array.isArray(routePath2) && routePath2.length >= 2;
@@ -347,10 +364,22 @@ export function RideMap({
   // tick do motorista (armadilha §10/T-MB3). routePath2/3 mudam só com a chave.
   const routeGeo = useMemo(
     () => (routeLine ? pathToGeoJSON(routeLine) : null),
-    [routeKey, originLL?.lat, originLL?.lng, destinationLL?.lat, destinationLL?.lng],
+    [
+      routeKey,
+      originLL?.lat,
+      originLL?.lng,
+      destinationLL?.lat,
+      destinationLL?.lng,
+    ],
   );
-  const route2Geo = useMemo(() => (hasRoutePath2 ? pathToGeoJSON(routePath2!) : null), [route2Key]);
-  const route3Geo = useMemo(() => (hasRoutePath3 ? pathToGeoJSON(routePath3!) : null), [route3Key]);
+  const route2Geo = useMemo(
+    () => (hasRoutePath2 ? pathToGeoJSON(routePath2!) : null),
+    [route2Key],
+  );
+  const route3Geo = useMemo(
+    () => (hasRoutePath3 ? pathToGeoJSON(routePath3!) : null),
+    [route3Key],
+  );
 
   // Hint on-map (S4): só no modo request e enquanto o ponto que o próximo clique
   // define ainda não tem pino. Some assim que o ponto é marcado.
@@ -369,7 +398,8 @@ export function RideMap({
   // em {lat,lng} e converte os 2 cantos para [lng,lat] no fitBounds. Só após o
   // onLoad (estilo carregado); 1 ponto (ou bbox degenerada) → easeTo.
   const fitSignature = useMemo(
-    () => fitPoints.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|'),
+    () =>
+      fitPoints.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|'),
     [fitPoints],
   );
   useEffect(() => {
@@ -395,7 +425,11 @@ export function RideMap({
     }
     // Bounds de 1 ponto (min==max) → easeTo (evita zoom "infinito" do fitBounds).
     if (minLat === maxLat && minLng === maxLng) {
-      map.easeTo({ center: [minLng, minLat], zoom: Math.max(map.getZoom(), DEMO_ZOOM), duration: 600 });
+      map.easeTo({
+        center: [minLng, minLat],
+        zoom: Math.max(map.getZoom(), DEMO_ZOOM),
+        duration: 600,
+      });
       return;
     }
     map.fitBounds(
@@ -473,7 +507,16 @@ export function RideMap({
         }
       }
     };
-  }, [reducedMotion, loaded, mode, hasRouteLine, routeKey, hasRoutePath2, route2Key, routeEstimated2]);
+  }, [
+    reducedMotion,
+    loaded,
+    mode,
+    hasRouteLine,
+    routeKey,
+    hasRoutePath2,
+    route2Key,
+    routeEstimated2,
+  ]);
 
   // --- "Desenhar" a rota no request (T-MB3/§6.4): revela a linha do início ao fim
   // animando `line-trim-offset` [p,1] (p:0→1) em ~600ms. Polimento — degrada para
@@ -516,7 +559,9 @@ export function RideMap({
     'line-color': ROUTE_COLOR,
     'line-width': 4,
     'line-opacity': 0.9,
-    ...(mode === 'request' && routeEstimated ? { 'line-dasharray': [3, 4] } : {}),
+    ...(mode === 'request' && routeEstimated
+      ? { 'line-dasharray': [3, 4] }
+      : {}),
   };
   const approachPaint: LayerProps['paint'] = {
     'line-color': APPROACH_COLOR,
@@ -531,16 +576,28 @@ export function RideMap({
     'line-opacity': 0.6,
     'line-dasharray': routeEstimated3 ? [2, 10] : [3, 8],
   };
-  const lineLayout: LayerProps['layout'] = { 'line-cap': 'round', 'line-join': 'round' };
+  const lineLayout: LayerProps['layout'] = {
+    'line-cap': 'round',
+    'line-join': 'round',
+  };
 
-  const showDriverTip = mode === 'track' && (!!driverTipTitle || typeof driverEtaMinutes === 'number');
+  const showDriverTip =
+    mode === 'track' &&
+    (!!driverTipTitle || typeof driverEtaMinutes === 'number');
 
   // Degradação sem token (§7.3): mensagem clara, nunca tela branca. (Hooks acima já
   // rodaram — o token é constante, então a contagem de hooks é estável.)
   if (!MAPBOX_TOKEN) {
     return (
       <div
-        className={['ridemap', `ridemap--${mode}`, 'ridemap--notoken', className].filter(Boolean).join(' ')}
+        className={[
+          'ridemap',
+          `ridemap--${mode}`,
+          'ridemap--notoken',
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
         role="status"
       >
         <p>
@@ -551,7 +608,11 @@ export function RideMap({
   }
 
   return (
-    <div className={['ridemap', `ridemap--${mode}`, className].filter(Boolean).join(' ')}>
+    <div
+      className={['ridemap', `ridemap--${mode}`, className]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <Map
         ref={mapRef}
         reuseMaps
@@ -562,7 +623,8 @@ export function RideMap({
         attributionControl={false}
         onLoad={() => setLoaded(true)}
         onClick={(event) =>
-          mode === 'request' && onPick?.({ lat: event.lngLat.lat, lng: event.lngLat.lng })
+          mode === 'request' &&
+          onPick?.({ lat: event.lngLat.lat, lng: event.lngLat.lng })
         }
       >
         {/* Zoom no canto inferior-DIREITO (ambos os modos): forma um grupo coeso com
@@ -582,17 +644,32 @@ export function RideMap({
             renderiza por cima, espelhando a ordem do Leaflet). GeoJSON em [lng,lat]. */}
         {mode === 'track' && route3Geo && (
           <Source id="route3" type="geojson" data={route3Geo}>
-            <Layer id="route3-line" type="line" layout={lineLayout} paint={finishingPaint} />
+            <Layer
+              id="route3-line"
+              type="line"
+              layout={lineLayout}
+              paint={finishingPaint}
+            />
           </Source>
         )}
         {mode === 'track' && route2Geo && (
           <Source id="route2" type="geojson" data={route2Geo}>
-            <Layer id="route2-line" type="line" layout={lineLayout} paint={approachPaint} />
+            <Layer
+              id="route2-line"
+              type="line"
+              layout={lineLayout}
+              paint={approachPaint}
+            />
           </Source>
         )}
         {routeGeo && (
           <Source id="route" type="geojson" data={routeGeo}>
-            <Layer id="route-line" type="line" layout={lineLayout} paint={routePaint} />
+            <Layer
+              id="route-line"
+              type="line"
+              layout={lineLayout}
+              paint={routePaint}
+            />
           </Source>
         )}
 
@@ -604,7 +681,12 @@ export function RideMap({
             latitude={originLL.lat}
             anchor="bottom"
             draggable={mode === 'request'}
-            onDragEnd={(event) => onDrag?.('origin', { lat: event.lngLat.lat, lng: event.lngLat.lng })}
+            onDragEnd={(event) =>
+              onDrag?.('origin', {
+                lat: event.lngLat.lat,
+                lng: event.lngLat.lng,
+              })
+            }
           >
             <OriginPin />
           </Marker>
@@ -616,7 +698,10 @@ export function RideMap({
             anchor="bottom"
             draggable={mode === 'request'}
             onDragEnd={(event) =>
-              onDrag?.('destination', { lat: event.lngLat.lat, lng: event.lngLat.lng })
+              onDrag?.('destination', {
+                lat: event.lngLat.lat,
+                lng: event.lngLat.lng,
+              })
             }
           >
             <DestinationPin />
@@ -625,7 +710,11 @@ export function RideMap({
 
         {/* Marcador F [SIM] (T-PF-T11): drop-off da outra corrida. Só no track. */}
         {mode === 'track' && dropoffLL && (
-          <Marker longitude={dropoffLL.lng} latitude={dropoffLL.lat} anchor="bottom">
+          <Marker
+            longitude={dropoffLL.lng}
+            latitude={dropoffLL.lat}
+            anchor="bottom"
+          >
             <DropoffPin />
           </Marker>
         )}
@@ -635,7 +724,11 @@ export function RideMap({
             mover; sem botão de fechar; some no terminal. Título/ETA variam por fase. */}
         {mode === 'track' && driverLL && (
           <>
-            <Marker longitude={driverLL.lng} latitude={driverLL.lat} anchor="center">
+            <Marker
+              longitude={driverLL.lng}
+              latitude={driverLL.lat}
+              anchor="center"
+            >
               <DriverMarker arrived={driverArrived} />
             </Marker>
             {showDriverTip && (
@@ -683,12 +776,20 @@ export function RideMap({
       ) : null}
 
       {mode === 'track' ? (
-        <aside className="ridemap__track-card" aria-label="Acompanhamento da corrida">
-          <p className="ridemap__track-title">{trackTitle ?? 'Corrida local · RideBridge'}</p>
+        <aside
+          className="ridemap__track-card"
+          aria-label="Acompanhamento da corrida"
+        >
+          <p className="ridemap__track-title">
+            {trackTitle ?? 'Corrida local · RideBridge'}
+          </p>
           <p className="ridemap__track-sub">Acompanhamento em tempo real</p>
           <p
             className="ridemap__track-conn"
-            style={{ ['--conn-color' as string]: connectionChip[connection ?? 'offline'].color }}
+            style={{
+              ['--conn-color' as string]:
+                connectionChip[connection ?? 'offline'].color,
+            }}
           >
             <span className="ridemap__track-dot" aria-hidden="true" />
             {connectionChip[connection ?? 'offline'].label}

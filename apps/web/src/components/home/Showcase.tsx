@@ -45,7 +45,11 @@ const DEST: [number, number] = [395, 52];
 function ShowcaseMap() {
   return (
     <div className="sc-mapframe">
-      <svg viewBox={`0 0 ${SCW} ${SCH}`} preserveAspectRatio="none" aria-hidden="true">
+      <svg
+        viewBox={`0 0 ${SCW} ${SCH}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
         {/* terreno base */}
         <rect x="-20" y="-20" width="520" height="340" fill="#e9e7e1" />
         {/* landmarks: parque (esq.) + rio suave (cruza, "atravessado" pelas pontes) */}
@@ -152,7 +156,10 @@ function ShowcaseMap() {
       </div>
       <div
         className="sc-chip"
-        style={{ ...pct(DEST[0] - 96, DEST[1] - 2), transform: 'translateY(-50%)' }}
+        style={{
+          ...pct(DEST[0] - 96, DEST[1] - 2),
+          transform: 'translateY(-50%)',
+        }}
       >
         <Flag size={13} aria-hidden="true" /> Destino
       </div>
@@ -192,7 +199,9 @@ function FederationFlow() {
         </span>
         <span className="sc-stop__name">Frota Parceira</span>
         <span className="sc-stop__sub">Atlas</span>
-        <span className="sc-stop__status sc-stop__status--free">Disponível</span>
+        <span className="sc-stop__status sc-stop__status--free">
+          Disponível
+        </span>
       </div>
     </div>
   );
@@ -237,7 +246,10 @@ const EVENT_LABELS: Record<string, string> = {
 function LiveSidePanel({ ride }: { ride: Ride }) {
   const navigate = useNavigate();
   const { drivers, connection } = useRide();
-  const { data } = useApiResource(() => api.getRideEvents(ride.id), [ride.id, ride.status]);
+  const { data } = useApiResource(
+    () => api.getRideEvents(ride.id),
+    [ride.id, ride.status],
+  );
   const events = data ?? [];
 
   const delegation = delegationInfo(ride);
@@ -246,7 +258,9 @@ function LiveSidePanel({ ride }: { ride: Ride }) {
     : undefined;
   const showDriver = !!driver && delegation.kind !== 'out';
   const fleet =
-    delegation.kind === 'in' ? `Frota ${ride.delegatedFromService}` : 'Frota local RideBridge';
+    delegation.kind === 'in'
+      ? `Frota ${ride.delegatedFromService}`
+      : 'Frota local RideBridge';
 
   const lastEvent = events.at(-1);
   const lamport = lastEvent?.logicalTimestamp ?? null;
@@ -313,7 +327,8 @@ function LiveSidePanel({ ride }: { ride: Ride }) {
             Lamport: <strong className="tnum">{lamport}</strong>
           </span>
           <span className={`sc-sync${synced ? '' : ' sc-sync--idle'}`}>
-            <CheckCheck size={13} aria-hidden="true" /> {synced ? 'Sincronizado' : 'Periódico'}
+            <CheckCheck size={13} aria-hidden="true" />{' '}
+            {synced ? 'Sincronizado' : 'Periódico'}
           </span>
         </div>
       ) : null}
@@ -326,10 +341,15 @@ function LiveSidePanel({ ride }: { ride: Ride }) {
               EVENT_LABELS[evt.event] ??
               (evt.nextStatus ? rideStatusLabels[evt.nextStatus] : evt.event);
             return (
-              <div key={evt.id} className={`sc-tstep ${active ? 'is-active' : 'is-done'}`}>
+              <div
+                key={evt.id}
+                className={`sc-tstep ${active ? 'is-active' : 'is-done'}`}
+              >
                 <span className="sc-rail" />
                 <span className="sc-nd">
-                  {!active && <Check size={12} strokeWidth={3} aria-hidden="true" />}
+                  {!active && (
+                    <Check size={12} strokeWidth={3} aria-hidden="true" />
+                  )}
                 </span>
                 <span className="sc-tl">{label}</span>
                 <span className="sc-tt tnum">{timeLabel(evt.createdAt)}</span>
@@ -401,7 +421,9 @@ function ExampleSidePanel() {
           <div key={step.t} className={`sc-tstep is-${step.s}`}>
             <span className="sc-rail" />
             <span className="sc-nd">
-              {step.s === 'done' && <Check size={12} strokeWidth={3} aria-hidden="true" />}
+              {step.s === 'done' && (
+                <Check size={12} strokeWidth={3} aria-hidden="true" />
+              )}
             </span>
             <span className="sc-tl">{step.t}</span>
             <span className="sc-tt tnum">{step.at}</span>

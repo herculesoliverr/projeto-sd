@@ -1,5 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CoreSession, createSession, DESTINATION, ORIGIN, uniqueId } from './core-helpers';
+import {
+  CoreSession,
+  createSession,
+  DESTINATION,
+  ORIGIN,
+  uniqueId,
+} from './core-helpers';
 
 /**
  * T-CORE-31 — Saga + compensação por EXPIRAÇÃO DE LOCK. **REQ 2, T4.**
@@ -54,7 +60,11 @@ const MAX_GROUPS_FOR_FEDERATION = 8;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type FetchResult<T> = { status: number; body: T };
-async function apiB<T = unknown>(method: string, path: string, body?: unknown): Promise<FetchResult<T>> {
+async function apiB<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<FetchResult<T>> {
   const res = await fetch(`${API_B_URL}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -72,7 +82,12 @@ async function apiB<T = unknown>(method: string, path: string, body?: unknown): 
   return { status: res.status, body: parsed as T };
 }
 
-type LocalRide = { id: string; status: string; delegatedFromService: string | null; assignedDriverId: string | null };
+type LocalRide = {
+  id: string;
+  status: string;
+  delegatedFromService: string | null;
+  assignedDriverId: string | null;
+};
 
 async function mockMode(): Promise<string | null> {
   try {
@@ -100,13 +115,20 @@ async function removeDriverB(id: string): Promise<void> {
 
 /** Conta motoristas AVAILABLE na api-b (precondição: ≥1 p/ vencer o re-leilão). -1 se falhar. */
 async function countAvailableDriversB(): Promise<number> {
-  const { status, body } = await apiB<Array<{ availability?: string }>>('GET', '/api/drivers');
+  const { status, body } = await apiB<Array<{ availability?: string }>>(
+    'GET',
+    '/api/drivers',
+  );
   if (status !== 200 || !Array.isArray(body)) return -1;
-  return body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE').length;
+  return body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  ).length;
 }
 
 async function coreGroupCount(session: CoreSession): Promise<number> {
-  const res = await fetch(`${CORE_BASE_URL}/api/v1/groups`, { headers: { 'X-API-Key': session.apiKey } });
+  const res = await fetch(`${CORE_BASE_URL}/api/v1/groups`, {
+    headers: { 'X-API-Key': session.apiKey },
+  });
   if (!res.ok) return -1;
   const groups = (await res.json()) as unknown[];
   return Array.isArray(groups) ? groups.length : -1;
@@ -138,7 +160,10 @@ async function pollLocalRide(
 ): Promise<LocalRide | null> {
   let last: LocalRide | null = null;
   for (let i = 0; i < maxTries; i++) {
-    const { status, body } = await apiB<LocalRide>('GET', `/api/rides/${rideUuid}`);
+    const { status, body } = await apiB<LocalRide>(
+      'GET',
+      `/api/rides/${rideUuid}`,
+    );
     if (status === 200) {
       last = body;
       if (predicate(body.status)) return body;
@@ -148,15 +173,15 @@ async function pollLocalRide(
   return last;
 }
 
-describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — REQ 2/T4', () => {
-  let mode: string | null = null;
-  beforeAll(async () => {
-    mode = await mockMode();
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-31 · saga + compensação por lock expirado — REQ 2/T4',
+  () => {
+    let mode: string | null = null;
+    beforeAll(async () => {
+      mode = await mockMode();
+    });
 
-  it(
-    'mock vence → crasha → lock expira → Core compensa → re-leilão exclui o mock → api-b conclui',
-    async () => {
+    it('mock vence → crasha → lock expira → Core compensa → re-leilão exclui o mock → api-b conclui', async () => {
       if (mode !== 'crash-after-win') {
         console.warn(
           `[T-CORE-31] PULADO: mock-partner mode='${mode}' (esperado 'crash-after-win'). Suba o overlay ` +
@@ -188,7 +213,10 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
         // RE-leilão (ela participa de DOIS leilões com este driver: perde o 1º p/ o mock,
         // deve vencer o 2º). Se perder o 1º consumisse o driver, o re-leilão cancelaria.
         const availB = await countAvailableDriversB();
-        expect(availB, 'api-b sem motorista AVAILABLE → não venceria o re-leilão').toBeGreaterThanOrEqual(1);
+        expect(
+          availB,
+          'api-b sem motorista AVAILABLE → não venceria o re-leilão',
+        ).toBeGreaterThanOrEqual(1);
 
         // 1) Origina; auction curto. O mock (price 20) vence o 1º leilão sobre a api-b (25).
         const created = await session.createRide({
@@ -217,7 +245,9 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
           `1º vencedor=${first.assignedServiceId} (esperado ${FAULTY_GROUP}); o mock precisa vencer ` +
             `e crashar. Verifique MOCK_PRICE < 25.`,
         ).toBe(FAULTY_GROUP);
-        console.warn(`[T-CORE-31] 1º match: vencedor=${first.assignedServiceId} (faltoso, vai crashar)`);
+        console.warn(
+          `[T-CORE-31] 1º match: vencedor=${first.assignedServiceId} (faltoso, vai crashar)`,
+        );
 
         // 3) O mock não dirige → o lock (TTL 60s) EXPIRA → lock_monitor compensa →
         //    re-leilão EXCLUINDO o mock → a api-b vence. (Estado `compensating` é
@@ -228,7 +258,8 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
         const recovered = await pollCore(
           session,
           rideUuid,
-          (s, asg) => (asg === RECOVERY_WINNER && s === 'match') || s === 'cancelled',
+          (s, asg) =>
+            (asg === RECOVERY_WINNER && s === 'match') || s === 'cancelled',
           80, // 80 × 1000ms = 80s (lock expira ~60s + re-leilão)
           1000,
         );
@@ -238,7 +269,9 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
             `(estado=${recovered.state}). 'cancelled' indicaria re-leilão sem proponente válido.`,
         ).toBe(RECOVERY_WINNER);
         expect(recovered.state).toBe('match');
-        console.warn(`[T-CORE-31] compensado: re-vencedor=${recovered.assignedServiceId} (estado=${recovered.state})`);
+        console.warn(
+          `[T-CORE-31] compensado: re-vencedor=${recovered.assignedServiceId} (estado=${recovered.state})`,
+        );
 
         // Folga do lock antes de dirigir a saga (review H3): o lock da api-b é re-adquirido
         // no /assigned com TTL 60s. Medimos a folga e avisamos se estiver apertada (FED-1:
@@ -248,24 +281,43 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
           ? Date.parse(`${afterRec.body.lockExpiresAt}Z`) - Date.now()
           : null;
         if (slackMs !== null && Number.isFinite(slackMs)) {
-          console.warn(`[T-CORE-31] folga do lock p/ dirigir a saga: ${Math.round(slackMs / 1000)}s`);
+          console.warn(
+            `[T-CORE-31] folga do lock p/ dirigir a saga: ${Math.round(slackMs / 1000)}s`,
+          );
           if (slackMs < 15000)
-            console.warn('[T-CORE-31] ATENÇÃO: folga de lock baixa (<15s) — saga-driving pode estourar a janela.');
+            console.warn(
+              '[T-CORE-31] ATENÇÃO: folga de lock baixa (<15s) — saga-driving pode estourar a janela.',
+            );
         }
 
         // 4) Dirige a saga da api-b (id local === rideUuid), DENTRO da janela do lock.
-        const localMatched = await pollLocalRide(rideUuid, (s) => s === 'MATCHED' || s === 'CONFIRMED');
-        expect(localMatched, 'api-b não criou a corrida local delegada-de-entrada').not.toBeNull();
+        const localMatched = await pollLocalRide(
+          rideUuid,
+          (s) => s === 'MATCHED' || s === 'CONFIRMED',
+        );
+        expect(
+          localMatched,
+          'api-b não criou a corrida local delegada-de-entrada',
+        ).not.toBeNull();
         expect(localMatched!.id).toBe(rideUuid);
         expect(localMatched!.assignedDriverId).toBeTruthy();
 
         for (const step of ['confirm', 'start', 'complete'] as const) {
-          const r = await apiB<LocalRide>('POST', `/api/rides/${rideUuid}/${step}`);
+          const r = await apiB<LocalRide>(
+            'POST',
+            `/api/rides/${rideUuid}/${step}`,
+          );
           expect([200, 201]).toContain(r.status);
         }
 
         // 5) O Core chega a `complete` com a api-b como vencedora final.
-        const finalState = await pollCore(session, rideUuid, (s) => s === 'complete', 20, 500);
+        const finalState = await pollCore(
+          session,
+          rideUuid,
+          (s) => s === 'complete',
+          20,
+          500,
+        );
         expect(finalState.state).toBe('complete');
         expect(finalState.assignedServiceId).toBe(RECOVERY_WINNER);
 
@@ -278,13 +330,17 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
 
         // Ordenação causal: logicalTimestamp NÃO-decrescente (Lamport entre serviços).
         const tss = events.map((e) => Number(e.logicalTimestamp));
-        for (let i = 1; i < tss.length; i++) expect(tss[i]).toBeGreaterThanOrEqual(tss[i - 1]);
+        for (let i = 1; i < tss.length; i++)
+          expect(tss[i]).toBeGreaterThanOrEqual(tss[i - 1]);
 
         // lock_expired do grupo FALTOSO (mock) — a falha que dispara a compensação.
         const lockExpired = events.find(
           (e) => e.eventType === 'lock_expired' && e.serviceId === FAULTY_GROUP,
         );
-        expect(lockExpired, '/audit sem lock_expired do grupo faltoso').toBeTruthy();
+        expect(
+          lockExpired,
+          '/audit sem lock_expired do grupo faltoso',
+        ).toBeTruthy();
 
         // EXATAMENTE 1 lock_expired (review M4): só o do mock. >1 indicaria que a saga
         // correu contra a janela do lock (re-re-compensação) — mascararia flaky.
@@ -299,7 +355,8 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
         // leilão) e NÃO de novo — foi excluído do re-leilão (`excluded_groups` do Core).
         // Se não fosse excluído, com price 20 < 25 venceria o re-leilão também.
         const mockAcquires = events.filter(
-          (e) => e.eventType === 'lock_acquired' && e.serviceId === FAULTY_GROUP,
+          (e) =>
+            e.eventType === 'lock_acquired' && e.serviceId === FAULTY_GROUP,
         );
         expect(
           mockAcquires.length,
@@ -307,7 +364,9 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
         ).toBe(1);
         const mockAcquired = mockAcquires[0];
         // happened-before: aquisição do mock precede a expiração dele.
-        expect(Number(mockAcquired.logicalTimestamp)).toBeLessThan(Number(lockExpired!.logicalTimestamp));
+        expect(Number(mockAcquired.logicalTimestamp)).toBeLessThan(
+          Number(lockExpired!.logicalTimestamp),
+        );
 
         // ELO CAUSAL (review H1): há um RE-leilão (`auction_closed`) APÓS o `lock_expired`
         // → é o que distingue "compensação por lock" de "leilão comum que a api-b venceu".
@@ -324,13 +383,17 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
         // lock_expired → re-auction_closed → api-b lock_acquired → saga).
         const bEvents = events.filter((e) => e.serviceId === RECOVERY_WINNER);
         expect(bEvents.length).toBeGreaterThanOrEqual(1);
-        const bFirstTs = Math.min(...bEvents.map((e) => Number(e.logicalTimestamp)));
+        const bFirstTs = Math.min(
+          ...bEvents.map((e) => Number(e.logicalTimestamp)),
+        );
         expect(
           bFirstTs,
           'os eventos da api-b deveriam vir DEPOIS do re-leilão (causalidade da compensação)',
         ).toBeGreaterThan(Math.min(...reAuctionClosed));
         // >=3 transições de estado da api-b (confirm/in_transit/complete).
-        const bTransitions = bEvents.filter((e) => e.eventType === 'state_transition');
+        const bTransitions = bEvents.filter(
+          (e) => e.eventType === 'state_transition',
+        );
         expect(bTransitions.length).toBeGreaterThanOrEqual(3);
 
         console.warn(
@@ -340,7 +403,6 @@ describe.skipIf(!RUN)('T-CORE-31 · saga + compensação por lock expirado — R
       } finally {
         await removeDriverB(driverId);
       }
-    },
-    150000, // 1º leilão + expiração do lock (~60s) + re-leilão + saga + folga (review M3).
-  );
-});
+    }, 150000); // 1º leilão + expiração do lock (~60s) + re-leilão + saga + folga (review M3).
+  },
+);

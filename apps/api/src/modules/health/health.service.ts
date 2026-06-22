@@ -14,29 +14,46 @@ export class HealthService {
     private readonly metrics: MetricsService,
   ) {}
 
-  async getHealth(): Promise<HealthResponse> {
-    const availableDrivers = await this.drivers.countAvailableDrivers();
-    const pendingRideQueueSize = await this.rides.countPendingRides();
-    const [inboundQueueSize, outboundQueueSize] = await Promise.all([
-      this.safeQueueCount(() => this.queues.countInboundJobs()),
-      this.safeQueueCount(() => this.queues.countOutboundJobs()),
-    ]);
+  async getHealth(): Promise<{ response: HealthResponse; statusCode: number }> {
+    try {
+      const availableDrivers = await this.drivers.countAvailableDrivers();
+      const pendingRideQueueSize = await this.rides.countPendingRides();
+      const [inboundQueueSize, outboundQueueSize] = await Promise.all([
+        this.safeQueueCount(() => this.queues.countInboundJobs()),
+        this.safeQueueCount(() => this.queues.countOutboundJobs()),
+      ]);
 
-    const status =
-      availableDrivers === 0 || pendingRideQueueSize >= 50
-        ? ServiceHealthStatus.DEGRADED
-        : ServiceHealthStatus.UP;
-    this.metrics.setServiceAvailability(status === ServiceHealthStatus.UP);
-    this.metrics.setQueueSizes(inboundQueueSize, outboundQueueSize);
+      const status =
+        availableDrivers === 0 || pendingRideQueueSize >= 50
+          ? ServiceHealthStatus.DEGRADED
+          : ServiceHealthStatus.UP;
+      this.metrics.setServiceAvailability(status === ServiceHealthStatus.UP);
+      this.metrics.setQueueSizes(inboundQueueSize, outboundQueueSize);
 
-    return {
-      status,
-      availableDrivers,
-      inboundQueueSize,
-      outboundQueueSize,
-      pendingRideQueueSize,
-      recentAverageLatencyMs: this.metrics.getRecentAverageLatencyMs(),
-    };
+      return {
+        statusCode: 200,
+        response: {
+          status,
+          availableDrivers,
+          inboundQueueSize,
+          outboundQueueSize,
+          pendingRideQueueSize,
+          recentAverageLatencyMs: this.metrics.getRecentAverageLatencyMs(),
+        },
+      };
+    } catch {
+      return {
+        statusCode: 503,
+        response: {
+          status: ServiceHealthStatus.DOWN,
+          availableDrivers: 0,
+          inboundQueueSize: -1,
+          outboundQueueSize: -1,
+          pendingRideQueueSize: 0,
+          recentAverageLatencyMs: 0,
+        },
+      };
+    }
   }
 
   private async safeQueueCount(count: () => Promise<number>) {

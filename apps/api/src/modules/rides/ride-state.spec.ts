@@ -45,9 +45,9 @@ describe('ride state machine', () => {
   });
 
   it('does not allow cancellation from DELEGATED_OUT (needs Core compensation)', () => {
-    expect(canTransitionRide(RideStatus.DELEGATED_OUT, RideStatus.CANCELLED)).toBe(
-      false,
-    );
+    expect(
+      canTransitionRide(RideStatus.DELEGATED_OUT, RideStatus.CANCELLED),
+    ).toBe(false);
     expect(() =>
       assertRideTransition(RideStatus.DELEGATED_OUT, RideStatus.CANCELLED),
     ).toThrow(DomainError);
@@ -64,12 +64,18 @@ describe('ride state machine', () => {
   });
 
   it('allows DELEGATED_OUT to compensate back to REQUESTED or fail', () => {
-    expect(canTransitionRide(RideStatus.DELEGATED_OUT, RideStatus.REQUESTED)).toBe(true);
-    expect(canTransitionRide(RideStatus.DELEGATED_OUT, RideStatus.FAILED)).toBe(true);
+    expect(
+      canTransitionRide(RideStatus.DELEGATED_OUT, RideStatus.REQUESTED),
+    ).toBe(true);
+    expect(canTransitionRide(RideStatus.DELEGATED_OUT, RideStatus.FAILED)).toBe(
+      true,
+    );
   });
 
   it('allows a FAILED ride to be re-queued (REQUESTED)', () => {
-    expect(canTransitionRide(RideStatus.FAILED, RideStatus.REQUESTED)).toBe(true);
+    expect(canTransitionRide(RideStatus.FAILED, RideStatus.REQUESTED)).toBe(
+      true,
+    );
   });
 
   it('treats only COMPLETED/CANCELLED/FAILED as terminal', () => {

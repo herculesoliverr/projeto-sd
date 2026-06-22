@@ -9,7 +9,7 @@ pnpm install
 cp .env.example .env
 cp .env apps/api/.env
 docker compose -f infra/compose/docker-compose.yml up -d postgres redis
-pnpm --filter @ridefleet/api db:push
+pnpm --filter @ridefleet/api db:deploy
 pnpm dev
 ```
 
@@ -159,7 +159,7 @@ pnpm test
 pnpm --filter @ridefleet/api test:contract
 pnpm typecheck
 pnpm --filter @ridefleet/api db:generate
-pnpm --filter @ridefleet/api db:push
+pnpm --filter @ridefleet/api db:deploy
 ```
 
 Prisma commands run from `apps/api`, so keep `apps/api/.env` in sync with the root `.env` when changing database settings.
@@ -198,6 +198,7 @@ curl http://localhost:8080/api/v1/health          # → {"status":"ok","version"
 Serviços/portas do Core no host: `core:8080`, `rabbitmq:5672/15672/15692`, `prometheus:9090`, `grafana:3000` (admin/`ridefleet`). O Postgres do Core **não** publica porta no host. Swagger em `http://localhost:8080/docs`; RabbitMQ UI em `http://localhost:15672` (ridefleet/ridefleet). Rodar a suíte interna do Core: `docker compose -f infra/docker-compose.test.yml up --build --abort-on-container-exit` (pytest, SQLite em memória).
 
 **Armadilhas (2026-06-17):**
+
 - **Porta 8080 já alocada:** se um stack antigo do nosso cliente estiver no ar (`compose-api-lb-1` etc.), ele segura `:8080`. Parar antes: `docker stop compose-api-lb-1 compose-api-1-1 compose-api-2-1`.
 - **`core` sobe sem rede:** se o 1º `up` falhar no bind da porta, o container `core` pode ficar criado **sem rede** (crash-loop com `name resolution` no `db`). Corrigir com `docker compose -f infra/docker-compose.core.yml up -d --force-recreate core`.
 
@@ -209,12 +210,13 @@ pnpm --filter @ridefleet/api test:integration
 
 Com o Core no ar, roda `test/integration/**/*.int-spec.ts`. Sem o Core, o `global-setup` marca `CORE_UP=0` e as suítes se **auto-pulam** (verde). Override do alvo: `CORE_BASE_URL=http://host:8080`.
 
-**Rodar SÓ um arquivo** (ex.: um teste de federação) — usar pattern nu, **não** `-- <path>** (este não filtra o vitest):
+**Rodar SÓ um arquivo** (ex.: um teste de federação) — usar pattern nu, **não** `-- <path>\*\* (este não filtra o vitest):
+
 ```bash
 pnpm --filter @ridefleet/api exec vitest run --config vitest.integration.config.ts fed-inbound-21
 ```
 
-> ⚠️ **Higiene do Core (importante).** As suítes de **contrato** (`contract-*.int-spec.ts`) registram grupos com `uniqueGroupId` → cada `test:integration` completo adiciona ~40 grupos ao Core. O leilão faz *scatter* paralelo a TODOS os grupos registrados e **satura já com ~42 grupos** (propostas dão timeout, leilão fecha `no_proposals`). Portanto: os testes de **federação** (`fed-*.int-spec.ts`) exigem **Core enxuto** — recriá-lo pelo ciclo de vida dele **antes** (`cd ../ridefleet-core && docker compose -f infra/docker-compose.core.yml down -v && up -d`, depois re-subir o overlay) e rodar **só o arquivo alvo**. Nunca mutar o DB do Core (ele é imutável; só se recria pelo ciclo de vida). No CI o Core é fresh por execução, então o problema não ocorre lá.
+> ⚠️ **Higiene do Core (importante).** As suítes de **contrato** (`contract-*.int-spec.ts`) registram grupos com `uniqueGroupId` → cada `test:integration` completo adiciona ~40 grupos ao Core. O leilão faz _scatter_ paralelo a TODOS os grupos registrados e **satura já com ~42 grupos** (propostas dão timeout, leilão fecha `no_proposals`). Portanto: os testes de **federação** (`fed-*.int-spec.ts`) exigem **Core enxuto** — recriá-lo pelo ciclo de vida dele **antes** (`cd ../ridefleet-core && docker compose -f infra/docker-compose.core.yml down -v && up -d`, depois re-subir o overlay) e rodar **só o arquivo alvo**. Nunca mutar o DB do Core (ele é imutável; só se recria pelo ciclo de vida). No CI o Core é fresh por execução, então o problema não ocorre lá.
 
 ### 3. Federação local: 2ª instância (group-17b) + mock-partner
 
@@ -230,7 +232,7 @@ MOCK_MODE=accept   docker compose -f infra/compose/docker-compose.integration.ym
 
 Debug a partir do host: `api-b` em `http://localhost:3100`, `mock-partner` em `http://localhost:8090/health`. Verificar que registraram: `GET /api/v1/groups` (com `X-API-Key`) deve listar `group-17b` e `mock-partner`.
 
-> O overlay e o `docker-compose.yml` base compartilham o nome de projeto `compose`; ao subir o overlay aparece um aviso de *orphan containers* (containers da base). É cosmético — ou use `-p ridefleet-it` para isolar.
+> O overlay e o `docker-compose.yml` base compartilham o nome de projeto `compose`; ao subir o overlay aparece um aviso de _orphan containers_ (containers da base). É cosmético — ou use `-p ridefleet-it` para isolar.
 
 ### 4. Teardown
 
@@ -246,7 +248,20 @@ Workflow `.github/workflows/integration.yml` (gatilhos: `workflow_dispatch` + `s
 O script: builda `ridefleet-api-fixed:int`, sobe Core+overlay, e p/ CADA `*.int-spec.ts` recria o Core fresh + flush do backlog BullMQ (`redis-cli FLUSHALL`) + reconfigura o mock no modo do teste (mapa arquivo→modo: a maioria `pass`; `fed-compensation-31`=crash-after-win; `fed-auction-timeout-32`=slow) + roda só aquele arquivo + coleta `/metrics` do Core. Ao fim: logs do overlay + teardown. `fed-auction-22` fica de FORA (precisa de 6 combinações com `MOCK_PRICE/ETA/GROUP_ID` distintos → roda manualmente).
 
 **Pré-requisitos p/ ficar verde no Actions real:**
-1. Secret `CORE_REPO_TOKEN` — PAT com leitura no repo do Core (`Matt1211/ridefleet-core-sin142`; owner distinto → o `GITHUB_TOKEN` não alcança).
+
+1. Secret `CORE_REPO_TOKEN` — PAT com leitura no repo do Core (`Matt1211/ridefleet-core-sin142`; owner distinto → o `GITHUB_TOKEN` não alcança). Criar em: **Settings → Secrets and variables → Actions → New repository secret** com o nome `CORE_REPO_TOKEN`.
 2. A imagem `ridefleet-api-fixed:int` precisa conter os **gap-fixes (GAP-1/2/3/4)**. Enquanto os PRs de GAP não entrarem na `main`, o `docker build` da branch NÃO os inclui → os testes de federação que dependem deles (ex.: 20/21 dependem de GAP-1/2/3) falhariam. Depois do merge dos GAPs, o build da `main` já os traz. (Ver §10.2 da spec.)
+
+**Executar `fed-auction-22` manualmente** (6 combinações com `MOCK_PRICE`/`ETA`/`GROUP_ID` distintos — fora do CI automático):
+
+```bash
+pnpm --filter @ridefleet/api test:integration -- fed-auction-22
+```
+
+Ou via vitest diretamente (requer Core + overlay no ar):
+
+```bash
+pnpm --filter @ridefleet/api exec vitest run --config vitest.integration.config.ts fed-auction-22
+```
 
 Artefatos publicados: `core-metrics-<arquivo>.txt` (counters do Core por teste) + `overlay-logs.txt`. As cadeias de `/audit` aparecem no output dos próprios testes (capturado no log do job).

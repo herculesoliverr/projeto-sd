@@ -1,5 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CoreSession, createSession, DESTINATION, ORIGIN, uniqueId } from './core-helpers';
+import {
+  CoreSession,
+  createSession,
+  DESTINATION,
+  ORIGIN,
+  uniqueId,
+} from './core-helpers';
 
 /**
  * T-CORE-34 — Relógio de Lamport / **log causal ENTRE SERVIÇOS** via `/audit` (REQ 5).
@@ -66,7 +72,11 @@ const MAX_GROUPS_FOR_FEDERATION = 8;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type FetchResult<T> = { status: number; body: T };
-async function apiB<T = unknown>(method: string, path: string, body?: unknown): Promise<FetchResult<T>> {
+async function apiB<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<FetchResult<T>> {
   const res = await fetch(`${API_B_URL}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -84,7 +94,12 @@ async function apiB<T = unknown>(method: string, path: string, body?: unknown): 
   return { status: res.status, body: parsed as T };
 }
 
-type LocalRide = { id: string; status: string; delegatedFromService: string | null; assignedDriverId: string | null };
+type LocalRide = {
+  id: string;
+  status: string;
+  delegatedFromService: string | null;
+  assignedDriverId: string | null;
+};
 
 /** Lê o `mode` reportado pelo mock-partner (precondição: deve ser 'pass'). */
 async function mockMode(): Promise<string | null> {
@@ -114,13 +129,20 @@ async function removeDriverB(id: string): Promise<void> {
 
 /** Conta motoristas AVAILABLE na api-b (precondição: ≥1 p/ a api-b vencer o leilão). -1 se falhar. */
 async function countAvailableDriversB(): Promise<number> {
-  const { status, body } = await apiB<Array<{ availability?: string }>>('GET', '/api/drivers');
+  const { status, body } = await apiB<Array<{ availability?: string }>>(
+    'GET',
+    '/api/drivers',
+  );
   if (status !== 200 || !Array.isArray(body)) return -1;
-  return body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE').length;
+  return body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  ).length;
 }
 
 async function coreGroupCount(session: CoreSession): Promise<number> {
-  const res = await fetch(`${CORE_BASE_URL}/api/v1/groups`, { headers: { 'X-API-Key': session.apiKey } });
+  const res = await fetch(`${CORE_BASE_URL}/api/v1/groups`, {
+    headers: { 'X-API-Key': session.apiKey },
+  });
   if (!res.ok) return -1;
   const groups = (await res.json()) as unknown[];
   return Array.isArray(groups) ? groups.length : -1;
@@ -151,7 +173,10 @@ async function pollLocalRide(
 ): Promise<LocalRide | null> {
   let last: LocalRide | null = null;
   for (let i = 0; i < maxTries; i++) {
-    const { status, body } = await apiB<LocalRide>('GET', `/api/rides/${rideUuid}`);
+    const { status, body } = await apiB<LocalRide>(
+      'GET',
+      `/api/rides/${rideUuid}`,
+    );
     if (status === 200) {
       last = body;
       if (predicate(body.status)) return body;
@@ -161,15 +186,15 @@ async function pollLocalRide(
   return last;
 }
 
-describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /audit (REQ 5)', () => {
-  let mode: string | null = null;
-  beforeAll(async () => {
-    mode = await mockMode();
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-34 · Lamport / log causal entre serviços via /audit (REQ 5)',
+  () => {
+    let mode: string | null = null;
+    beforeAll(async () => {
+      mode = await mockMode();
+    });
 
-  it(
-    'reconstrói o happened-before via /audit: regra Lamport max+1 entre serviços + comparação com a timeline local do vencedor',
-    async (ctx) => {
+    it('reconstrói o happened-before via /audit: regra Lamport max+1 entre serviços + comparação com a timeline local do vencedor', async (ctx) => {
       // Preconditions de ambiente → SKIP VISÍVEL (amarelo), não `return` verde. Este é O
       // gate de REQ 5: um skip silencioso disfarçado de PASS esconderia o gate descoberto
       // em CI (review adversarial M3). `ctx.skip()` marca o teste como SKIPPED, distinto de
@@ -206,7 +231,10 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
       try {
         // Precondição: a api-b PRECISA de ≥1 motorista AVAILABLE para propor e vencer.
         const availB = await countAvailableDriversB();
-        expect(availB, 'api-b sem motorista AVAILABLE → não venceria o leilão').toBeGreaterThanOrEqual(1);
+        expect(
+          availB,
+          'api-b sem motorista AVAILABLE → não venceria o leilão',
+        ).toBeGreaterThanOrEqual(1);
 
         // ── 1) Origina a corrida. O originador TICA o relógio local e ENVIA esse valor;
         //       o Core ECOA o relógio que atribuiu (regra de recebimento no lado do Core).
@@ -227,9 +255,10 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
         // recebimento do Core (recorded > sent). NÃO asserimos o valor literal (=1): isso
         // acoplaria o teste à contagem interna do harness, não ao Core (review adversarial H2).
         const sentTs = session.lamport.value;
-        expect(sentTs, 'originador deveria ter ticado seu relógio local ao emitir a corrida').toBeGreaterThanOrEqual(
-          1,
-        );
+        expect(
+          sentTs,
+          'originador deveria ter ticado seu relógio local ao emitir a corrida',
+        ).toBeGreaterThanOrEqual(1);
         // O relógio que o Core ATRIBUIU e ecoou na resposta do POST /rides.
         const coreEcho = Number(created.body.logicalTimestamp);
 
@@ -239,7 +268,10 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
           rideUuid,
           (s) => s === 'match' || s === 'cancelled' || s === 'compensating',
         );
-        expect(matched.state, `esperava 'match'; obtido '${matched.state}'`).toBe('match');
+        expect(
+          matched.state,
+          `esperava 'match'; obtido '${matched.state}'`,
+        ).toBe('match');
         expect(matched.assignedServiceId).toBe(WINNER_GROUP_ID);
 
         const { body: proposals } = await session.getProposals(rideUuid);
@@ -247,18 +279,33 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
         expect(proposals.winner).toBe(WINNER_GROUP_ID);
 
         // ── 3) Dirige a saga na api-b (id local === rideUuid), RÁPIDO (janela do lock 60s).
-        const localMatched = await pollLocalRide(rideUuid, (s) => s === 'MATCHED' || s === 'CONFIRMED');
-        expect(localMatched, 'api-b não criou a corrida local delegada-de-entrada').not.toBeNull();
+        const localMatched = await pollLocalRide(
+          rideUuid,
+          (s) => s === 'MATCHED' || s === 'CONFIRMED',
+        );
+        expect(
+          localMatched,
+          'api-b não criou a corrida local delegada-de-entrada',
+        ).not.toBeNull();
         expect(localMatched!.id).toBe(rideUuid);
         expect(localMatched!.delegatedFromService).toBe(ORIGIN_GROUP_ID);
         expect(localMatched!.assignedDriverId).toBeTruthy();
 
         for (const step of ['confirm', 'start', 'complete'] as const) {
-          const r = await apiB<LocalRide>('POST', `/api/rides/${rideUuid}/${step}`);
+          const r = await apiB<LocalRide>(
+            'POST',
+            `/api/rides/${rideUuid}/${step}`,
+          );
           expect([200, 201]).toContain(r.status);
         }
 
-        const finalState = await pollCoreState(session, rideUuid, (s) => s === 'complete', 20, 400);
+        const finalState = await pollCoreState(
+          session,
+          rideUuid,
+          (s) => s === 'complete',
+          20,
+          400,
+        );
         expect(finalState.state).toBe('complete');
         expect(finalState.assignedServiceId).toBe(WINNER_GROUP_ID);
 
@@ -269,21 +316,35 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
         expect(Array.isArray(audit.events)).toBe(true);
         const events = audit.events;
         // ride_created + auction_closed + lock_acquired×2 + state_transition×3 = ≥6.
-        expect(events.length, `/audit raso (${events.length} eventos)`).toBeGreaterThanOrEqual(6);
+        expect(
+          events.length,
+          `/audit raso (${events.length} eventos)`,
+        ).toBeGreaterThanOrEqual(6);
 
         // (A) A cadeia causal cruza TRÊS serviços: originador → core (mediador) → vencedor.
         //     (Mais profundo que 21, que só verifica originador+vencedor.)
         const services = new Set(events.map((e) => e.serviceId));
-        expect(services.has(ORIGIN_GROUP_ID), 'falta o serviceId do originador no /audit').toBe(true);
-        expect(services.has(CORE_SERVICE_ID), "falta o serviceId 'core' (mediador) no /audit").toBe(true);
-        expect(services.has(WINNER_GROUP_ID), 'falta o serviceId do vencedor no /audit').toBe(true);
+        expect(
+          services.has(ORIGIN_GROUP_ID),
+          'falta o serviceId do originador no /audit',
+        ).toBe(true);
+        expect(
+          services.has(CORE_SERVICE_ID),
+          "falta o serviceId 'core' (mediador) no /audit",
+        ).toBe(true);
+        expect(
+          services.has(WINNER_GROUP_ID),
+          'falta o serviceId do vencedor no /audit',
+        ).toBe(true);
 
         // (A2) UM ÚNICO epoch de lock (happy path): sem `lock_expired`. Se a saga tivesse
         //      estourado a janela do lock e re-compensado (2º epoch), `clientLogicalTimestamp`
         //      reiniciaria contra um novo lock e a comparação Lamport (G/H) se corromperia em
         //      silêncio. Esta guarda garante que a reconstrução causal abaixo é sobre um único
         //      epoch limpo (review adversarial M2; espelha o `=== 1 lock_expired` do T-CORE-31).
-        const lockExpired = events.filter((e) => e.eventType === 'lock_expired');
+        const lockExpired = events.filter(
+          (e) => e.eventType === 'lock_expired',
+        );
         expect(
           lockExpired.length,
           `esperava 0 lock_expired no happy path; ${lockExpired.length} indica que a saga correu contra a janela do lock (2º epoch) → reconstrução Lamport não-confiável`,
@@ -292,7 +353,10 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
         // (B) Monotonicidade global de Lamport (NÃO-decrescente) — baseline robusto (como 21).
         const tss = events.map((e) => Number(e.logicalTimestamp));
         for (let i = 1; i < tss.length; i++) {
-          expect(tss[i], `logicalTimestamp decresceu em [${i}]: ${tss}`).toBeGreaterThanOrEqual(tss[i - 1]);
+          expect(
+            tss[i],
+            `logicalTimestamp decresceu em [${i}]: ${tss}`,
+          ).toBeGreaterThanOrEqual(tss[i - 1]);
         }
 
         // (C) PROGRAM ORDER por serviço é ESTRITAMENTE crescente (cada evento local tica o
@@ -305,9 +369,10 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
         }
         for (const [svc, seq] of byService) {
           for (let i = 1; i < seq.length; i++) {
-            expect(seq[i], `program order de '${svc}' não é estritamente crescente: [${seq}]`).toBeGreaterThan(
-              seq[i - 1],
-            );
+            expect(
+              seq[i],
+              `program order de '${svc}' não é estritamente crescente: [${seq}]`,
+            ).toBeGreaterThan(seq[i - 1]);
           }
         }
 
@@ -319,32 +384,52 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
         //     é estritamente crescente em 3/3 runs — nunca há empate entre eventos distintos),
         //     então eventos causalmente ordenados nunca compartilham timestamp (review M1).
         const rideCreated = events.find(
-          (e) => e.eventType === 'ride_created' && e.serviceId === ORIGIN_GROUP_ID,
+          (e) =>
+            e.eventType === 'ride_created' && e.serviceId === ORIGIN_GROUP_ID,
         );
         const auctionClosed = events.find(
-          (e) => e.eventType === 'auction_closed' && e.serviceId === CORE_SERVICE_ID,
+          (e) =>
+            e.eventType === 'auction_closed' && e.serviceId === CORE_SERVICE_ID,
         );
-        expect(rideCreated, '/audit sem ride_created do originador').toBeTruthy();
-        expect(auctionClosed, '/audit sem auction_closed do core (mediador)').toBeTruthy();
-        const winnerEvents = events.filter((e) => e.serviceId === WINNER_GROUP_ID);
+        expect(
+          rideCreated,
+          '/audit sem ride_created do originador',
+        ).toBeTruthy();
+        expect(
+          auctionClosed,
+          '/audit sem auction_closed do core (mediador)',
+        ).toBeTruthy();
+        const winnerEvents = events.filter(
+          (e) => e.serviceId === WINNER_GROUP_ID,
+        );
         expect(winnerEvents.length).toBeGreaterThanOrEqual(1);
-        const firstWinnerTs = Math.min(...winnerEvents.map((e) => Number(e.logicalTimestamp)));
+        const firstWinnerTs = Math.min(
+          ...winnerEvents.map((e) => Number(e.logicalTimestamp)),
+        );
         const createdTs = Number(rideCreated!.logicalTimestamp);
         const auctionTs = Number(auctionClosed!.logicalTimestamp);
-        expect(createdTs, 'ride_created deveria preceder causalmente auction_closed').toBeLessThan(auctionTs);
-        expect(auctionTs, 'auction_closed deveria preceder causalmente o 1º evento do vencedor').toBeLessThan(
-          firstWinnerTs,
-        );
+        expect(
+          createdTs,
+          'ride_created deveria preceder causalmente auction_closed',
+        ).toBeLessThan(auctionTs);
+        expect(
+          auctionTs,
+          'auction_closed deveria preceder causalmente o 1º evento do vencedor',
+        ).toBeLessThan(firstWinnerTs);
 
         // (E) Regra de Lamport `max+1` no handoff ORIGINADOR → Core: o originador enviou
         //     `sentTs`; o Core registrou `ride_created` com relógio ESTRITAMENTE MAIOR
         //     (recebimento: relógio = max(local, recebido)+1 > recebido). Robusto (run B:
         //     23 > 1 mesmo com o relógio do Core já adiantado). + consistência da superfície:
         //     o /audit registra o MESMO relógio que o `POST /rides` ecoou.
-        expect(createdTs, `Lamport recv (origem→core): recorded ${createdTs} deveria > sent ${sentTs}`).toBeGreaterThan(
-          sentTs,
-        );
-        expect(createdTs, 'o /audit deveria registrar o mesmo relógio que o POST /rides ecoou').toBe(coreEcho);
+        expect(
+          createdTs,
+          `Lamport recv (origem→core): recorded ${createdTs} deveria > sent ${sentTs}`,
+        ).toBeGreaterThan(sentTs);
+        expect(
+          createdTs,
+          'o /audit deveria registrar o mesmo relógio que o POST /rides ecoou',
+        ).toBe(coreEcho);
         // (nota: o handoff do LEILÃO core→vencedor — `auction_closed` < 1º evento do vencedor —
         //  já é coberto pela aresta (D) acima; firsthand o incremento é exatamente +1.)
 
@@ -361,7 +446,9 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
         //     corridas (lock_monitor a cada 5s, outros leilões) e legitimamente registrar
         //     > clientSent+1 — exatamente como no handoff origem→Core (E), onde registrou 23 p/
         //     um sent=1. Por isso o "+1 exato" é OBSERVAÇÃO não-fatal, não asserção (review H1).
-        const transitions = winnerEvents.filter((e) => e.eventType === 'state_transition');
+        const transitions = winnerEvents.filter(
+          (e) => e.eventType === 'state_transition',
+        );
         // EXATAMENTE 3 (confirm/in_transit/complete), não ≥3: um 4º indicaria 2º epoch de lock
         // (já barrado por A2), onde a comparação se corromperia (review M2).
         expect(
@@ -369,18 +456,22 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
           `esperava EXATAMENTE 3 state_transition do vencedor; ${transitions.length} sugere 2º epoch de lock`,
         ).toBe(3);
         // A ordem SEMÂNTICA da saga registrada pelo Core casa com a ordem causal de Lamport.
-        const toStates = transitions.map((t) => String((t.payload as { toState?: unknown } | null)?.toState));
-        expect(toStates, `ordem da saga inesperada no /audit: [${toStates}]`).toEqual([
-          'confirm',
-          'in_transit',
-          'complete',
-        ]);
+        const toStates = transitions.map((t) =>
+          String((t.payload as { toState?: unknown } | null)?.toState),
+        );
+        expect(
+          toStates,
+          `ordem da saga inesperada no /audit: [${toStates}]`,
+        ).toEqual(['confirm', 'in_transit', 'complete']);
 
         const clientSeq: number[] = [];
         const recordedSeq: number[] = [];
         let exactPlusOne = 0;
         for (const t of transitions) {
-          const clientTs = Number((t.payload as { clientLogicalTimestamp?: unknown } | null)?.clientLogicalTimestamp);
+          const clientTs = Number(
+            (t.payload as { clientLogicalTimestamp?: unknown } | null)
+              ?.clientLogicalTimestamp,
+          );
           const recordedTs = Number(t.logicalTimestamp);
           expect(
             Number.isFinite(clientTs),
@@ -401,9 +492,10 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
         //     estritamente crescente — o relógio local do vencedor avança monotonicamente
         //     ao longo da sua saga — e o Core preserva essa ordem no que registrou.
         for (let i = 1; i < clientSeq.length; i++) {
-          expect(clientSeq[i], `timeline local do vencedor não-monotônica: [${clientSeq}]`).toBeGreaterThan(
-            clientSeq[i - 1],
-          );
+          expect(
+            clientSeq[i],
+            `timeline local do vencedor não-monotônica: [${clientSeq}]`,
+          ).toBeGreaterThan(clientSeq[i - 1]);
         }
         for (let i = 1; i < recordedSeq.length; i++) {
           expect(recordedSeq[i]).toBeGreaterThan(recordedSeq[i - 1]);
@@ -432,7 +524,6 @@ describe.skipIf(!RUN)('T-CORE-34 · Lamport / log causal entre serviços via /au
       } finally {
         await removeDriverB(driverId);
       }
-    },
-    60000,
-  );
-});
+    }, 60000);
+  },
+);

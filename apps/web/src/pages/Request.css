@@ -454,6 +454,29 @@
   font-weight: 500;
 }
 
+/* ---- Estimativa de preço (C-BE-08) ---- */
+.request__price-estimate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--success, #22c55e) 8%, var(--surface));
+  border: 1px solid
+    color-mix(in srgb, var(--success, #22c55e) 28%, var(--border));
+  font-size: 14px;
+  color: var(--ink);
+  animation: request-route-in 220ms var(--ease);
+}
+.request__price-estimate strong {
+  font-weight: 700;
+  font-size: 15px;
+}
+.request__price-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* ---- Campos de passageiro ---- */
 .request__field {
   display: grid;

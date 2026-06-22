@@ -10,9 +10,14 @@ type BadgeProps = {
 };
 
 export function Badge({ children, color, dot = false, className }: BadgeProps) {
-  const style = color ? ({ '--badge-color': color } as CSSProperties) : undefined;
+  const style = color
+    ? ({ '--badge-color': color } as CSSProperties)
+    : undefined;
   return (
-    <span className={['ui-badge', className ?? ''].filter(Boolean).join(' ')} style={style}>
+    <span
+      className={['ui-badge', className ?? ''].filter(Boolean).join(' ')}
+      style={style}
+    >
       {dot ? <span className="ui-badge__dot" aria-hidden="true" /> : null}
       {children}
     </span>

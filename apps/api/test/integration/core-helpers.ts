@@ -5,7 +5,8 @@
  *
  * Subir o Core: `cd ../ridefleet-core && make up` (ou `docker compose -f infra/docker-compose.core.yml up -d --build`).
  */
-export const CORE_BASE_URL = process.env.CORE_BASE_URL ?? 'http://localhost:8080';
+export const CORE_BASE_URL =
+  process.env.CORE_BASE_URL ?? 'http://localhost:8080';
 
 export type HttpResult<T> = { status: number; body: T };
 
@@ -15,7 +16,9 @@ export async function coreHttp<T = unknown>(
   path: string,
   opts: { body?: unknown; apiKey?: string } = {},
 ): Promise<HttpResult<T>> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
   if (opts.apiKey) headers['X-API-Key'] = opts.apiKey;
 
   const res = await fetch(`${CORE_BASE_URL}${path}`, {
@@ -104,10 +107,16 @@ export type GroupRegistration = {
   contactEmail?: string;
 };
 
-export type RegisterResult = { status: number; groupId?: string; apiKey?: string };
+export type RegisterResult = {
+  status: number;
+  groupId?: string;
+  apiKey?: string;
+};
 
 /** `POST /api/v1/groups/register` (público, idempotente). Devolve apiKey. */
-export async function registerGroup(reg: GroupRegistration): Promise<RegisterResult> {
+export async function registerGroup(
+  reg: GroupRegistration,
+): Promise<RegisterResult> {
   const { status, body } = await coreHttp<{ groupId: string; apiKey: string }>(
     'POST',
     '/api/v1/groups/register',
@@ -138,22 +147,28 @@ export class CoreSession {
 
   /** `POST /api/v1/rides` (202). Inclui `passengerName` (exigido pelo Core v0.4.1 — ver GAP-1). */
   createRide(input: CreateRideInput) {
-    return coreHttp<{ rideUuid: string; logicalTimestamp: number }>('POST', '/api/v1/rides', {
-      apiKey: this.apiKey,
-      body: {
-        originServiceId: this.groupId,
-        passengerId: input.passengerId,
-        passengerName: input.passengerName,
-        origin: input.origin,
-        destination: input.destination,
-        logicalTimestamp: this.lamport.tick(),
-        auctionTimeoutSeconds: input.auctionTimeoutSeconds ?? 10,
+    return coreHttp<{ rideUuid: string; logicalTimestamp: number }>(
+      'POST',
+      '/api/v1/rides',
+      {
+        apiKey: this.apiKey,
+        body: {
+          originServiceId: this.groupId,
+          passengerId: input.passengerId,
+          passengerName: input.passengerName,
+          origin: input.origin,
+          destination: input.destination,
+          logicalTimestamp: this.lamport.tick(),
+          auctionTimeoutSeconds: input.auctionTimeoutSeconds ?? 10,
+        },
       },
-    });
+    );
   }
 
   listRides(query = '') {
-    return coreHttp('GET', `/api/v1/rides${query ? `?${query}` : ''}`, { apiKey: this.apiKey });
+    return coreHttp('GET', `/api/v1/rides${query ? `?${query}` : ''}`, {
+      apiKey: this.apiKey,
+    });
   }
 
   getStatus(rideUuid: string) {
@@ -170,16 +185,20 @@ export class CoreSession {
   patchStatus(rideUuid: string, newState: string) {
     return coreHttp('PATCH', `/api/v1/rides/${rideUuid}/status`, {
       apiKey: this.apiKey,
-      body: { newState, serviceId: this.groupId, logicalTimestamp: this.lamport.tick() },
+      body: {
+        newState,
+        serviceId: this.groupId,
+        logicalTimestamp: this.lamport.tick(),
+      },
     });
   }
 
   getProposals(rideUuid: string) {
-    return coreHttp<{ status: string; winner: string | null; proposals: unknown[] }>(
-      'GET',
-      `/api/v1/rides/${rideUuid}/proposals`,
-      { apiKey: this.apiKey },
-    );
+    return coreHttp<{
+      status: string;
+      winner: string | null;
+      proposals: unknown[];
+    }>('GET', `/api/v1/rides/${rideUuid}/proposals`, { apiKey: this.apiKey });
   }
 
   getAudit(rideUuid: string) {
@@ -217,7 +236,9 @@ export class CoreSession {
 }
 
 /** Registra um grupo e devolve uma `CoreSession` pronta. Lança se o registro falhar. */
-export async function createSession(reg: GroupRegistration): Promise<CoreSession> {
+export async function createSession(
+  reg: GroupRegistration,
+): Promise<CoreSession> {
   const { status, groupId, apiKey } = await registerGroup(reg);
   if ((status !== 200 && status !== 201) || !apiKey || !groupId) {
     throw new Error(`registerGroup(${reg.groupId}) falhou: HTTP ${status}`);
@@ -228,13 +249,25 @@ export async function createSession(reg: GroupRegistration): Promise<CoreSession
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
 /** Origem/destino reais (Patos de Minas/MG), coerentes com os fixtures e2e. */
-export const ORIGIN: GeoPoint = { lat: -18.5789, lng: -46.5181, city: 'Patos de Minas', state: 'MG' };
-export const DESTINATION: GeoPoint = { lat: -18.5912, lng: -46.5076, city: 'Patos de Minas', state: 'MG' };
+export const ORIGIN: GeoPoint = {
+  lat: -18.5789,
+  lng: -46.5181,
+  city: 'Patos de Minas',
+  state: 'MG',
+};
+export const DESTINATION: GeoPoint = {
+  lat: -18.5912,
+  lng: -46.5076,
+  city: 'Patos de Minas',
+  state: 'MG',
+};
 
 let seq = 0;
 /** `groupId` único e conforme `^[a-z0-9-]+$` (exigência do Core). */
 export const uniqueGroupId = (p = 'it') =>
-  `${p}-${Date.now().toString(36)}-${seq++}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  `${p}-${Date.now().toString(36)}-${seq++}`
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-');
 export const uniqueId = (p = 'pax') => `${p}-${Date.now()}-${seq++}`;
 
 /**

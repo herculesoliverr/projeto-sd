@@ -6,7 +6,12 @@ type CardProps = HTMLAttributes<HTMLDivElement> & {
   pad?: boolean;
 };
 
-export function Card({ pop = false, pad = true, className, ...rest }: CardProps) {
+export function Card({
+  pop = false,
+  pad = true,
+  className,
+  ...rest
+}: CardProps) {
   const classes = [
     'ui-card',
     pop ? 'ui-card--pop' : '',

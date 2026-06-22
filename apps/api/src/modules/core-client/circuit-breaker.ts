@@ -106,8 +106,7 @@ export class CircuitBreaker {
   private onFailure() {
     this.failureCount += 1;
     const shouldOpen =
-      this.state === 'half-open' ||
-      this.failureCount >= this.failureThreshold;
+      this.state === 'half-open' || this.failureCount >= this.failureThreshold;
     if (shouldOpen && this.state !== 'open') {
       this.transition('open'); // also stamps `openedAtMs`
     }

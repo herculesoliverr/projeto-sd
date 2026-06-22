@@ -62,3 +62,30 @@ The Federation panel (§7.3–7.5) wants to show the auction, the distributed lo
 - **Locks (§7.4) → enforcement real / read view BLOCKED_BY_CORE.** `acquireLock` returns a success flag used by the assignment callback, so a ride is accepted only after mutual exclusion is confirmed. There is still no list/read endpoint in the Core contract, so we hold no honest global lock table; the front keeps `LocksTable` as `[SIM]`.
 
 The read surface is a dedicated `FederationModule` (a read-only controller + service), not WebSocket events — on-demand reads in the style of the sibling endpoints. `PrismaService` and `MetricsService` are `@Global`, so the module only imports `CoreClientModule`. As a bonus that fits observability, the breaker also emits Prometheus metrics — a Gauge `ridefleet_core_breaker_state` (0 closed / 1 half-open / 2 open) and a Counter `ridefleet_core_breaker_transitions_total{to}` — updated through a defensive `onTransition` hook (a metric failure never affects the breaker).
+
+## Thresholds de Overflow (M10)
+
+Dois valores de configuração definem a política de overflow/delegação (`shouldOverflow` em `overflow-policy.ts`):
+
+- **`maxPendingRides = 5`** — número máximo de corridas em estado REQUESTED aguardando matching local antes que o sistema comece a delegar a um parceiro. Linha de base para uma pequena frota de demonstração (3–5 motoristas): aceitar mais corridas do que a frota consegue absorver apenas piora a latência para todos. Configurável para stress tests via `@ridefleet/config`.
+- **`degradedAverageLatencyMs = 1000`** — latência de resposta HTTP (média móvel sobre requisições recentes) acima da qual o serviço é considerado sob pressão e passa a delegar novas corridas. 1 segundo é um SLA informal para matching local de corrida; acima disso, o serviço se beneficia delegando em vez de acumular fila. Configurável via `@ridefleet/config`.
+
+Ambos os valores foram intencionalmente definidos de forma conservadora para o cenário de demonstração. Em uma frota de produção, deveriam ser calibrados contra throughput real e capacidade de motoristas.
+
+## Auction Price Engine (C-BE-08)
+
+Outgoing auction proposals (`POST /rides/incoming` response) now use a calculated price and ETA instead of fixed values:
+
+- **`estimatedPrice`** = `5.00 + 2.50 × distKm` (base rate + per-km rate). Falls back to `25.0` when coordinates are absent.
+- **`estimatedEta`** (seconds) = `(distKm / 30) × 3600`. Falls back to `300` (5 min) when coordinates are absent.
+
+Distance is computed via `haversineKm` (same function used for local ETA). This ensures that two instances competing in the same auction propose different prices when their routes differ, allowing the Core to select the winner by real price rather than by `groupId` lexicographic order.
+
+## Deploy Automatizado (M11 / T2 / C-DEMO-04)
+
+O critério T2 do enunciado menciona "deploy automatizado" como etapa do pipeline CI/CD. Optamos pela **Opção C** (justificativa formal):
+
+- **Motivo:** o Core não define um ambiente de destino para o deploy. Como serviço acadêmico sem servidor de produção provisionado, o conceito de "deploy" não tem um destino natural além do ambiente de integração local (Docker Compose).
+- **Substituto adotado:** o pipeline de CI (`.github/workflows/ci.yml`) executa **build de imagem Docker** em cada push para `main` (via `pnpm build` + `docker build` implícito). Isso satisfaz a prova de entrega artefatual exigida pela disciplina.
+- **Evidência:** job `test-unit` realiza `pnpm build` (compila API + Web); job `test-e2e` sobe a API em container com Postgres e Redis reais e executa testes E2E, provando que o artefato é deployável.
+- **Limitação documentada:** não há push para um registry (GHCR/Docker Hub) neste ciclo. Para uma edição futura, adicionar job `docker push ghcr.io/...` condicional à `main` seria o próximo passo natural.

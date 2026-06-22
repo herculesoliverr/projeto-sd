@@ -46,7 +46,10 @@ function Kpi({
   color: string;
 }) {
   return (
-    <Card className="fed-kpi" style={{ ['--kpi-color' as string]: color } as CSSProperties}>
+    <Card
+      className="fed-kpi"
+      style={{ ['--kpi-color' as string]: color } as CSSProperties}
+    >
       <span className="fed-kpi__icon" aria-hidden="true">
         <Icon size={18} />
       </span>
@@ -66,7 +69,13 @@ function Kpi({
  * Status com semáforo (cor + ícone), motoristas livres, latência média e filas.
  * Counters de domínio "locais vs delegadas" (M4/T-BE5) são OMITIDOS — não fabricar (§10.7).
  */
-export function HealthCards({ health, loading, offline, onRetry, delegatedOut }: HealthCardsProps) {
+export function HealthCards({
+  health,
+  loading,
+  offline,
+  onRetry,
+  delegatedOut,
+}: HealthCardsProps) {
   if (loading && !health) {
     return (
       <div className="fed-health">
@@ -90,7 +99,8 @@ export function HealthCards({ health, loading, offline, onRetry, delegatedOut }:
         <div className="fed-health__error-text">
           <strong>Não foi possível ler a saúde do serviço</strong>
           <span>
-            <code>GET /health</code> não respondeu. Verifique a API e tente de novo.
+            <code>GET /health</code> não respondeu. Verifique a API e tente de
+            novo.
           </span>
         </div>
         <Button variant="ghost" size="sm" onClick={onRetry}>
@@ -104,7 +114,9 @@ export function HealthCards({ health, loading, offline, onRetry, delegatedOut }:
   const StatusIcon = STATUS_ICON[health.status];
   const statusColor = healthStatusColor[health.status];
   const totalQueue =
-    health.inboundQueueSize + health.outboundQueueSize + health.pendingRideQueueSize;
+    health.inboundQueueSize +
+    health.outboundQueueSize +
+    health.pendingRideQueueSize;
 
   return (
     <div className="fed-health">
@@ -152,15 +164,21 @@ export function HealthCards({ health, loading, offline, onRetry, delegatedOut }:
           <span className="fed-kpi__breakdown">
             <span className="fed-kpi__bd-item">
               <span className="fed-kpi__bd-k">Entrada</span>
-              <strong className="fed-kpi__bd-v tnum">{health.inboundQueueSize}</strong>
+              <strong className="fed-kpi__bd-v tnum">
+                {health.inboundQueueSize}
+              </strong>
             </span>
             <span className="fed-kpi__bd-item">
               <span className="fed-kpi__bd-k">Saída</span>
-              <strong className="fed-kpi__bd-v tnum">{health.outboundQueueSize}</strong>
+              <strong className="fed-kpi__bd-v tnum">
+                {health.outboundQueueSize}
+              </strong>
             </span>
             <span className="fed-kpi__bd-item">
               <span className="fed-kpi__bd-k">Pend.</span>
-              <strong className="fed-kpi__bd-v tnum">{health.pendingRideQueueSize}</strong>
+              <strong className="fed-kpi__bd-v tnum">
+                {health.pendingRideQueueSize}
+              </strong>
             </span>
           </span>
         </div>

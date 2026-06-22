@@ -95,84 +95,90 @@ type LockResp = {
   endedAt: number;
 };
 
-describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — REQ 1', () => {
-  let owner: CoreSession;
-  let contenders: CoreSession[];
-  let contenderIds: Set<string>;
-  let polluted = false;
+describe.skipIf(!RUN)(
+  'T-CORE-30 · exclusão mútua / locks concorrentes — REQ 1',
+  () => {
+    let owner: CoreSession;
+    let contenders: CoreSession[];
+    let contenderIds: Set<string>;
+    let polluted = false;
 
-  beforeAll(async () => {
-    owner = await createSession({
-      groupId: uniqueGroupId('mutex-owner'),
-      groupName: 'Mutex Owner',
-      serviceUrl: 'http://mutex-owner:9999',
+    beforeAll(async () => {
+      owner = await createSession({
+        groupId: uniqueGroupId('mutex-owner'),
+        groupName: 'Mutex Owner',
+        serviceUrl: 'http://mutex-owner:9999',
+      });
+      contenders = [];
+      for (let i = 0; i < N; i++) {
+        contenders.push(
+          await createSession({
+            groupId: uniqueGroupId(`mutex-c${i}`),
+            groupName: `Mutex Contender ${i}`,
+            serviceUrl: `http://mutex-c${i}:9999`,
+          }),
+        );
+      }
+      contenderIds = new Set(contenders.map((c) => c.groupId));
+
+      const groups = await fetch(`${CORE_BASE_URL}/api/v1/groups`, {
+        headers: { 'X-API-Key': owner.apiKey },
+      });
+      const list = groups.ok ? ((await groups.json()) as unknown[]) : [];
+      polluted = Array.isArray(list) && list.length > MAX_GROUPS_FOR_LOCK_TEST;
     });
-    contenders = [];
-    for (let i = 0; i < N; i++) {
-      contenders.push(
-        await createSession({
-          groupId: uniqueGroupId(`mutex-c${i}`),
-          groupName: `Mutex Contender ${i}`,
-          serviceUrl: `http://mutex-c${i}:9999`,
+
+    /** Cria uma corrida via `owner` com o lock garantidamente retido após o leilão. */
+    async function freshHeldRide(): Promise<string> {
+      const { status, body } = await owner.createRide({
+        passengerId: uniqueId('pax-mutex'),
+        passengerName: 'Mutex Pax',
+        origin: ORIGIN,
+        destination: DESTINATION,
+        auctionTimeoutSeconds: LONG_AUCTION,
+      });
+      expect(status).toBe(202);
+      const uuid = (body as { rideUuid: string }).rideUuid;
+      expect(uuid).toMatch(/^[0-9a-f-]{36}$/);
+      // URLs fictícias → connection refused instantâneo → auction_worker fecha o leilão em
+      // <100ms e DELETA o lock. Aguardamos o fechamento e readquirimos para o owner manter
+      // um lock estável durante as asserções de exclusão mútua.
+      await waitForAuctionDone(owner, uuid);
+      expect((await owner.acquireLock(uuid, 60)).status).toBe(200);
+      return uuid;
+    }
+
+    /** Dispara N aquisições REALMENTE concorrentes do mesmo uuid, com timing por request. */
+    async function raceContenders(uuid: string): Promise<LockResp[]> {
+      return Promise.all(
+        contenders.map(async (c): Promise<LockResp> => {
+          const startedAt = Date.now();
+          const { status, body } = await c.acquireLock(uuid, 30);
+          const endedAt = Date.now();
+          const b = body as { serviceId?: string; heldBy?: string };
+          return {
+            status,
+            serviceId: b?.serviceId,
+            heldBy: b?.heldBy,
+            startedAt,
+            endedAt,
+          };
         }),
       );
     }
-    contenderIds = new Set(contenders.map((c) => c.groupId));
 
-    const groups = await fetch(`${CORE_BASE_URL}/api/v1/groups`, {
-      headers: { 'X-API-Key': owner.apiKey },
-    });
-    const list = groups.ok ? ((await groups.json()) as unknown[]) : [];
-    polluted = Array.isArray(list) && list.length > MAX_GROUPS_FOR_LOCK_TEST;
-  });
+    /** Prova de concorrência REAL: existe um instante em que os N requests estavam in-flight. */
+    function assertConcurrent(results: LockResp[], label: string): void {
+      const latestStart = Math.max(...results.map((r) => r.startedAt));
+      const earliestEnd = Math.min(...results.map((r) => r.endedAt));
+      expect(
+        latestStart,
+        `${label}: requests não se sobrepuseram no tempo (latestStart=${latestStart} > earliestEnd=${earliestEnd}) ` +
+          `→ o pool HTTP serializou; a contenção não foi concorrente de verdade`,
+      ).toBeLessThanOrEqual(earliestEnd);
+    }
 
-  /** Cria uma corrida via `owner` com o lock garantidamente retido após o leilão. */
-  async function freshHeldRide(): Promise<string> {
-    const { status, body } = await owner.createRide({
-      passengerId: uniqueId('pax-mutex'),
-      passengerName: 'Mutex Pax',
-      origin: ORIGIN,
-      destination: DESTINATION,
-      auctionTimeoutSeconds: LONG_AUCTION,
-    });
-    expect(status).toBe(202);
-    const uuid = (body as { rideUuid: string }).rideUuid;
-    expect(uuid).toMatch(/^[0-9a-f-]{36}$/);
-    // URLs fictícias → connection refused instantâneo → auction_worker fecha o leilão em
-    // <100ms e DELETA o lock. Aguardamos o fechamento e readquirimos para o owner manter
-    // um lock estável durante as asserções de exclusão mútua.
-    await waitForAuctionDone(owner, uuid);
-    expect((await owner.acquireLock(uuid, 60)).status).toBe(200);
-    return uuid;
-  }
-
-  /** Dispara N aquisições REALMENTE concorrentes do mesmo uuid, com timing por request. */
-  async function raceContenders(uuid: string): Promise<LockResp[]> {
-    return Promise.all(
-      contenders.map(async (c): Promise<LockResp> => {
-        const startedAt = Date.now();
-        const { status, body } = await c.acquireLock(uuid, 30);
-        const endedAt = Date.now();
-        const b = body as { serviceId?: string; heldBy?: string };
-        return { status, serviceId: b?.serviceId, heldBy: b?.heldBy, startedAt, endedAt };
-      }),
-    );
-  }
-
-  /** Prova de concorrência REAL: existe um instante em que os N requests estavam in-flight. */
-  function assertConcurrent(results: LockResp[], label: string): void {
-    const latestStart = Math.max(...results.map((r) => r.startedAt));
-    const earliestEnd = Math.min(...results.map((r) => r.endedAt));
-    expect(
-      latestStart,
-      `${label}: requests não se sobrepuseram no tempo (latestStart=${latestStart} > earliestEnd=${earliestEnd}) ` +
-        `→ o pool HTTP serializou; a contenção não foi concorrente de verdade`,
-    ).toBeLessThanOrEqual(earliestEnd);
-  }
-
-  it(
-    'lock RETIDO nunca é roubado sob N concorrentes (concorrência PROVADA) → "1 dono por corrida"',
-    async () => {
+    it('lock RETIDO nunca é roubado sob N concorrentes (concorrência PROVADA) → "1 dono por corrida"', async () => {
       if (polluted) {
         console.warn(
           '[T-CORE-30] PULADO: Core poluído (> limiar de grupos). Scatter satura e corrompe ' +
@@ -201,7 +207,9 @@ describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — RE
 
         const winners = results.filter((r) => r.status === 200);
         const conflicts = results.filter((r) => r.status === 409);
-        const errors = results.filter((r) => r.status !== 200 && r.status !== 409);
+        const errors = results.filter(
+          (r) => r.status !== 200 && r.status !== 409,
+        );
 
         // Concorrência REAL provada: os N requests estavam in-flight simultaneamente.
         assertConcurrent(results, `round ${round}`);
@@ -227,14 +235,19 @@ describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — RE
         //    mútua é "nunca um contendor", não "o leilão não pode fechar".
         const post = await owner.getStatus(uuid);
         expect(contenderIds.has(post.body.lockHeldBy ?? '')).toBe(false);
-        expect(post.body.lockHeldBy === owner.groupId || post.body.lockHeldBy === null).toBe(true);
+        expect(
+          post.body.lockHeldBy === owner.groupId ||
+            post.body.lockHeldBy === null,
+        ).toBe(true);
 
         // 5) Observabilidade (NÃO-bloqueante — review H3): o counter `_acquired_total` é
         //    global e some séries de todos os grupos, então um worker de fundo pode
         //    movê-lo entre as leituras. A prova de "0 vencedores" é local (item 1). Aqui
         //    só registramos; nunca falhamos o gate por ruído de métrica global.
         if (before === null || after === null) {
-          console.warn('[T-CORE-30] /metrics indisponível — verificação de counter pulada.');
+          console.warn(
+            '[T-CORE-30] /metrics indisponível — verificação de counter pulada.',
+          );
         } else if (after - before !== 0) {
           console.warn(
             `[T-CORE-30][round ${round}] counter locks_acquired global +${after - before} ` +
@@ -244,39 +257,37 @@ describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — RE
 
         await owner.releaseLock(uuid); // limpeza
       }
-    },
-    60000,
-  );
+    }, 60000);
 
-  it('handoff SEQUENCIAL (release → re-acquire) rende exatamente UM dono', async () => {
-    if (polluted) return; // mesmo guard
-    const uuid = await freshHeldRide();
+    it('handoff SEQUENCIAL (release → re-acquire) rende exatamente UM dono', async () => {
+      if (polluted) return; // mesmo guard
+      const uuid = await freshHeldRide();
 
-    // Dono libera → lock livre.
-    expect((await owner.releaseLock(uuid)).status).toBe(204);
+      // Dono libera → lock livre.
+      expect((await owner.releaseLock(uuid)).status).toBe(204);
 
-    // UM contendor adquire (sequencial, determinístico) → 200.
-    const c0 = contenders[0];
-    const acq = await c0.acquireLock(uuid, 30);
-    expect(acq.status).toBe(200);
-    expect(acq.body.serviceId).toBe(c0.groupId);
+      // UM contendor adquire (sequencial, determinístico) → 200.
+      const c0 = contenders[0];
+      const acq = await c0.acquireLock(uuid, 30);
+      expect(acq.status).toBe(200);
+      expect(acq.body.serviceId).toBe(c0.groupId);
 
-    // Outro contendor → 409 nomeando o novo dono.
-    const c1 = contenders[1];
-    const conflict = await c1.acquireLock(uuid, 30);
-    expect(conflict.status).toBe(409);
-    expect((conflict.body as unknown as { heldBy: string }).heldBy).toBe(c0.groupId);
+      // Outro contendor → 409 nomeando o novo dono.
+      const c1 = contenders[1];
+      const conflict = await c1.acquireLock(uuid, 30);
+      expect(conflict.status).toBe(409);
+      expect((conflict.body as unknown as { heldBy: string }).heldBy).toBe(
+        c0.groupId,
+      );
 
-    // Estado: exatamente um dono = c0.
-    const st = await owner.getStatus(uuid);
-    expect(st.body.lockHeldBy).toBe(c0.groupId);
+      // Estado: exatamente um dono = c0.
+      const st = await owner.getStatus(uuid);
+      expect(st.body.lockHeldBy).toBe(c0.groupId);
 
-    await c0.releaseLock(uuid); // limpeza
-  });
+      await c0.releaseLock(uuid); // limpeza
+    });
 
-  it(
-    'ACHADO (Core imutável): aquisição concorrente de lock LIVRE é não-atômica',
-    async () => {
+    it('ACHADO (Core imutável): aquisição concorrente de lock LIVRE é não-atômica', async () => {
       if (polluted) return; // mesmo guard
       // Caracteriza e REGISTRA o defeito do Core (regime B); NÃO é gate (não dá p/
       // corrigir o Core, e o nº de vencedores varia 1..N). Mas TEM dentes (review H4):
@@ -304,7 +315,9 @@ describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — RE
             );
             continue;
           }
-          expect.fail('lock livre não foi adquirido por NINGUÉM e não houve 5xx (bug inesperado)');
+          expect.fail(
+            'lock livre não foi adquirido por NINGUÉM e não houve 5xx (bug inesperado)',
+          );
         }
 
         observedRounds++;
@@ -317,10 +330,17 @@ describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — RE
         const holder = st.body.lockHeldBy;
         const winnerIds = new Set(winners.map((w) => w.serviceId));
         if (typeof holder === 'string') {
-          expect(winnerIds.has(holder), 'detentor final não é nenhum dos vencedores 200').toBe(true);
-          await [owner, ...contenders].find((s) => s.groupId === holder)?.releaseLock(uuid);
+          expect(
+            winnerIds.has(holder),
+            'detentor final não é nenhum dos vencedores 200',
+          ).toBe(true);
+          await [owner, ...contenders]
+            .find((s) => s.groupId === holder)
+            ?.releaseLock(uuid);
         } else {
-          console.warn(`[T-CORE-30][achado][round ${round}] holder=null após ${winners.length} vencedor(es).`);
+          console.warn(
+            `[T-CORE-30][achado][round ${round}] holder=null após ${winners.length} vencedor(es).`,
+          );
         }
       }
 
@@ -351,7 +371,6 @@ describe.skipIf(!RUN)('T-CORE-30 · exclusão mútua / locks concorrentes — RE
             `reproduzir, re-validar firsthand (Core pode ter sido corrigido).`,
         );
       }
-    },
-    60000,
-  );
-});
+    }, 60000);
+  },
+);

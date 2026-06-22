@@ -29,7 +29,10 @@ const LINEAR_ORDER = STEPS.map((step) => step.status);
 type StepState = 'done' | 'current' | 'idle';
 
 /** HH:MM em pt-BR a partir do `createdAt` do evento — NUNCA de `Date.now()` (T6). */
-const timeFmt = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const timeFmt = new Intl.DateTimeFormat('pt-BR', {
+  hour: '2-digit',
+  minute: '2-digit',
+});
 function formatEventTime(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? '' : timeFmt.format(date);
@@ -47,7 +50,10 @@ export function RideStatusStepper({ status, rideId }: RideStatusStepperProps) {
   // Horários REAIS dos passos: busca os RideEvents UMA vez por mudança de status
   // (como Showcase/LamportTimeline), não a cada tick. Falha → sem horário (mantém
   // o stepper, sem inventar timestamp — armadilha T6).
-  const { data: events } = useApiResource(() => api.getRideEvents(rideId), [rideId, status]);
+  const { data: events } = useApiResource(
+    () => api.getRideEvents(rideId),
+    [rideId, status],
+  );
 
   // Para cada status-alvo, o horário do PRIMEIRO evento cujo `nextStatus` bate.
   // Eventos vêm ordenados por Lamport (T-BE4); o primeiro é o que estreou o estado.
@@ -70,14 +76,18 @@ export function RideStatusStepper({ status, rideId }: RideStatusStepperProps) {
           <ArrowUpRight size={18} aria-hidden="true" />
           <div>
             <strong>Corrida sendo delegada</strong>
-            <span>A frota local está cheia — um parceiro da federação vai assumir. Acompanhe pelo destaque acima.</span>
+            <span>
+              A frota local está cheia — um parceiro da federação vai assumir.
+              Acompanhe pelo destaque acima.
+            </span>
           </div>
         </div>
       </div>
     );
   }
 
-  const interrupted = status === RideStatus.CANCELLED || status === RideStatus.FAILED;
+  const interrupted =
+    status === RideStatus.CANCELLED || status === RideStatus.FAILED;
 
   function stateFor(index: number): StepState {
     if (interrupted) return 'idle';
@@ -99,14 +109,25 @@ export function RideStatusStepper({ status, rideId }: RideStatusStepperProps) {
             <AlertTriangle size={18} aria-hidden="true" />
           )}
           <div>
-            <strong>{status === RideStatus.CANCELLED ? 'Corrida cancelada' : 'Corrida falhou'}</strong>
-            <span>A saga foi encerrada — peça outra em “Solicitar nova corrida”, logo abaixo.</span>
+            <strong>
+              {status === RideStatus.CANCELLED
+                ? 'Corrida cancelada'
+                : 'Corrida falhou'}
+            </strong>
+            <span>
+              A saga foi encerrada — peça outra em “Solicitar nova corrida”,
+              logo abaixo.
+            </span>
           </div>
         </div>
       ) : null}
 
       <ol
-        className={['stepper__list', 'stepper__list--h', interrupted ? 'stepper__list--dim' : '']
+        className={[
+          'stepper__list',
+          'stepper__list--h',
+          interrupted ? 'stepper__list--dim' : '',
+        ]
           .filter(Boolean)
           .join(' ')}
       >
@@ -120,11 +141,17 @@ export function RideStatusStepper({ status, rideId }: RideStatusStepperProps) {
               aria-current={state === 'current' ? 'step' : undefined}
             >
               <span className="stepper__marker" aria-hidden="true">
-                {state === 'done' ? <Check size={14} /> : <span className="stepper__dot" />}
+                {state === 'done' ? (
+                  <Check size={14} />
+                ) : (
+                  <span className="stepper__dot" />
+                )}
               </span>
               <span className="stepper__text">
                 <span className="stepper__label">{step.label}</span>
-                {time ? <span className="stepper__time tnum">{time}</span> : null}
+                {time ? (
+                  <span className="stepper__time tnum">{time}</span>
+                ) : null}
               </span>
             </li>
           );

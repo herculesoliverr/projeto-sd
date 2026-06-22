@@ -18,7 +18,7 @@ docs          Arquitetura, decisões e runbook
 pnpm install
 cp .env.example .env
 docker compose -f infra/compose/docker-compose.yml up -d postgres redis
-pnpm --filter @ridefleet/api db:push
+pnpm --filter @ridefleet/api db:deploy
 pnpm dev
 ```
 

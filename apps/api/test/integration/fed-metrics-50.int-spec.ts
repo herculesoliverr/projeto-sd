@@ -46,7 +46,11 @@ const K = 3; // pequeno → drena (serial) em tempo razoável p/ a reconciliaç�
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type FetchResult<T> = { status: number; body: T };
-async function apiA<T = unknown>(method: string, path: string, body?: unknown): Promise<FetchResult<T>> {
+async function apiA<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<FetchResult<T>> {
   try {
     const res = await fetch(`${API_A_URL}${path}`, {
       method,
@@ -68,7 +72,11 @@ async function apiA<T = unknown>(method: string, path: string, body?: unknown): 
   }
 }
 
-type RideFlowStats = { local: number; delegatedOut: number; delegatedIn: number };
+type RideFlowStats = {
+  local: number;
+  delegatedOut: number;
+  delegatedIn: number;
+};
 type BreakerSnap = { state: string; failureCount: number };
 
 function parseMetric(text: string, re: RegExp): number | null {
@@ -91,43 +99,59 @@ async function alive(): Promise<boolean> {
   return (await apiA('GET', '/health')).status === 200;
 }
 async function availableDriversA(): Promise<number> {
-  const { status, body } = await apiA<Array<{ availability?: string }>>('GET', '/api/drivers');
+  const { status, body } = await apiA<Array<{ availability?: string }>>(
+    'GET',
+    '/api/drivers',
+  );
   if (status !== 200 || !Array.isArray(body)) return -1;
-  return body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE').length;
+  return body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  ).length;
 }
 
-const RE_DELEGATED_OUT = /^ridefleet_rides_total\{[^}]*type="delegated_out"[^}]*\}\s+([0-9.eE+-]+)/m;
+const RE_DELEGATED_OUT =
+  /^ridefleet_rides_total\{[^}]*type="delegated_out"[^}]*\}\s+([0-9.eE+-]+)/m;
 const RE_CORE_BREAKER = /^ridefleet_core_breaker_state\s+([0-9.eE+-]+)/m;
 const RE_CORE_LOCAL = /^ridefleet_rides_local_total\{[^}]*\}\s+([0-9.eE+-]+)/m;
-const RE_CORE_LOCKS = /^ridefleet_locks_acquired_total\{[^}]*\}\s+([0-9.eE+-]+)/m;
+const RE_CORE_LOCKS =
+  /^ridefleet_locks_acquired_total\{[^}]*\}\s+([0-9.eE+-]+)/m;
 
-describe.skipIf(!RUN)('T-CORE-50 · correlação de métricas cliente ↔ Core — T1', () => {
-  it(
-    'após K delegações: stat == counter (cliente), Core rides_local_total += K, breaker em duas superfícies coerente',
-    async (ctx) => {
+describe.skipIf(!RUN)(
+  'T-CORE-50 · correlação de métricas cliente ↔ Core — T1',
+  () => {
+    it('após K delegações: stat == counter (cliente), Core rides_local_total += K, breaker em duas superfícies coerente', async (ctx) => {
       if (!(await alive())) {
-        ctx.skip(`[T-CORE-50] api-a fora em ${API_A_URL} (GET /health != 200). Suba o overlay.`);
+        ctx.skip(
+          `[T-CORE-50] api-a fora em ${API_A_URL} (GET /health != 200). Suba o overlay.`,
+        );
         return;
       }
       if ((await availableDriversA()) !== 0) {
-        ctx.skip('[T-CORE-50] api-a tem motorista AVAILABLE → corridas casariam local em vez de delegar.');
+        ctx.skip(
+          '[T-CORE-50] api-a tem motorista AVAILABLE → corridas casariam local em vez de delegar.',
+        );
         return;
       }
       const cm0 = await clientMetrics();
       const km0 = await coreMetrics();
       if (!cm0 || !km0) {
-        ctx.skip('[T-CORE-50] /metrics do cliente ou do Core ilegível — ambiente fora.');
+        ctx.skip(
+          '[T-CORE-50] /metrics do cliente ou do Core ilegível — ambiente fora.',
+        );
         return;
       }
 
       // ── Baselines (DELTA → robusto a estado cumulativo pré-existente) ─────
-      const statsBefore = (await apiA<RideFlowStats>('GET', '/api/rides/stats')).body;
+      const statsBefore = (await apiA<RideFlowStats>('GET', '/api/rides/stats'))
+        .body;
       const clientDelOutBefore = parseMetric(cm0, RE_DELEGATED_OUT) ?? 0;
       const coreLocalBefore = parseMetric(km0, RE_CORE_LOCAL) ?? 0; // pode não existir ainda (Counter labeled) → 0
       const coreLocksBefore = parseMetric(km0, RE_CORE_LOCKS) ?? 0;
 
       // ── 1) Dirige K delegações na api-a (sem frota → DELEGATED_OUT → Core) ─
-      const pax = await apiA<{ id: string }>('POST', '/api/passengers', { name: `Metrics Pax 50 ${Date.now()}` });
+      const pax = await apiA<{ id: string }>('POST', '/api/passengers', {
+        name: `Metrics Pax 50 ${Date.now()}`,
+      });
       expect([200, 201]).toContain(pax.status);
       const passengerId = pax.body.id;
       for (let i = 0; i < K; i++) {
@@ -141,14 +165,23 @@ describe.skipIf(!RUN)('T-CORE-50 · correlação de métricas cliente ↔ Core �
       }
 
       // ── 2) Auto-consistência do CLIENTE: stat DB-derived == counter cumulativo ─
-      const statsAfter = (await apiA<RideFlowStats>('GET', '/api/rides/stats')).body;
+      const statsAfter = (await apiA<RideFlowStats>('GET', '/api/rides/stats'))
+        .body;
       const cm1 = await clientMetrics();
       const clientDelOutAfter = parseMetric(cm1!, RE_DELEGATED_OUT) ?? 0;
       const dStat = statsAfter.delegatedOut - statsBefore.delegatedOut;
       const dCounter = clientDelOutAfter - clientDelOutBefore;
-      expect(dStat, '/api/rides/stats.delegatedOut deveria subir por K').toBe(K);
-      expect(dCounter, '/metrics ridefleet_rides_total{type=delegated_out} deveria subir por K').toBe(K);
-      expect(dStat, 'as duas superfícies do CLIENTE p/ delegação de saída concordam (DELTA)').toBe(dCounter);
+      expect(dStat, '/api/rides/stats.delegatedOut deveria subir por K').toBe(
+        K,
+      );
+      expect(
+        dCounter,
+        '/metrics ridefleet_rides_total{type=delegated_out} deveria subir por K',
+      ).toBe(K);
+      expect(
+        dStat,
+        'as duas superfícies do CLIENTE p/ delegação de saída concordam (DELTA)',
+      ).toBe(dCounter);
 
       // ── 3) Correlação CLIENTE ↔ CORE: cada delegação que chega ao Core = +1 em
       //       rides_local_total. Entrega SERIAL → ESPERA até alcançar +K (poll). ─
@@ -180,8 +213,12 @@ describe.skipIf(!RUN)('T-CORE-50 · correlação de métricas cliente ↔ Core �
       const fed = await apiA<BreakerSnap[]>('GET', '/api/federation/breakers');
       expect(fed.status).toBe(200);
       const fedState = fed.body[0]?.state;
-      const breakerGauge = parseMetric((await clientMetrics())!, RE_CORE_BREAKER);
-      const expectedGauge = fedState === 'open' ? 2 : fedState === 'half-open' ? 1 : 0;
+      const breakerGauge = parseMetric(
+        (await clientMetrics())!,
+        RE_CORE_BREAKER,
+      );
+      const expectedGauge =
+        fedState === 'open' ? 2 : fedState === 'half-open' ? 1 : 0;
       expect(
         breakerGauge,
         `o gauge ridefleet_core_breaker_state (${breakerGauge}) deveria refletir o estado de /api/federation/breakers ('${fedState}'→${expectedGauge})`,
@@ -192,7 +229,6 @@ describe.skipIf(!RUN)('T-CORE-50 · correlação de métricas cliente ↔ Core �
           `CORE rides_local_total Δ=${coreLocalAfter - coreLocalBefore} (=K), locks_acquired Δ=${coreLocksAfter - coreLocksBefore} (≥K); ` +
           `breaker '${fedState}'↔gauge ${breakerGauge} coerente. Discrepâncias esperadas (global/cumulativo/restart) em §10.1.`,
       );
-    },
-    150000,
-  );
-});
+    }, 150000);
+  },
+);

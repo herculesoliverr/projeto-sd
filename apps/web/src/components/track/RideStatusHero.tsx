@@ -1,4 +1,12 @@
-import { ArrowDownLeft, ArrowUpRight, Building2, Car, CheckCircle2, Wifi, WifiOff } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Building2,
+  Car,
+  CheckCircle2,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { RideStatus } from '@ridefleet/shared';
 import type { DelegationInfo } from '../../lib/labels';
 import { connectionChip, isTerminal, rideStatusLabels } from '../../lib/labels';
@@ -13,6 +21,8 @@ type RideStatusHeroProps = {
   info: DelegationInfo;
   /** Conexão de tempo real derivada do socket + saúde (§8). */
   connection: ConnectionMode;
+  /** Estimativa de preço em reais (C-BE-08). Exibe quando não-nulo. */
+  priceEstimate?: number | null;
 };
 
 /** Ícone da delegação — cor NUNCA sozinha (cor + ícone, §9.3). */
@@ -51,7 +61,13 @@ function supportLine(status: RideStatus): string {
  * (laranja, grande, com formatação progressiva de `formatDuration`) + linha de
  * apoio + chips de frota e conexão. ETA some em estado terminal (sem fantasma).
  */
-export function RideStatusHero({ status, etaMinutes, info, connection }: RideStatusHeroProps) {
+export function RideStatusHero({
+  status,
+  etaMinutes,
+  info,
+  connection,
+  priceEstimate,
+}: RideStatusHeroProps) {
   const terminal = isTerminal(status);
   const completed = status === RideStatus.COMPLETED;
   const DelegIcon = DELEG_ICON[info.kind];
@@ -64,7 +80,12 @@ export function RideStatusHero({ status, etaMinutes, info, connection }: RideSta
   return (
     // Live region (§0.5): o status muda via WebSocket sem interação — leitor de
     // tela precisa ouvir a transição sem mover o foco.
-    <section className="track-hero" aria-label="Status da corrida" aria-live="polite" aria-atomic="true">
+    <section
+      className="track-hero"
+      aria-label="Status da corrida"
+      aria-live="polite"
+      aria-atomic="true"
+    >
       <span className="track-hero__icon" aria-hidden="true">
         <Car size={22} />
       </span>
@@ -76,12 +97,25 @@ export function RideStatusHero({ status, etaMinutes, info, connection }: RideSta
 
         {!terminal ? (
           <p className="track-hero__eta">
-            <span className="track-hero__eta-pre">{approx ? 'Chega em ~' : 'Chega em '}</span>
-            <strong className="track-hero__eta-value tnum">{durationValue}</strong>
+            <span className="track-hero__eta-pre">
+              {approx ? 'Chega em ~' : 'Chega em '}
+            </span>
+            <strong className="track-hero__eta-value tnum">
+              {durationValue}
+            </strong>
           </p>
         ) : null}
 
         <p className="track-hero__sub">{supportLine(status)}</p>
+
+        {priceEstimate != null ? (
+          <p className="track-hero__price">
+            Estimativa de preço:{' '}
+            <strong className="tnum">
+              R$ {priceEstimate.toFixed(2).replace('.', ',')}
+            </strong>
+          </p>
+        ) : null}
 
         <div className="track-hero__divider" aria-hidden="true" />
 

@@ -14,7 +14,8 @@ function mockFetch(ok = true, body: unknown = {}) {
     return {
       ok,
       json: async () => body,
-      text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+      text: async () =>
+        typeof body === 'string' ? body : JSON.stringify(body),
     } as unknown as Response;
   });
   vi.stubGlobal('fetch', fn);
@@ -22,7 +23,8 @@ function mockFetch(ok = true, body: unknown = {}) {
 }
 
 const last = () => calls[calls.length - 1];
-const bodyOf = (c: Call) => (c.init?.body ? JSON.parse(c.init.body as string) : undefined);
+const bodyOf = (c: Call) =>
+  c.init?.body ? JSON.parse(c.init.body as string) : undefined;
 
 afterEach(() => vi.unstubAllGlobals());
 

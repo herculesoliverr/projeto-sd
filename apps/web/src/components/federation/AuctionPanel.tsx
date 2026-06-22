@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Clock3, Gavel, Trophy, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock3,
+  Gavel,
+  Trophy,
+  XCircle,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Badge } from '../ui';
 import { rideStatusLabels } from '../../lib/labels';
@@ -11,14 +19,23 @@ import { SdCard } from './SdCard';
 import { SdState } from './SdState';
 
 /** Cor + ÍCONE por situação da tentativa de delegação (nunca cor sozinha, §9.3). */
-const ATTEMPT_META: Record<string, { label: string; color: string; icon: LucideIcon }> = {
+const ATTEMPT_META: Record<
+  string,
+  { label: string; color: string; icon: LucideIcon }
+> = {
   PENDING: { label: 'Pendente', color: 'var(--amber)', icon: Clock3 },
   SUBMITTED: { label: 'Enviada', color: 'var(--success)', icon: CheckCircle2 },
   FAILED: { label: 'Falhou', color: 'var(--danger)', icon: XCircle },
 };
 
 function attemptMeta(status: string) {
-  return ATTEMPT_META[status] ?? { label: status, color: 'var(--muted)', icon: Clock3 };
+  return (
+    ATTEMPT_META[status] ?? {
+      label: status,
+      color: 'var(--muted)',
+      icon: Clock3,
+    }
+  );
 }
 
 /** Quantas tentativas mostrar antes de "Ver todas" — o resumo responde primeiro (§5 P1). */
@@ -35,9 +52,13 @@ const PREVIEW_COUNT = 3;
  * declara essa ausência com forma.
  */
 export function AuctionPanel() {
-  const { data, loading, error, reload } = useApiResource(() => api.getDelegations(), [], {
-    intervalMs: 5000,
-  });
+  const { data, loading, error, reload } = useApiResource(
+    () => api.getDelegations(),
+    [],
+    {
+      intervalMs: 5000,
+    },
+  );
   const [expanded, setExpanded] = useState(false);
   // Tabela rola dentro do card quando expandida: barra escondida + fade só na
   // base (preserva o thead sticky) via utilitário global `.scroll-fade`.
@@ -57,7 +78,10 @@ export function AuctionPanel() {
       if (attempt.status === 'FAILED') {
         failed += 1;
         if (attempt.failureReason) {
-          reasons.set(attempt.failureReason, (reasons.get(attempt.failureReason) ?? 0) + 1);
+          reasons.set(
+            attempt.failureReason,
+            (reasons.get(attempt.failureReason) ?? 0) + 1,
+          );
         }
       } else if (attempt.status === 'SUBMITTED') submitted += 1;
       else pending += 1;
@@ -81,14 +105,23 @@ export function AuctionPanel() {
   const singleTarget = targets.length === 1 ? targets[0] : null;
 
   return (
-    <SdCard icon={Gavel} title="Delegação ao Core — tentativas reais" req="REQ 3" real>
+    <SdCard
+      icon={Gavel}
+      title="Delegação ao Core — tentativas reais"
+      req="REQ 3"
+      real
+    >
       <p className="sd-note">
-        Histórico <strong>real</strong> das tentativas deste serviço de delegar corridas ao Core
-        (overflow). As <strong>propostas dos parceiros e o vencedor do leilão</strong> são a visão
-        do Core e não são expostas a este spoke — por isso não aparecem aqui.
+        Histórico <strong>real</strong> das tentativas deste serviço de delegar
+        corridas ao Core (overflow). As{' '}
+        <strong>propostas dos parceiros e o vencedor do leilão</strong> são a
+        visão do Core e não são expostas a este spoke — por isso não aparecem
+        aqui.
         {singleTarget ? (
           <>
-            {' '}Todas as tentativas vão para o Core em <strong>{singleTarget}</strong>.
+            {' '}
+            Todas as tentativas vão para o Core em{' '}
+            <strong>{singleTarget}</strong>.
           </>
         ) : null}
       </p>
@@ -108,19 +141,28 @@ export function AuctionPanel() {
           <strong className="tnum">{summary.submitted}</strong> enviadas
           {summary.pending > 0 ? (
             <>
-              {' '}· <strong className="tnum">{summary.pending}</strong> pendentes
+              {' '}
+              · <strong className="tnum">{summary.pending}</strong> pendentes
             </>
           ) : null}
         </p>
 
         <div
           ref={scrollRef}
-          className={['auction__scroll', 'scroll-fade', expanded ? 'is-expanded' : '']
+          className={[
+            'auction__scroll',
+            'scroll-fade',
+            expanded ? 'is-expanded' : '',
+          ]
             .filter(Boolean)
             .join(' ')}
           // Região rolável precisa ser alcançável por teclado quando expandida (§5 a11y).
           tabIndex={expanded ? 0 : undefined}
-          aria-label={expanded ? 'Tabela de tentativas de delegação (região rolável)' : undefined}
+          aria-label={
+            expanded
+              ? 'Tabela de tentativas de delegação (região rolável)'
+              : undefined
+          }
         >
           <table className="auction">
             <thead>
@@ -149,9 +191,17 @@ export function AuctionPanel() {
                         {meta.label}
                       </Badge>
                     </td>
-                    {singleTarget ? null : <td>{attempt.targetService ?? '—'}</td>}
-                    <td className="auction__reason">{attempt.failureReason ?? '—'}</td>
-                    <td>{attempt.rideStatus ? rideStatusLabels[attempt.rideStatus] : '—'}</td>
+                    {singleTarget ? null : (
+                      <td>{attempt.targetService ?? '—'}</td>
+                    )}
+                    <td className="auction__reason">
+                      {attempt.failureReason ?? '—'}
+                    </td>
+                    <td>
+                      {attempt.rideStatus
+                        ? rideStatusLabels[attempt.rideStatus]
+                        : '—'}
+                    </td>
                   </tr>
                 );
               })}
@@ -185,7 +235,8 @@ export function AuctionPanel() {
         <div className="auction__ghost">
           <Trophy size={15} aria-hidden="true" />
           <span>
-            <strong>Proposta vencedora</strong> — visão do Core (não exposta a este spoke).
+            <strong>Proposta vencedora</strong> — visão do Core (não exposta a
+            este spoke).
           </span>
         </div>
       </SdState>
