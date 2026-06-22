@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lock, LockOpen, Hourglass } from 'lucide-react';
+import { Lock, LockOpen } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { LockView } from '@ridefleet/shared';
 import { Badge } from '../ui';
