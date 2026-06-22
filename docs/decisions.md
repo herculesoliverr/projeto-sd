@@ -63,14 +63,14 @@ The Federation panel (§7.3–7.5) wants to show the auction, the distributed lo
 
 The read surface is a dedicated `FederationModule` (a read-only controller + service), not WebSocket events — on-demand reads in the style of the sibling endpoints. `PrismaService` and `MetricsService` are `@Global`, so the module only imports `CoreClientModule`. As a bonus that fits observability, the breaker also emits Prometheus metrics — a Gauge `ridefleet_core_breaker_state` (0 closed / 1 half-open / 2 open) and a Counter `ridefleet_core_breaker_transitions_total{to}` — updated through a defensive `onTransition` hook (a metric failure never affects the breaker).
 
-## Overflow Thresholds (M10)
+## Thresholds de Overflow (M10)
 
-Two configuration values drive the overflow/delegation policy (`shouldOverflow` in `overflow-policy.ts`):
+Dois valores de configuração definem a política de overflow/delegação (`shouldOverflow` em `overflow-policy.ts`):
 
-- **`maxPendingRides = 5`** — maximum number of REQUESTED rides waiting locally before the system starts delegating to a partner. Baseline of a small fleet demo (3–5 drivers): accepting more rides than the fleet can absorb only worsens latency for everyone. Configurable for stress tests via `@ridefleet/config`.
-- **`degradedAverageLatencyMs = 1000`** — HTTP response latency (rolling average over recent requests) above which the service is considered under pressure and delegates new rides. 1 second is an informal SLA for local ride matching; beyond this, the service is better served by handing off than accumulating backlog. Configurable via `@ridefleet/config`.
+- **`maxPendingRides = 5`** — número máximo de corridas em estado REQUESTED aguardando matching local antes que o sistema comece a delegar a um parceiro. Linha de base para uma pequena frota de demonstração (3–5 motoristas): aceitar mais corridas do que a frota consegue absorver apenas piora a latência para todos. Configurável para stress tests via `@ridefleet/config`.
+- **`degradedAverageLatencyMs = 1000`** — latência de resposta HTTP (média móvel sobre requisições recentes) acima da qual o serviço é considerado sob pressão e passa a delegar novas corridas. 1 segundo é um SLA informal para matching local de corrida; acima disso, o serviço se beneficia delegando em vez de acumular fila. Configurável via `@ridefleet/config`.
 
-Both values are intentionally conservative for the demo scenario. In a production fleet, they should be calibrated against real throughput and driver capacity.
+Ambos os valores foram intencionalmente definidos de forma conservadora para o cenário de demonstração. Em uma frota de produção, deveriam ser calibrados contra throughput real e capacidade de motoristas.
 
 ## Auction Price Engine (C-BE-08)
 
