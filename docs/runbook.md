@@ -246,7 +246,19 @@ Workflow `.github/workflows/integration.yml` (gatilhos: `workflow_dispatch` + `s
 O script: builda `ridefleet-api-fixed:int`, sobe Core+overlay, e p/ CADA `*.int-spec.ts` recria o Core fresh + flush do backlog BullMQ (`redis-cli FLUSHALL`) + reconfigura o mock no modo do teste (mapa arquivo→modo: a maioria `pass`; `fed-compensation-31`=crash-after-win; `fed-auction-timeout-32`=slow) + roda só aquele arquivo + coleta `/metrics` do Core. Ao fim: logs do overlay + teardown. `fed-auction-22` fica de FORA (precisa de 6 combinações com `MOCK_PRICE/ETA/GROUP_ID` distintos → roda manualmente).
 
 **Pré-requisitos p/ ficar verde no Actions real:**
-1. Secret `CORE_REPO_TOKEN` — PAT com leitura no repo do Core (`Matt1211/ridefleet-core-sin142`; owner distinto → o `GITHUB_TOKEN` não alcança).
+1. Secret `CORE_REPO_TOKEN` — PAT com leitura no repo do Core (`Matt1211/ridefleet-core-sin142`; owner distinto → o `GITHUB_TOKEN` não alcança). Criar em: **Settings → Secrets and variables → Actions → New repository secret** com o nome `CORE_REPO_TOKEN`.
 2. A imagem `ridefleet-api-fixed:int` precisa conter os **gap-fixes (GAP-1/2/3/4)**. Enquanto os PRs de GAP não entrarem na `main`, o `docker build` da branch NÃO os inclui → os testes de federação que dependem deles (ex.: 20/21 dependem de GAP-1/2/3) falhariam. Depois do merge dos GAPs, o build da `main` já os traz. (Ver §10.2 da spec.)
+
+**Executar `fed-auction-22` manualmente** (6 combinações com `MOCK_PRICE`/`ETA`/`GROUP_ID` distintos — fora do CI automático):
+
+```bash
+pnpm --filter @ridefleet/api test:integration -- fed-auction-22
+```
+
+Ou via vitest diretamente (requer Core + overlay no ar):
+
+```bash
+pnpm --filter @ridefleet/api exec vitest run --config vitest.integration.config.ts fed-auction-22
+```
 
 Artefatos publicados: `core-metrics-<arquivo>.txt` (counters do Core por teste) + `overlay-logs.txt`. As cadeias de `/audit` aparecem no output dos próprios testes (capturado no log do job).
