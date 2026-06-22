@@ -15,7 +15,9 @@ async function bootstrap() {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('RideFleet API')
-    .setDescription('HTTP API for passengers, drivers, rides, delegation, and observability.')
+    .setDescription(
+      'HTTP API for passengers, drivers, rides, delegation, and observability.',
+    )
     .setVersion('0.1.0')
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);

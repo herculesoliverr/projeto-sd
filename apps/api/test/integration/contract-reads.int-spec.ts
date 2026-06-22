@@ -53,7 +53,8 @@ import {
  */
 const RUN = process.env.CORE_UP === '1';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type RideListItem = {
   rideUuid: string;
@@ -64,7 +65,12 @@ type RideListItem = {
   lockExpiresAt: string | null;
   updatedAt: string;
 };
-type RideList = { total: number; limit: number; offset: number; rides: RideListItem[] };
+type RideList = {
+  total: number;
+  limit: number;
+  offset: number;
+  rides: RideListItem[];
+};
 
 type ProposalItem = {
   groupId: string;
@@ -88,7 +94,11 @@ type ProposalsBody = {
 /** Cria uma sessão de origem dedicada para isolar os dados deste teste. */
 async function newSession(name: string): Promise<CoreSession> {
   const gid = uniqueGroupId('t14');
-  return createSession({ groupId: gid, groupName: name, serviceUrl: `http://${gid}:8080` });
+  return createSession({
+    groupId: gid,
+    groupName: name,
+    serviceUrl: `http://${gid}:8080`,
+  });
 }
 
 /** Cria uma corrida e devolve o `rideUuid` (202 esperado). */
@@ -178,7 +188,9 @@ describe.skipIf(!RUN)(
 
       it('filtro state=request retorna apenas corridas no estado pedido', async () => {
         const session = await newSession('T-CORE-14 state');
-        const { status, body } = await session.listRides('state=request&limit=10');
+        const { status, body } = await session.listRides(
+          'state=request&limit=10',
+        );
         expect(status).toBe(200);
         const list = body as RideList;
         // Pode haver 0 (todas já avançaram) — mas qualquer item retornado DEVE estar em 'request'.
@@ -240,9 +252,11 @@ describe.skipIf(!RUN)(
         const uuid = await createRide(session);
 
         const st = await session.getStatus(uuid);
-        const list = (await session.listRides(
-          `originServiceId=${encodeURIComponent(session.groupId)}`,
-        )).body as RideList;
+        const list = (
+          await session.listRides(
+            `originServiceId=${encodeURIComponent(session.groupId)}`,
+          )
+        ).body as RideList;
         const item = list.rides.find((r) => r.rideUuid === uuid);
         expect(item).toBeDefined();
         // O estado lido pelos dois caminhos coincide (mesma fonte de verdade no Core).
@@ -321,19 +335,27 @@ describe.skipIf(!RUN)(
         for (const pr of resolved.proposals) {
           expect(typeof pr.groupId).toBe('string');
           expect(typeof pr.serviceUrl).toBe('string');
-          expect(['accepted', 'passed', 'timeout', 'error']).toContain(pr.status);
+          expect(['accepted', 'passed', 'timeout', 'error']).toContain(
+            pr.status,
+          );
         }
-        const accepted = resolved.proposals.filter((pr) => pr.status === 'accepted');
+        const accepted = resolved.proposals.filter(
+          (pr) => pr.status === 'accepted',
+        );
         if (resolved.winner !== null) {
           // O winner DEVE constar entre os accepted e seu eta/price serem coerentes.
           expect(accepted.length).toBeGreaterThanOrEqual(1);
-          const win = resolved.proposals.find((pr) => pr.groupId === resolved!.winner);
+          const win = resolved.proposals.find(
+            (pr) => pr.groupId === resolved!.winner,
+          );
           expect(win).toBeDefined();
           expect(win!.status).toBe('accepted');
           expect(typeof win!.estimatedPrice).toBe('number');
           expect(typeof win!.estimatedEta).toBe('number');
           // O winner é o de MENOR preço entre os accepted (critério do Core).
-          const minPrice = Math.min(...accepted.map((a) => a.estimatedPrice ?? Infinity));
+          const minPrice = Math.min(
+            ...accepted.map((a) => a.estimatedPrice ?? Infinity),
+          );
           expect(win!.estimatedPrice).toBe(minPrice);
         }
       }, 60_000);
@@ -390,7 +412,11 @@ describe.skipIf(!RUN)(
         const uuid = await createRide(session, 5);
 
         const deadline = Date.now() + 50_000;
-        let events: Array<{ eventType: string; serviceId: string; logicalTimestamp: number }> = [];
+        let events: Array<{
+          eventType: string;
+          serviceId: string;
+          logicalTimestamp: number;
+        }> = [];
         while (Date.now() < deadline) {
           const { status, body } = await session.getAudit(uuid);
           expect(status).toBe(200); // /audit NÃO regride a 500 em compensating (diferente de /proposals)

@@ -17,25 +17,25 @@ Antes de continuar, leia os dois arquivos abaixo para ter o contexto completo:
 
 O que **já foi feito** (não reimplementar):
 
-| Item | Status |
-|------|--------|
-| C-BE-01 | ✅ 20 testes unitários RidesService (spec.ts expandido) |
-| C-BE-02 | ✅ /health retorna 503 + DOWN quando banco falha |
-| C-BE-04 | ✅ prettier --check no CI |
-| C-BE-06 | ✅ ETA haversine para corridas delegadas de entrada |
-| C-BE-07 | ✅ Toggle Offline/Em corrida no DriverRow; label "Encerrar turno" |
-| C-BE-08 | ✅ Motor de preço no leilão (R$5 + R$2,50/km) |
-| C-FE-01 | ✅ CausalAuditPanel no painel da Federação |
-| C-OBS-01 | ✅ correlation_id global via AsyncLocalStorage + middleware |
-| C-DOC-01 | ✅ CORE_INTEGRATION_TEST_SPEC — breaker corrigido para 3 falhas |
-| C-DOC-02 | ✅ IMPLEMENTATION_SPEC atualizada para Mapbox GL |
-| C-DOC-03 | ✅ Thresholds documentados em decisions.md |
-| C-DOC-04 | ✅ architecture.md traduzido para PT-BR |
-| C-DOC-04-A | ✅ Grafana renomeado para "RideBridge — Observabilidade" |
-| C-DEMO-01 | ✅ CONTRIBUTIONS.md preenchido |
-| C-DEMO-02 | ✅ docs/demo-script.md + scripts/seed-demo.mjs |
-| C-DEMO-03 | ✅ scripts/inject-fault.sh |
-| C-DEMO-04 | ✅ Justificativa formal de deploy em decisions.md |
+| Item       | Status                                                            |
+| ---------- | ----------------------------------------------------------------- |
+| C-BE-01    | ✅ 20 testes unitários RidesService (spec.ts expandido)           |
+| C-BE-02    | ✅ /health retorna 503 + DOWN quando banco falha                  |
+| C-BE-04    | ✅ prettier --check no CI                                         |
+| C-BE-06    | ✅ ETA haversine para corridas delegadas de entrada               |
+| C-BE-07    | ✅ Toggle Offline/Em corrida no DriverRow; label "Encerrar turno" |
+| C-BE-08    | ✅ Motor de preço no leilão (R$5 + R$2,50/km)                     |
+| C-FE-01    | ✅ CausalAuditPanel no painel da Federação                        |
+| C-OBS-01   | ✅ correlation_id global via AsyncLocalStorage + middleware       |
+| C-DOC-01   | ✅ CORE_INTEGRATION_TEST_SPEC — breaker corrigido para 3 falhas   |
+| C-DOC-02   | ✅ IMPLEMENTATION_SPEC atualizada para Mapbox GL                  |
+| C-DOC-03   | ✅ Thresholds documentados em decisions.md                        |
+| C-DOC-04   | ✅ architecture.md traduzido para PT-BR                           |
+| C-DOC-04-A | ✅ Grafana renomeado para "RideBridge — Observabilidade"          |
+| C-DEMO-01  | ✅ CONTRIBUTIONS.md preenchido                                    |
+| C-DEMO-02  | ✅ docs/demo-script.md + scripts/seed-demo.mjs                    |
+| C-DEMO-03  | ✅ scripts/inject-fault.sh                                        |
+| C-DEMO-04  | ✅ Justificativa formal de deploy em decisions.md                 |
 
 ---
 
@@ -67,6 +67,7 @@ git commit -m "feat(web): pente-fino UI — Mapbox GL, RideStatusHero, formato e
 O diretório `core-infra/app/` tem o código-fonte bundlado do Core — não deve existir no repo.
 
 Passos:
+
 1. Verificar `.github/workflows/integration.yml` — o job usa `core-infra/app/` para buildar a imagem do Core.
 2. Substituir o build local por `image:` de registro pré-existente OU por `git clone` via `CORE_REPO_TOKEN` (secret no GitHub).
 3. `git rm -r core-infra/app/`
@@ -86,6 +87,7 @@ Passos:
 O fix do GAP-2 já faz polling de ~15s. Para desfechos tardios (Core demora mais que a janela), o desfecho nunca é capturado.
 
 Implementação (Opção A — sem RabbitMQ):
+
 1. Adicionar campo `coreRideUuid String? @unique` ao model `Ride` em `apps/api/prisma/schema.prisma`.
 2. Em `OutboundRideProcessor.processOutboundRide`, após `requestAuction` retornar, persistir `ride.coreRideUuid` via `prisma.ride.update`.
 3. Criar `apps/api/src/modules/rides/outbound-outcome.scheduler.ts` com `@Cron('*/30 * * * * *')` que busca rides `DELEGATED_OUT` com `coreRideUuid != null` e chama `processOutboundOutcome`.
@@ -103,6 +105,7 @@ Implementação (Opção A — sem RabbitMQ):
 ```bash
 grep -n "as any" apps/api/src/modules/rides/rides.service.ts
 ```
+
 Substituir cada `as any` pelo tipo Prisma correto (`Prisma.RideCreateInput`, `Prisma.RideUpdateInput`).
 Validar: `pnpm --filter @ridefleet/api typecheck` → zero erros.
 
@@ -146,11 +149,11 @@ Checklist §10 do `FINAL_CORRECTIONS_SPEC.md` deve estar **100% preenchido** ant
 
 ## Arquivos de referência
 
-| Arquivo | Para que serve |
-|---------|---------------|
-| `docs/specs/FINAL_CORRECTIONS_SPEC.md` | Spec executável com todos os itens |
-| `docs/demo-script.md` | Roteiro dos 3 cenários da apresentação |
-| `docs/decisions.md` | Decisões arquiteturais (incluindo justificativas de arguição) |
-| `docs/CONTRIBUTIONS.md` | Peer review — preencher antes da entrega |
-| `scripts/seed-demo.mjs` | Seed de motoristas + passageiro |
-| `scripts/inject-fault.sh` | Injeção de falhas ao vivo |
+| Arquivo                                | Para que serve                                                |
+| -------------------------------------- | ------------------------------------------------------------- |
+| `docs/specs/FINAL_CORRECTIONS_SPEC.md` | Spec executável com todos os itens                            |
+| `docs/demo-script.md`                  | Roteiro dos 3 cenários da apresentação                        |
+| `docs/decisions.md`                    | Decisões arquiteturais (incluindo justificativas de arguição) |
+| `docs/CONTRIBUTIONS.md`                | Peer review — preencher antes da entrega                      |
+| `scripts/seed-demo.mjs`                | Seed de motoristas + passageiro                               |
+| `scripts/inject-fault.sh`              | Injeção de falhas ao vivo                                     |

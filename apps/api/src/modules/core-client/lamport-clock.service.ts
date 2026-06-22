@@ -14,8 +14,11 @@ export class LamportClockService {
   }
 
   update(receivedTimestamp: number | string): number {
-    const received = typeof receivedTimestamp === 'string' ? parseInt(receivedTimestamp, 10) : receivedTimestamp;
-    
+    const received =
+      typeof receivedTimestamp === 'string'
+        ? parseInt(receivedTimestamp, 10)
+        : receivedTimestamp;
+
     if (isNaN(received)) {
       return this.tick();
     }

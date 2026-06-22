@@ -62,7 +62,10 @@ export function DriverRow({ driver, onToggle, onRemove }: DriverRowProps) {
   }
 
   return (
-    <li className="fleet-row" style={{ ['--led-color' as string]: color } as CSSProperties}>
+    <li
+      className="fleet-row"
+      style={{ ['--led-color' as string]: color } as CSSProperties}
+    >
       <span className="fleet-row__avatar" aria-hidden="true">
         {initials(driver.name)}
       </span>
@@ -72,7 +75,10 @@ export function DriverRow({ driver, onToggle, onRemove }: DriverRowProps) {
         <span className="fleet-row__plate">{driver.vehiclePlate}</span>
       </div>
 
-      <span className="fleet-row__location" title="Sem GPS no backend — localização simulada">
+      <span
+        className="fleet-row__location"
+        title="Sem GPS no backend — localização simulada"
+      >
         <MapPinOff size={13} aria-hidden="true" />
         Localização [SIM]
       </span>
@@ -86,7 +92,11 @@ export function DriverRow({ driver, onToggle, onRemove }: DriverRowProps) {
         type="button"
         role="switch"
         aria-checked={isAvailable}
-        className={['fed-toggle', isAvailable ? 'is-on' : '', isBusy ? 'is-locked' : '']
+        className={[
+          'fed-toggle',
+          isAvailable ? 'is-on' : '',
+          isBusy ? 'is-locked' : '',
+        ]
           .filter(Boolean)
           .join(' ')}
         onClick={handleToggle}
@@ -123,7 +133,9 @@ export function DriverRow({ driver, onToggle, onRemove }: DriverRowProps) {
             onClick={handleRemove}
             disabled={removing}
           >
-            {removing ? <Loader2 size={13} className="fed-spin" aria-hidden="true" /> : null}
+            {removing ? (
+              <Loader2 size={13} className="fed-spin" aria-hidden="true" />
+            ) : null}
             Remover
           </button>
           <button

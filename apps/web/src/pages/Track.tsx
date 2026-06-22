@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ban, Car, Loader2, MapPin, Navigation, Plus, Route } from 'lucide-react';
+import {
+  Ban,
+  Car,
+  Loader2,
+  MapPin,
+  Navigation,
+  Plus,
+  Route,
+} from 'lucide-react';
 import { RideStatus } from '@ridefleet/shared';
 import type { GeoPoint } from '@ridefleet/shared';
 import { RideMap } from '../components/map/RideMap';
@@ -33,8 +41,12 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-function hasCoords(point?: GeoPoint | null): point is GeoPoint & { lat: number; lng: number } {
-  return !!point && typeof point.lat === 'number' && typeof point.lng === 'number';
+function hasCoords(
+  point?: GeoPoint | null,
+): point is GeoPoint & { lat: number; lng: number } {
+  return (
+    !!point && typeof point.lat === 'number' && typeof point.lng === 'number'
+  );
 }
 
 /**
@@ -121,21 +133,31 @@ function pointAlongRoute(
  * Offset equiretangular corrigido pelo cosseno da latitude — uso métrico aproximado,
  * suficiente para o spawn do motorista (T11). ~111,32 km por grau de latitude.
  */
-function offsetPoint(origin: { lat: number; lng: number }, bearingDeg: number, distanceKm: number) {
+function offsetPoint(
+  origin: { lat: number; lng: number },
+  bearingDeg: number,
+  distanceKm: number,
+) {
   const KM_PER_DEG = 111.32;
   const br = (bearingDeg * Math.PI) / 180;
   const dLat = (distanceKm * Math.cos(br)) / KM_PER_DEG;
-  const dLng = (distanceKm * Math.sin(br)) / (KM_PER_DEG * Math.cos((origin.lat * Math.PI) / 180));
+  const dLng =
+    (distanceKm * Math.sin(br)) /
+    (KM_PER_DEG * Math.cos((origin.lat * Math.PI) / 180));
   return { lat: origin.lat + dLat, lng: origin.lng + dLng };
 }
 
 /** Rumo (bearing, 0 = N, 90 = E) de `a` para `b`, em graus [0,360). */
-function bearingDeg(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+function bearingDeg(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
   const φ1 = (a.lat * Math.PI) / 180;
   const φ2 = (b.lat * Math.PI) / 180;
   const Δλ = ((b.lng - a.lng) * Math.PI) / 180;
   const y = Math.sin(Δλ) * Math.cos(φ2);
-  const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+  const x =
+    Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
@@ -197,7 +219,15 @@ const DRIVER_VISIBLE_STATUSES: readonly RideStatus[] = [
 export function Track() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { activeRide, drivers, loading, upsertRide, connection, setActiveRide, refreshFleetStatus } = useRide();
+  const {
+    activeRide,
+    drivers,
+    loading,
+    upsertRide,
+    connection,
+    setActiveRide,
+    refreshFleetStatus,
+  } = useRide();
   const reducedMotion = usePrefersReducedMotion();
   // Painel rolável com barra escondida + fade interativo de "ainda há conteúdo".
   const panelRef = useScrollFade<HTMLElement>();
@@ -239,7 +269,9 @@ export function Track() {
   // corrida veio como coordenada crua (criada fora do /solicitar). Resolvido UMA vez
   // por ponta; falha mantém a coord (fallback silencioso). `null` = usa o label cru.
   const [resolvedOrigin, setResolvedOrigin] = useState<string | null>(null);
-  const [resolvedDestination, setResolvedDestination] = useState<string | null>(null);
+  const [resolvedDestination, setResolvedDestination] = useState<string | null>(
+    null,
+  );
 
   const rideId = activeRide?.id;
   const status = activeRide?.status;
@@ -297,12 +329,17 @@ export function Track() {
   );
 
   const assignedDriver = useMemo(
-    () => (activeRide?.assignedDriverId ? drivers.find((d) => d.id === activeRide.assignedDriverId) : undefined),
+    () =>
+      activeRide?.assignedDriverId
+        ? drivers.find((d) => d.id === activeRide.assignedDriverId)
+        : undefined,
     [activeRide?.assignedDriverId, drivers],
   );
 
   const originLL = hasCoords(activeRide?.origin) ? activeRide.origin : null;
-  const destinationLL = hasCoords(activeRide?.destination) ? activeRide.destination : null;
+  const destinationLL = hasCoords(activeRide?.destination)
+    ? activeRide.destination
+    : null;
 
   // Marcador do motorista só quando há motorista atribuído, a corrida não está
   // delegando para fora, e ambos os pontos têm coordenadas (§6.2).
@@ -336,7 +373,8 @@ export function Track() {
     [resolvedOrigin, activeRide?.origin?.label],
   );
   const destinationParts = useMemo(
-    () => splitLabel(resolvedDestination ?? activeRide?.destination?.label ?? ''),
+    () =>
+      splitLabel(resolvedDestination ?? activeRide?.destination?.label ?? ''),
     [resolvedDestination, activeRide?.destination?.label],
   );
 
@@ -347,7 +385,11 @@ export function Track() {
   const originLatForSpawn = originLL?.lat;
   const originLngForSpawn = originLL?.lng;
   const spawn = useMemo<SpawnSeed | null>(() => {
-    if (!rideId || typeof originLatForSpawn !== 'number' || typeof originLngForSpawn !== 'number') {
+    if (
+      !rideId ||
+      typeof originLatForSpawn !== 'number' ||
+      typeof originLngForSpawn !== 'number'
+    ) {
       return null;
     }
     if (spawnRef.current?.rideId === rideId) return spawnRef.current;
@@ -364,7 +406,11 @@ export function Track() {
     if (finishing) {
       const fFrac = 0.4 + rand() * 0.35; // 40–75% do trecho spawn→A
       const jitterDeg = (rand() - 0.5) * 40; // desvio lateral ±20°
-      dropoff = offsetPoint(point, bearingDeg(point, a) + jitterDeg, haversineKm(point, a) * fFrac);
+      dropoff = offsetPoint(
+        point,
+        bearingDeg(point, a) + jitterDeg,
+        haversineKm(point, a) * fFrac,
+      );
     }
     const seeded: SpawnSeed = { rideId, point, finishing, dropoff };
     spawnRef.current = seeded;
@@ -381,8 +427,14 @@ export function Track() {
     }
     return { coords, cum, total: cum[cum.length - 1] };
   };
-  const approachMetrics = useMemo(() => buildMetrics(approachRoute?.coordinates), [approachRoute?.coordinates]);
-  const finishingMetrics = useMemo(() => buildMetrics(finishingRoute?.coordinates), [finishingRoute?.coordinates]);
+  const approachMetrics = useMemo(
+    () => buildMetrics(approachRoute?.coordinates),
+    [approachRoute?.coordinates],
+  );
+  const finishingMetrics = useMemo(
+    () => buildMetrics(finishingRoute?.coordinates),
+    [finishingRoute?.coordinates],
+  );
 
   const driverPoint: GeoPoint | null = useMemo(() => {
     if (!showDriver || !originLL || !destinationLL) return null;
@@ -414,7 +466,8 @@ export function Track() {
         );
         return { label, lat, lng };
       }
-      const start = spawn.finishing && spawn.dropoff ? spawn.dropoff : spawn.point;
+      const start =
+        spawn.finishing && spawn.dropoff ? spawn.dropoff : spawn.point;
       return { label, lat: start.lat, lng: start.lng };
     }
     // [SIM] sobre o traçado viário A→B: a fração mapeia para o comprimento acumulado
@@ -498,18 +551,28 @@ export function Track() {
   const originLabel = activeRide?.origin?.label;
   const destLabel = activeRide?.destination?.label;
   useEffect(() => {
-    if (typeof originLat !== 'number' || typeof originLng !== 'number' || !looksLikeCoord(originLabel)) {
+    if (
+      typeof originLat !== 'number' ||
+      typeof originLng !== 'number' ||
+      !looksLikeCoord(originLabel)
+    ) {
       setResolvedOrigin(null);
       return;
     }
     const controller = new AbortController();
-    void reverseGeocode(originLat, originLng, controller.signal).then((name) => {
-      if (!controller.signal.aborted && name) setResolvedOrigin(name);
-    });
+    void reverseGeocode(originLat, originLng, controller.signal).then(
+      (name) => {
+        if (!controller.signal.aborted && name) setResolvedOrigin(name);
+      },
+    );
     return () => controller.abort();
   }, [originLat, originLng, originLabel]);
   useEffect(() => {
-    if (typeof destLat !== 'number' || typeof destLng !== 'number' || !looksLikeCoord(destLabel)) {
+    if (
+      typeof destLat !== 'number' ||
+      typeof destLng !== 'number' ||
+      !looksLikeCoord(destLabel)
+    ) {
       setResolvedDestination(null);
       return;
     }
@@ -574,7 +637,14 @@ export function Track() {
   // Aproximação até A (F→A se finalizando, senão spawn→A).
   useEffect(() => {
     const controller = new AbortController();
-    fetchLeg(approachOriginLat, approachOriginLng, originLat, originLng, setApproachRoute, controller.signal);
+    fetchLeg(
+      approachOriginLat,
+      approachOriginLng,
+      originLat,
+      originLng,
+      setApproachRoute,
+      controller.signal,
+    );
     return () => controller.abort();
   }, [approachOriginLat, approachOriginLng, originLat, originLng]);
 
@@ -585,7 +655,14 @@ export function Track() {
       return;
     }
     const controller = new AbortController();
-    fetchLeg(spawnLat, spawnLng, dropLat, dropLng, setFinishingRoute, controller.signal);
+    fetchLeg(
+      spawnLat,
+      spawnLng,
+      dropLat,
+      dropLng,
+      setFinishingRoute,
+      controller.signal,
+    );
     return () => controller.abort();
   }, [spawnLat, spawnLng, dropLat, dropLng, spawn?.finishing]);
 
@@ -614,7 +691,10 @@ export function Track() {
     let cancelled = false;
     let intervalId = 0;
     // Anima uma fração 0→1 em passos de APPROACH_STEP; ao completar, chama `onDone`.
-    const animate = (setFrac: (updater: (f: number) => number) => void, onDone: () => void) => {
+    const animate = (
+      setFrac: (updater: (f: number) => number) => void,
+      onDone: () => void,
+    ) => {
       intervalId = window.setInterval(() => {
         setFrac((f) => {
           const next = f + APPROACH_STEP;
@@ -642,7 +722,14 @@ export function Track() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [showDriver, preBoarding, spawn, reducedMotion, approachReady, finishingReady]);
+  }, [
+    showDriver,
+    preBoarding,
+    spawn,
+    reducedMotion,
+    approachReady,
+    finishingReady,
+  ]);
 
   // Timer do confirm inline: limpa no unmount/troca de corrida (sem setState órfão).
   useEffect(() => {
@@ -654,7 +741,10 @@ export function Track() {
     if (!confirmCancel) {
       setConfirmCancel(true);
       window.clearTimeout(confirmTimerRef.current);
-      confirmTimerRef.current = window.setTimeout(() => setConfirmCancel(false), 3000);
+      confirmTimerRef.current = window.setTimeout(
+        () => setConfirmCancel(false),
+        3000,
+      );
       return;
     }
     window.clearTimeout(confirmTimerRef.current);
@@ -683,10 +773,18 @@ export function Track() {
         complete: 'Corrida concluída!',
         cancel: 'Corrida cancelada.',
       }[action];
-      const tone = action === 'complete' ? 'success' : action === 'cancel' ? 'warning' : 'info';
+      const tone =
+        action === 'complete'
+          ? 'success'
+          : action === 'cancel'
+            ? 'warning'
+            : 'info';
       toast.push(done, tone);
     } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : 'Não foi possível avançar a corrida.';
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Não foi possível avançar a corrida.';
       toast.push(message, 'danger');
     } finally {
       setPending(null);
@@ -712,7 +810,11 @@ export function Track() {
           icon={Navigation}
           title="Nenhuma corrida ativa"
           description="Solicite uma corrida para acompanhá-la no mapa, em tempo real."
-          action={<Button onClick={() => navigate('/solicitar')}>Pedir corrida</Button>}
+          action={
+            <Button onClick={() => navigate('/solicitar')}>
+              Pedir corrida
+            </Button>
+          }
         />
       </Card>
     );
@@ -772,7 +874,11 @@ export function Track() {
              routePath2 = aproximação ao meu embarque (F→A ou spawn→A, teal);
              routePath3 = finalização da outra corrida (spawn→F, esmaecida) + marcador F.
              Tudo enquadrado na união spawn+F+A+B pelo fitBounds do RideMap. */
-          routePath2={preBoarding && phase !== 'riding' ? (approachRoute?.coordinates ?? null) : null}
+          routePath2={
+            preBoarding && phase !== 'riding'
+              ? (approachRoute?.coordinates ?? null)
+              : null
+          }
           routeEstimated2={approachRoute?.estimated ?? false}
           routePath3={
             preBoarding && phase !== 'riding' && spawn?.finishing
@@ -781,14 +887,19 @@ export function Track() {
           }
           routeEstimated3={finishingRoute?.estimated ?? false}
           dropoff={
-            preBoarding && phase !== 'riding' && spawn?.finishing && spawn.dropoff
+            preBoarding &&
+            phase !== 'riding' &&
+            spawn?.finishing &&
+            spawn.dropoff
               ? { label: 'F', lat: spawn.dropoff.lat, lng: spawn.dropoff.lng }
               : null
           }
           /* Overlays on-map (T-PF-T8/T11): card "Corrida local" (conexão real do hero)
              + balão do motorista. Título/ETA variam por fase (T11): ETA [SIM] na
              aproximação, [REAL] do hero em trânsito; some no terminal. */
-          trackTitle={info.kind === 'local' ? 'Corrida local · RideBridge' : info.label}
+          trackTitle={
+            info.kind === 'local' ? 'Corrida local · RideBridge' : info.label
+          }
           connection={connection}
           driverTipTitle={driverTipTitle}
           driverEtaMinutes={driverTipEta}
@@ -802,7 +913,9 @@ export function Track() {
           etaMinutes={eta}
           info={info}
           connection={connection}
-          priceEstimate={activeRide.priceCents != null ? activeRide.priceCents / 100 : null}
+          priceEstimate={
+            activeRide.priceCents != null ? activeRide.priceCents / 100 : null
+          }
         />
 
         {/* Transparência da delegação — dado REAL (§6.2 / T5.4). O hero já mostra a
@@ -812,7 +925,10 @@ export function Track() {
         {info.kind !== 'local' ? <DelegationBadge info={info} /> : null}
 
         <Card>
-          <RideStatusStepper status={activeRide.status} rideId={activeRide.id} />
+          <RideStatusStepper
+            status={activeRide.status}
+            rideId={activeRide.id}
+          />
         </Card>
 
         {assignedDriver && info.kind !== 'out' ? (
@@ -828,12 +944,20 @@ export function Track() {
               dado REAL do back; distinção §10.7). "~ rota estimada" no fallback.
               Sem rota → some (não mostra "0 km"). */}
           {route ? (
-            <p className="routebox__meta" data-estimated={route.estimated} role="status">
+            <p
+              className="routebox__meta"
+              data-estimated={route.estimated}
+              role="status"
+            >
               <Route size={14} aria-hidden="true" />
               <span>
-                <strong className="tnum">{formatDistance(route.distanceKm)}</strong>
+                <strong className="tnum">
+                  {formatDistance(route.distanceKm)}
+                </strong>
                 {' · '}
-                <span className="tnum">{formatDuration(route.durationMin)}</span>
+                <span className="tnum">
+                  {formatDuration(route.durationMin)}
+                </span>
                 {route.estimated ? (
                   <span className="routebox__meta-est"> · ~ rota estimada</span>
                 ) : null}
@@ -861,7 +985,9 @@ export function Track() {
             <span className="routebox__text">
               <span className="routebox__title">{destinationParts.title}</span>
               {destinationParts.address ? (
-                <span className="routebox__addr">{destinationParts.address}</span>
+                <span className="routebox__addr">
+                  {destinationParts.address}
+                </span>
               ) : null}
             </span>
           </div>
@@ -874,7 +1000,9 @@ export function Track() {
         <Button
           variant="ghost"
           block
-          className={['track__cancel', confirmCancel ? 'is-confirming' : ''].filter(Boolean).join(' ')}
+          className={['track__cancel', confirmCancel ? 'is-confirming' : '']
+            .filter(Boolean)
+            .join(' ')}
           disabled={!canCancel || pending !== null}
           onClick={handleCancelClick}
           title={
@@ -930,8 +1058,9 @@ export function Track() {
             <DelegationBadge info={simInfo} sim />
             <p className="track__sim-preview-note">
               <MapPin size={13} aria-hidden="true" />
-              Simulação visual: nenhuma chamada ao backend. A delegação real é disparada por overflow —
-              zere a frota no <strong>Controle da Frota</strong> e peça uma nova corrida.
+              Simulação visual: nenhuma chamada ao backend. A delegação real é
+              disparada por overflow — zere a frota no{' '}
+              <strong>Controle da Frota</strong> e peça uma nova corrida.
             </p>
           </Card>
         ) : null}

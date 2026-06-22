@@ -28,12 +28,12 @@ curl http://localhost:3000/health
 
 **Portas:**
 
-| Serviço    | URL                              |
-| ---------- | -------------------------------- |
-| Frontend   | http://localhost:5173            |
-| API        | http://localhost:3000            |
+| Serviço    | URL                                  |
+| ---------- | ------------------------------------ |
+| Frontend   | http://localhost:5173                |
+| API        | http://localhost:3000                |
 | Grafana    | http://localhost:3001 (admin/123456) |
-| Prometheus | http://localhost:9091            |
+| Prometheus | http://localhost:9091                |
 
 ---
 

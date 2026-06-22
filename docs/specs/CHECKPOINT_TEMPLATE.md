@@ -5,6 +5,7 @@
 > Mantenha checkpoints em ordem **cronológica decrescente** (mais recente no topo).
 >
 > Regras:
+>
 > - Não invente status. Se algo não foi testado, escreva `NOT_TESTED`; se está parcial, `PARTIAL`; se não se aplica, `N/A`.
 > - Sempre citar caminhos de arquivo no formato `apps/api/src/.../arquivo.ts:linha` quando possível.
 > - Toda decisão nova deve **também** entrar na Seção 6 de `IMPLEMENTATION_SPEC.md` (não apenas aqui).
@@ -34,18 +35,18 @@
 
 ### Arquivos alterados
 
-| Arquivo | Tipo | Resumo |
-|---------|------|--------|
+| Arquivo                 | Tipo                   | Resumo        |
+| ----------------------- | ---------------------- | ------------- |
 | `caminho/do/arquivo.ts` | added/modified/deleted | <o que mudou> |
-| … | … | … |
+| …                       | …                      | …             |
 
 ### Decisões tomadas
 
 > Replicar cada decisão também na Seção 6 do `IMPLEMENTATION_SPEC.md` (mesma redação).
 
-| Decisão | Justificativa | Impacto | Risco | Status |
-|---------|---------------|---------|-------|--------|
-| <texto> | <por quê> | <consequência prática> | <o que pode dar errado> | DONE / PARTIAL / NEEDS_VALIDATION |
+| Decisão | Justificativa | Impacto                | Risco                   | Status                            |
+| ------- | ------------- | ---------------------- | ----------------------- | --------------------------------- |
+| <texto> | <por quê>     | <consequência prática> | <o que pode dar errado> | DONE / PARTIAL / NEEDS_VALIDATION |
 
 ### Como testar
 
@@ -99,9 +100,9 @@ curl -X POST http://localhost:3000/api/passengers -H 'Content-Type: application/
 
 > Lista que **também** será inserida na Seção 15 do `IMPLEMENTATION_SPEC.md` na prioridade correta.
 
-| ID | Descrição | Prioridade | Responsável sugerido | Critério de aceite |
-|----|-----------|------------|----------------------|-------------------|
-| novo-N | <texto> | Alta/Média/Baixa/Bloqueado_pelo_Core | <Nome> | <condição mensurável> |
+| ID     | Descrição | Prioridade                           | Responsável sugerido | Critério de aceite    |
+| ------ | --------- | ------------------------------------ | -------------------- | --------------------- |
+| novo-N | <texto>   | Alta/Média/Baixa/Bloqueado_pelo_Core | <Nome>               | <condição mensurável> |
 
 ### Riscos abertos / atenção
 

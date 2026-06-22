@@ -31,14 +31,18 @@ async function main() {
 
   for (const driver of drivers) {
     const created = await post('/api/drivers', driver);
-    console.log(`✓ Motorista criado: ${created.name} (${created.id.slice(0, 8)})`);
+    console.log(
+      `✓ Motorista criado: ${created.name} (${created.id.slice(0, 8)})`,
+    );
   }
 
   const passenger = await post('/api/passengers', {
     name: 'Passageiro Demo',
     phone: '(11) 99999-0000',
   });
-  console.log(`✓ Passageiro criado: ${passenger.name} (${passenger.id.slice(0, 8)})`);
+  console.log(
+    `✓ Passageiro criado: ${passenger.name} (${passenger.id.slice(0, 8)})`,
+  );
 
   console.log('\nSeed concluído! Ambiente pronto para a demo.');
   console.log(`→ Frontend: http://localhost:5173`);

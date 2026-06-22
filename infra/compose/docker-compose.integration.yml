@@ -53,7 +53,12 @@ services:
       dockerfile: apps/api/Dockerfile
     container_name: ridefleet-api-a
     # O estágio `runner` só roda `start`; aqui aplicamos o schema antes de subir.
-    command: ['sh', '-c', 'pnpm --filter @ridefleet/api db:deploy && pnpm --filter @ridefleet/api start']
+    command:
+      [
+        'sh',
+        '-c',
+        'pnpm --filter @ridefleet/api db:deploy && pnpm --filter @ridefleet/api start',
+      ]
     environment:
       SERVICE_ID: group-17
       SERVICE_NAME: Grupo 17 - Originador (sem frota)
@@ -111,7 +116,12 @@ services:
       dockerfile: apps/api/Dockerfile
     container_name: ridefleet-api-b
     # O estágio `runner` só roda `start`; aqui aplicamos o schema antes de subir.
-    command: ['sh', '-c', 'pnpm --filter @ridefleet/api db:deploy && pnpm --filter @ridefleet/api start']
+    command:
+      [
+        'sh',
+        '-c',
+        'pnpm --filter @ridefleet/api db:deploy && pnpm --filter @ridefleet/api start',
+      ]
     environment:
       SERVICE_ID: group-17b
       SERVICE_NAME: Grupo 17b - Parceiro de teste

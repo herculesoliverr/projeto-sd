@@ -5,7 +5,13 @@ import { useApiResource } from '../../lib/useApiResource';
 import { SdCard } from './SdCard';
 import { SdState } from './SdState';
 
-type Flow = { key: string; label: string; value: number; color: string; icon: LucideIcon };
+type Flow = {
+  key: string;
+  label: string;
+  value: number;
+  color: string;
+  icon: LucideIcon;
+};
 
 /**
  * §7.1 — Locais vs delegadas (in/out) — agora REAL (T-BE5).
@@ -16,9 +22,13 @@ type Flow = { key: string; label: string; value: number; color: string; icon: Lu
  * NÃO são duplicadas aqui — este card é a visão por origem de domínio (§10.7).
  */
 export function QueuesCard() {
-  const { data, loading, error, reload } = useApiResource(() => api.getRideFlowStats(), [], {
-    intervalMs: 5000,
-  });
+  const { data, loading, error, reload } = useApiResource(
+    () => api.getRideFlowStats(),
+    [],
+    {
+      intervalMs: 5000,
+    },
+  );
 
   const flows: Flow[] = data
     ? [
@@ -51,9 +61,10 @@ export function QueuesCard() {
   return (
     <SdCard icon={Split} title="Locais vs delegadas (in/out)" req="§7.1" real>
       <p className="queues__note">
-        Repartição <strong>real</strong> das corridas por origem de domínio (counters da{' '}
-        <strong>T-BE5</strong>, agregados do banco). As filas operacionais já estão nos KPIs de
-        saúde acima — aqui é só a visão local × delegadas.
+        Repartição <strong>real</strong> das corridas por origem de domínio
+        (counters da <strong>T-BE5</strong>, agregados do banco). As filas
+        operacionais já estão nos KPIs de saúde acima — aqui é só a visão local
+        × delegadas.
       </p>
 
       <SdState loading={loading} error={error} empty={!data} onRetry={reload}>
@@ -62,7 +73,10 @@ export function QueuesCard() {
             <span
               key={f.key}
               className="queues__bar-seg"
-              style={{ width: `${(f.value / total) * 100}%`, background: f.color }}
+              style={{
+                width: `${(f.value / total) * 100}%`,
+                background: f.color,
+              }}
             />
           ))}
         </div>

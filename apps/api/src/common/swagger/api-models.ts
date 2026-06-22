@@ -111,7 +111,8 @@ export class CreateRideRequest {
 export class CancelRideRequest {
   @ApiPropertyOptional({
     example: 'Passenger gave up',
-    description: 'Optional free-form cancellation reason (logged, not persisted).',
+    description:
+      'Optional free-form cancellation reason (logged, not persisted).',
   })
   declare reason?: string;
 }
@@ -269,7 +270,10 @@ export class HealthResponseModel {
 }
 
 export class RideFlowStatsResponse {
-  @ApiProperty({ example: 42, description: 'Rides matched by the local fleet.' })
+  @ApiProperty({
+    example: 42,
+    description: 'Rides matched by the local fleet.',
+  })
   declare local: number;
 
   @ApiProperty({
@@ -299,7 +303,10 @@ export class CircuitBreakerTransitionModel {
 }
 
 export class CircuitBreakerSnapshotResponse {
-  @ApiProperty({ example: 'core', description: 'Stable id of the guarded dependency.' })
+  @ApiProperty({
+    example: 'core',
+    description: 'Stable id of the guarded dependency.',
+  })
   declare serviceId: string;
 
   @ApiProperty({ example: 'Core Mediator' })
@@ -308,15 +315,22 @@ export class CircuitBreakerSnapshotResponse {
   @ApiProperty({ enum: CIRCUIT_BREAKER_STATES, example: 'closed' })
   declare state: CircuitBreakerState;
 
-  @ApiProperty({ example: 0, description: 'Consecutive recent failures toward the open threshold.' })
+  @ApiProperty({
+    example: 0,
+    description: 'Consecutive recent failures toward the open threshold.',
+  })
   declare failureCount: number;
 
-  @ApiProperty({ example: 5, description: 'Failures that trip the breaker open.' })
+  @ApiProperty({
+    example: 5,
+    description: 'Failures that trip the breaker open.',
+  })
   declare failureThreshold: number;
 
   @ApiPropertyOptional({
     example: 18,
-    description: 'Seconds left before the breaker probes again (only while open).',
+    description:
+      'Seconds left before the breaker probes again (only while open).',
   })
   declare cooldownSeconds?: number;
 
@@ -331,27 +345,32 @@ export class DelegationAttemptResponse {
   @ApiProperty({ format: 'uuid' })
   declare rideId: string;
 
-  @ApiProperty({ enum: ['PENDING', 'SUBMITTED', 'FAILED'], example: 'SUBMITTED' })
+  @ApiProperty({
+    enum: ['PENDING', 'SUBMITTED', 'FAILED'],
+    example: 'SUBMITTED',
+  })
   declare status: string;
 
   @ApiPropertyOptional({
     nullable: true,
     example: 'http://core:8080',
-    description: 'Target the ride was dispatched to (the Core base URL), if dispatched.',
+    description:
+      'Target the ride was dispatched to (the Core base URL), if dispatched.',
   })
   declare targetService?: string | null;
 
   @ApiPropertyOptional({
     nullable: true,
     example: 'overflow',
-    description: 'Reason recorded for the attempt (e.g. overflow, no-available-driver).',
+    description:
+      'Reason recorded for the attempt (e.g. overflow, no-available-driver).',
   })
   declare failureReason?: string | null;
 
   @ApiPropertyOptional({
     enum: RideStatus,
     nullable: true,
-    description: "Current status of the underlying ride, for context.",
+    description: 'Current status of the underlying ride, for context.',
   })
   declare rideStatus?: RideStatus | null;
 
@@ -368,13 +387,15 @@ export class CoreAuditEventModel {
 
   @ApiProperty({
     example: 'group-17b',
-    description: 'Originator / winner / `core` mediator that produced the event.',
+    description:
+      'Originator / winner / `core` mediator that produced the event.',
   })
   declare serviceId: string;
 
   @ApiProperty({
     example: 13,
-    description: "The Core's Lamport clock for this event (global, `max(local,received)+1`).",
+    description:
+      "The Core's Lamport clock for this event (global, `max(local,received)+1`).",
   })
   declare logicalTimestamp: number;
 
@@ -384,7 +405,8 @@ export class CoreAuditEventModel {
   @ApiPropertyOptional({
     type: Object,
     nullable: true,
-    description: 'Event payload; for `state_transition` includes `clientLogicalTimestamp`.',
+    description:
+      'Event payload; for `state_transition` includes `clientLogicalTimestamp`.',
   })
   declare payload?: Record<string, unknown> | null;
 }
@@ -395,26 +417,30 @@ export class RideCausalAuditResponse {
 
   @ApiProperty({
     type: [CoreAuditEventModel],
-    description: "The Core's cross-service causal log, Lamport-ordered. `[]` if unavailable.",
+    description:
+      "The Core's cross-service causal log, Lamport-ordered. `[]` if unavailable.",
   })
   declare coreEvents: CoreAuditEventModel[];
 
   @ApiProperty({
     example: true,
-    description: 'Whether the Core `/audit` was consumed (breaker closed + ride known).',
+    description:
+      'Whether the Core `/audit` was consumed (breaker closed + ride known).',
   })
   declare coreAvailable: boolean;
 
   @ApiProperty({
     type: [RideEventResponse],
-    description: 'Our locally-owned ride timeline; `[]` when the uuid is not correlatable.',
+    description:
+      'Our locally-owned ride timeline; `[]` when the uuid is not correlatable.',
   })
   declare localEvents: RideEventResponse[];
 
   @ApiPropertyOptional({
     enum: RideStatus,
     nullable: true,
-    description: 'Our local ride status for context; `null` when we hold no local ride.',
+    description:
+      'Our local ride status for context; `null` when we hold no local ride.',
   })
   declare localStatus?: RideStatus | null;
 }

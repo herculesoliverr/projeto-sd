@@ -100,7 +100,11 @@ type LocalRide = {
   assignedDriverId: string | null;
 };
 
-type LocalEvent = { event: string; serviceOrigin: string; logicalTimestamp: string | null };
+type LocalEvent = {
+  event: string;
+  serviceOrigin: string;
+  logicalTimestamp: string | null;
+};
 
 /** Lê o `mode` reportado pelo mock-partner (precondição: deve ser 'pass'). */
 async function mockMode(): Promise<string | null> {
@@ -140,7 +144,9 @@ async function coreGroupCount(session: CoreSession): Promise<number> {
 }
 
 /** Conjunto atual de `rideUuid` originados por group-17 (lista paginada do Core). */
-async function coreOutboundRideUuids(session: CoreSession): Promise<Set<string>> {
+async function coreOutboundRideUuids(
+  session: CoreSession,
+): Promise<Set<string>> {
   const res = await fetch(
     `${CORE_BASE_URL}/api/v1/rides?originServiceId=${ORIGINATOR_GROUP_ID}&limit=50`,
     { headers: { 'X-API-Key': session.apiKey } },
@@ -194,7 +200,11 @@ async function pollLocalRide(
 ): Promise<LocalRide | null> {
   let last: LocalRide | null = null;
   for (let i = 0; i < maxTries; i++) {
-    const { status, body } = await httpJson<LocalRide>(base, 'GET', `/api/rides/${rideId}`);
+    const { status, body } = await httpJson<LocalRide>(
+      base,
+      'GET',
+      `/api/rides/${rideId}`,
+    );
     if (status === 200) {
       last = body;
       if (predicate(body)) return body;
@@ -228,15 +238,15 @@ async function pollLocalEventsContain(
   return seen;
 }
 
-describe.skipIf(!RUN)('T-CORE-20 · delegação de SAÍDA (happy path E2E) — fecha GAP-1, exercita GAP-2/3', () => {
-  let mode: string | null = null;
-  beforeAll(async () => {
-    mode = await mockMode();
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-20 · delegação de SAÍDA (happy path E2E) — fecha GAP-1, exercita GAP-2/3',
+  () => {
+    let mode: string | null = null;
+    beforeAll(async () => {
+      mode = await mockMode();
+    });
 
-  it(
-    'api-a (sem frota) delega → group-17b vence e dirige → api-a captura o vencedor (GAP-2) e o desfecho; /audit cruza os dois serviços',
-    async () => {
+    it('api-a (sem frota) delega → group-17b vence e dirige → api-a captura o vencedor (GAP-2) e o desfecho; /audit cruza os dois serviços', async () => {
       if (mode !== 'pass') {
         console.warn(
           `[T-CORE-20] PULADO: mock-partner mode='${mode}' (esperado 'pass' p/ a api-b ` +
@@ -282,8 +292,16 @@ describe.skipIf(!RUN)('T-CORE-20 · delegação de SAÍDA (happy path E2E) — f
 
         const created = await apiA<LocalRide>('POST', '/api/rides', {
           passengerId,
-          origin: { label: 'Patos de Minas - Centro', lat: -18.5789, lng: -46.5181 },
-          destination: { label: 'Patos de Minas - Bairro', lat: -18.5912, lng: -46.5076 },
+          origin: {
+            label: 'Patos de Minas - Centro',
+            lat: -18.5789,
+            lng: -46.5181,
+          },
+          destination: {
+            label: 'Patos de Minas - Bairro',
+            lat: -18.5912,
+            lng: -46.5076,
+          },
         });
         expect([200, 201]).toContain(created.status);
         const localId = created.body.id;
@@ -315,7 +333,9 @@ describe.skipIf(!RUN)('T-CORE-20 · delegação de SAÍDA (happy path E2E) — f
           groupId: string;
           status: string;
         }>;
-        const bProposal = proposalList.find((p) => p.groupId === WINNER_GROUP_ID);
+        const bProposal = proposalList.find(
+          (p) => p.groupId === WINNER_GROUP_ID,
+        );
         expect(bProposal).toBeTruthy();
         expect(bProposal!.status).toBe('accepted');
 
@@ -336,18 +356,33 @@ describe.skipIf(!RUN)('T-CORE-20 · delegação de SAÍDA (happy path E2E) — f
 
         // 5) Dirige a saga na api-b, RÁPIDO (lock 60s GAP-3; janela de polling da api-a
         //    ~60s). Cada transição dispara notifyStatus → o Core avança.
-        const confirm = await apiB<LocalRide>('POST', `/api/rides/${rideUuid}/confirm`);
+        const confirm = await apiB<LocalRide>(
+          'POST',
+          `/api/rides/${rideUuid}/confirm`,
+        );
         expect([200, 201]).toContain(confirm.status);
         expect(confirm.body.status).toBe('CONFIRMED');
-        const start = await apiB<LocalRide>('POST', `/api/rides/${rideUuid}/start`);
+        const start = await apiB<LocalRide>(
+          'POST',
+          `/api/rides/${rideUuid}/start`,
+        );
         expect([200, 201]).toContain(start.status);
         expect(start.body.status).toBe('IN_TRANSIT');
-        const complete = await apiB<LocalRide>('POST', `/api/rides/${rideUuid}/complete`);
+        const complete = await apiB<LocalRide>(
+          'POST',
+          `/api/rides/${rideUuid}/complete`,
+        );
         expect([200, 201]).toContain(complete.status);
         expect(complete.body.status).toBe('COMPLETED');
 
         // 6) O Core reflete a conclusão: terminal `complete`, vencedor preservado.
-        const finalState = await pollCoreState(obs, rideUuid!, (s) => s === 'complete', 20, 500);
+        const finalState = await pollCoreState(
+          obs,
+          rideUuid!,
+          (s) => s === 'complete',
+          20,
+          500,
+        );
         expect(finalState.state).toBe('complete');
         expect(finalState.assignedServiceId).toBe(WINNER_GROUP_ID);
 
@@ -386,23 +421,32 @@ describe.skipIf(!RUN)('T-CORE-20 · delegação de SAÍDA (happy path E2E) — f
         expect(services.has(WINNER_GROUP_ID)).toBe(true); // group-17b dirigiu
 
         const created_ev = events.find(
-          (e) => e.eventType === 'ride_created' && e.serviceId === ORIGINATOR_GROUP_ID,
+          (e) =>
+            e.eventType === 'ride_created' &&
+            e.serviceId === ORIGINATOR_GROUP_ID,
         );
         expect(created_ev).toBeTruthy();
-        const winnerEvents = events.filter((e) => e.serviceId === WINNER_GROUP_ID);
+        const winnerEvents = events.filter(
+          (e) => e.serviceId === WINNER_GROUP_ID,
+        );
         expect(winnerEvents.length).toBeGreaterThanOrEqual(1);
-        const firstWinnerTs = Math.min(...winnerEvents.map((e) => Number(e.logicalTimestamp)));
+        const firstWinnerTs = Math.min(
+          ...winnerEvents.map((e) => Number(e.logicalTimestamp)),
+        );
         // happened-before: a criação na origem precede causalmente os eventos do vencedor.
-        expect(Number(created_ev!.logicalTimestamp)).toBeLessThan(firstWinnerTs);
+        expect(Number(created_ev!.logicalTimestamp)).toBeLessThan(
+          firstWinnerTs,
+        );
 
         const winnerTransitions = events.filter(
-          (e) => e.serviceId === WINNER_GROUP_ID && e.eventType === 'state_transition',
+          (e) =>
+            e.serviceId === WINNER_GROUP_ID &&
+            e.eventType === 'state_transition',
         );
         expect(winnerTransitions.length).toBeGreaterThanOrEqual(3);
       } finally {
         await removeDriverB(driverId);
       }
-    },
-    120000, // auction (10s) + saga + janela de polling da api-a (~60s) — folgado.
-  );
-});
+    }, 120000); // auction (10s) + saga + janela de polling da api-a (~60s) — folgado.
+  },
+);

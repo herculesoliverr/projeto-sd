@@ -61,7 +61,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="ui-toast-region" role="region" aria-label="Notificações" aria-live="polite">
+      <div
+        className="ui-toast-region"
+        role="region"
+        aria-label="Notificações"
+        aria-live="polite"
+      >
         {toasts.map((toast) => {
           const Icon = TONE_ICON[toast.tone];
           return (

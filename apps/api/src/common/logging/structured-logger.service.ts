@@ -18,7 +18,9 @@ export class StructuredLogger implements LoggerService {
     timestamp: pino.stdTimeFunctions.isoTime,
   });
 
-  private withCorrelation(fields: RideLogFields): RideLogFields & { correlation_id?: string } {
+  private withCorrelation(
+    fields: RideLogFields,
+  ): RideLogFields & { correlation_id?: string } {
     const id = correlationStore.getStore();
     return id ? { ...fields, correlation_id: id } : fields;
   }

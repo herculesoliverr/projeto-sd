@@ -1,4 +1,12 @@
-import { CheckCircle2, FlaskConical, Flag, Info, Loader2, Play, Split } from 'lucide-react';
+import {
+  CheckCircle2,
+  FlaskConical,
+  Flag,
+  Info,
+  Loader2,
+  Play,
+  Split,
+} from 'lucide-react';
 import { RideStatus } from '@ridefleet/shared';
 import { Button } from '../ui';
 import { isTerminal } from '../../lib/labels';
@@ -49,7 +57,12 @@ export function DemoActions({
       <header className="demobox__head">
         <FlaskConical size={15} aria-hidden="true" />
         <span>Controle (demo)</span>
-        <span className="demobox__info" role="img" aria-label={DEMO_TOOLTIP} title={DEMO_TOOLTIP}>
+        <span
+          className="demobox__info"
+          role="img"
+          aria-label={DEMO_TOOLTIP}
+          title={DEMO_TOOLTIP}
+        >
           <Info size={14} aria-hidden="true" />
         </span>
       </header>

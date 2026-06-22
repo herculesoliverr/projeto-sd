@@ -8,8 +8,16 @@ import {
 } from './eta';
 
 // Pontos reais em Patos de Minas/MG (centro da demo, §16.8).
-const pracaCidade: GeoPoint = { label: 'Praça do Coreto', lat: -18.5789, lng: -46.5181 };
-const rodoviaria: GeoPoint = { label: 'Rodoviária', lat: -18.5912, lng: -46.5076 };
+const pracaCidade: GeoPoint = {
+  label: 'Praça do Coreto',
+  lat: -18.5789,
+  lng: -46.5181,
+};
+const rodoviaria: GeoPoint = {
+  label: 'Rodoviária',
+  lat: -18.5912,
+  lng: -46.5076,
+};
 const semCoords: GeoPoint = { label: 'Endereço só texto' };
 
 describe('haversineKm (T-BE3)', () => {
@@ -42,7 +50,10 @@ describe('haversineKm (T-BE3)', () => {
       haversineKm(pracaCidade, { label: 'x', lat: -18.5, lng: NaN }),
     ).toBeNull();
     expect(
-      haversineKm({ label: 'x', lat: undefined as unknown as number, lng: -46.5 }, rodoviaria),
+      haversineKm(
+        { label: 'x', lat: undefined as unknown as number, lng: -46.5 },
+        rodoviaria,
+      ),
     ).toBeNull();
   });
 });
@@ -50,11 +61,15 @@ describe('haversineKm (T-BE3)', () => {
 describe('estimateEtaMinutes (T-BE3)', () => {
   it('returns the default when coordinates are absent', () => {
     expect(estimateEtaMinutes(semCoords, rodoviaria)).toBe(DEFAULT_ETA_MINUTES);
-    expect(estimateEtaMinutes(pracaCidade, semCoords)).toBe(DEFAULT_ETA_MINUTES);
+    expect(estimateEtaMinutes(pracaCidade, semCoords)).toBe(
+      DEFAULT_ETA_MINUTES,
+    );
   });
 
   it('returns the default for a degenerate (zero) distance', () => {
-    expect(estimateEtaMinutes(pracaCidade, pracaCidade)).toBe(DEFAULT_ETA_MINUTES);
+    expect(estimateEtaMinutes(pracaCidade, pracaCidade)).toBe(
+      DEFAULT_ETA_MINUTES,
+    );
   });
 
   it('returns a positive integer minute estimate for a real trip', () => {
@@ -74,7 +89,11 @@ describe('estimateEtaMinutes (T-BE3)', () => {
 
   it('never returns a non-positive value', () => {
     // pontos muito próximos arredondam para 0 → cai no default, nunca 0/negativo
-    const veryClose: GeoPoint = { label: 'quase', lat: -18.5789, lng: -46.51811 };
+    const veryClose: GeoPoint = {
+      label: 'quase',
+      lat: -18.5789,
+      lng: -46.51811,
+    };
     expect(estimateEtaMinutes(pracaCidade, veryClose)).toBeGreaterThan(0);
   });
 });

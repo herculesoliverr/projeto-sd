@@ -8,7 +8,11 @@ type BridgeMarkProps = {
   title?: string;
 };
 
-export function BridgeMark({ size = 28, className, title = 'RideBridge' }: BridgeMarkProps) {
+export function BridgeMark({
+  size = 28,
+  className,
+  title = 'RideBridge',
+}: BridgeMarkProps) {
   return (
     <svg
       width={size}

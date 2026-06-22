@@ -89,7 +89,8 @@
   height: 8px;
   border-radius: 50%;
   background: var(--dot, var(--success));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot, var(--success)) 18%, transparent);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--dot, var(--success)) 18%, transparent);
   flex: 0 0 auto;
 }
 .hero-ind__sep {
@@ -782,7 +783,8 @@
   font-weight: 700;
   color: color-mix(in srgb, var(--badge-color, var(--success)) 60%, var(--ink));
   background: color-mix(in srgb, var(--badge-color, var(--success)) 11%, #fff);
-  border: 1px solid color-mix(in srgb, var(--badge-color, var(--success)) 26%, #fff);
+  border: 1px solid
+    color-mix(in srgb, var(--badge-color, var(--success)) 26%, #fff);
   padding: 3px 9px;
   border-radius: var(--r-pill);
 }

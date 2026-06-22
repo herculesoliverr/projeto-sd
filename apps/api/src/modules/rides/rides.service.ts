@@ -90,10 +90,14 @@ export class RidesService {
     const rideId = data.rideId || data.rideUuid;
     const passengerId = data.passengerId;
     if (typeof rideId !== 'string' || rideId.trim().length === 0) {
-      throw new BadRequestException('Delegated ride payload is missing rideUuid');
+      throw new BadRequestException(
+        'Delegated ride payload is missing rideUuid',
+      );
     }
     if (typeof passengerId !== 'string' || passengerId.trim().length === 0) {
-      throw new BadRequestException('Delegated ride payload is missing passengerId');
+      throw new BadRequestException(
+        'Delegated ride payload is missing passengerId',
+      );
     }
 
     // Idempotência (decisions.md): `receiveDelegatedRide` é um `upsert` por
@@ -503,7 +507,10 @@ export class RidesService {
    * vencedor (se ainda não registrado) e aplica o estado terminal quando atingido.
    * Best-effort: nunca lança — falha de leitura encerra silenciosamente.
    */
-  async processOutboundOutcome(rideId: string, coreRideUuid: string): Promise<void> {
+  async processOutboundOutcome(
+    rideId: string,
+    coreRideUuid: string,
+  ): Promise<void> {
     const snapshot = await this.coreClient
       .getRideStatus(coreRideUuid)
       .catch(() => null);
@@ -696,8 +703,7 @@ export class RidesService {
     const updated = await this.prisma.ride.update({
       where: { id },
       data: {
-        status:
-          RideStatus.DELEGATED_OUT as unknown as $Enums.RideStatus,
+        status: RideStatus.DELEGATED_OUT as unknown as $Enums.RideStatus,
         delegatedToService: 'core-pending',
       },
     });
@@ -792,10 +798,10 @@ export class RidesService {
       data: {
         rideId,
         event,
-        previousStatus:
-          previousStatus as unknown as $Enums.RideStatus | undefined,
-        nextStatus:
-          nextStatus as unknown as $Enums.RideStatus | undefined,
+        previousStatus: previousStatus as unknown as
+          | $Enums.RideStatus
+          | undefined,
+        nextStatus: nextStatus as unknown as $Enums.RideStatus | undefined,
         serviceOrigin: this.env.SERVICE_ID,
         logicalTimestamp: timestamp,
       },

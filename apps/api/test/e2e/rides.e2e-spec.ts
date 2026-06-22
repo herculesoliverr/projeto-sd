@@ -1,12 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
-  assertApiUp,
-  DESTINATION,
-  get,
-  ORIGIN,
-  post,
-  uniq,
-} from './helpers';
+import { assertApiUp, DESTINATION, get, ORIGIN, post, uniq } from './helpers';
 
 type Ride = {
   id: string;
@@ -70,9 +63,15 @@ describe('E2E ciclo de vida da corrida (T-QA6 / T5 + T-BE3/T-BE4)', () => {
     const busy = await get<Driver>(`/api/drivers/${driverId}`);
     expect(busy.body.availability).toBe('BUSY');
 
-    expect((await post<Ride>(`/api/rides/${ride.id}/confirm`)).body.status).toBe('CONFIRMED');
-    expect((await post<Ride>(`/api/rides/${ride.id}/start`)).body.status).toBe('IN_TRANSIT');
-    expect((await post<Ride>(`/api/rides/${ride.id}/complete`)).body.status).toBe('COMPLETED');
+    expect(
+      (await post<Ride>(`/api/rides/${ride.id}/confirm`)).body.status,
+    ).toBe('CONFIRMED');
+    expect((await post<Ride>(`/api/rides/${ride.id}/start`)).body.status).toBe(
+      'IN_TRANSIT',
+    );
+    expect(
+      (await post<Ride>(`/api/rides/${ride.id}/complete`)).body.status,
+    ).toBe('COMPLETED');
 
     // ao concluir, o motorista volta a ficar AVAILABLE
     const freed = await get<Driver>(`/api/drivers/${driverId}`);
@@ -89,7 +88,9 @@ describe('E2E ciclo de vida da corrida (T-QA6 / T5 + T-BE3/T-BE4)', () => {
     });
     await post(`/api/rides/${ride.id}/confirm`);
 
-    const { status, body: events } = await get<RideEvent[]>(`/api/rides/${ride.id}/events`);
+    const { status, body: events } = await get<RideEvent[]>(
+      `/api/rides/${ride.id}/events`,
+    );
     expect(status).toBe(200);
     expect(events.length).toBeGreaterThanOrEqual(3); // requested, matched, confirmed
     expect(events.map((e) => e.event)).toContain('ride_requested');
@@ -97,7 +98,9 @@ describe('E2E ciclo de vida da corrida (T-QA6 / T5 + T-BE3/T-BE4)', () => {
 
     // ordenação numérica não-decrescente de Lamport (clock-bearing primeiro)
     const clocks = events
-      .map((e) => (e.logicalTimestamp != null ? Number(e.logicalTimestamp) : null))
+      .map((e) =>
+        e.logicalTimestamp != null ? Number(e.logicalTimestamp) : null,
+      )
       .filter((n): n is number => n != null);
     const sorted = [...clocks].sort((a, b) => a - b);
     expect(clocks).toEqual(sorted);

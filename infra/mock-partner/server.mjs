@@ -24,7 +24,8 @@ const ETA = Number(process.env.ETA ?? 200);
 const SLEEP_MS = Number(process.env.SLEEP_MS ?? 15000);
 const GROUP_ID = process.env.GROUP_ID ?? 'mock-partner';
 const GROUP_NAME = process.env.GROUP_NAME ?? `Mock Partner (${MODE})`;
-const PUBLIC_SERVICE_URL = process.env.PUBLIC_SERVICE_URL ?? `http://${GROUP_ID}:${PORT}`;
+const PUBLIC_SERVICE_URL =
+  process.env.PUBLIC_SERVICE_URL ?? `http://${GROUP_ID}:${PORT}`;
 const CORE_BASE_URL = process.env.CORE_BASE_URL ?? 'http://core:8080';
 
 let lamport = 0;
@@ -67,10 +68,16 @@ const server = http.createServer(async (req, res) => {
     if (body.logicalTimestamp != null) {
       lamport = Math.max(lamport, Number(body.logicalTimestamp) || 0);
     }
-    log(`incoming auction ride=${body.rideUuid ?? body.rideId ?? '?'} origin=${body.originServiceId ?? '?'}`);
+    log(
+      `incoming auction ride=${body.rideUuid ?? body.rideId ?? '?'} origin=${body.originServiceId ?? '?'}`,
+    );
     if (MODE === 'pass') return send(res, 204);
     if (MODE === 'slow') await delay(SLEEP_MS);
-    return send(res, 200, { estimatedEta: ETA, estimatedPrice: PRICE, logicalTimestamp: tick() });
+    return send(res, 200, {
+      estimatedEta: ETA,
+      estimatedPrice: PRICE,
+      logicalTimestamp: tick(),
+    });
   }
 
   const assigned = method === 'POST' && /^\/rides\/[^/]+\/assigned$/.test(url);
@@ -81,7 +88,9 @@ const server = http.createServer(async (req, res) => {
       lamport = Math.max(lamport, Number(body.logicalTimestamp) || 0);
     }
     if (MODE === 'crash-after-win') {
-      log(`won ride ${rideUuid} mas MODE=crash-after-win → não dirige a saga (lock vai expirar)`);
+      log(
+        `won ride ${rideUuid} mas MODE=crash-after-win → não dirige a saga (lock vai expirar)`,
+      );
       return send(res, 200, { status: 'accepted-then-crash' });
     }
     log(`assigned ride ${rideUuid} (ack — stub não dirige a saga)`);
@@ -104,10 +113,14 @@ async function registerWithCore(attempt = 1) {
       }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    log(`registrado no Core como ${GROUP_ID} (serviceUrl=${PUBLIC_SERVICE_URL})`);
+    log(
+      `registrado no Core como ${GROUP_ID} (serviceUrl=${PUBLIC_SERVICE_URL})`,
+    );
   } catch (err) {
     if (attempt >= 15) {
-      log(`falha ao registrar no Core após ${attempt} tentativas: ${err.message} (seguindo mesmo assim)`);
+      log(
+        `falha ao registrar no Core após ${attempt} tentativas: ${err.message} (seguindo mesmo assim)`,
+      );
       return;
     }
     await delay(2000);

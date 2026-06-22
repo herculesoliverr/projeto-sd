@@ -29,7 +29,11 @@ const AVERAGE_URBAN_SPEED_KMH = 30;
 const EARTH_RADIUS_KM = 6371;
 
 type OsrmGeometry = { coordinates?: [number, number][] };
-type OsrmRoute = { geometry?: OsrmGeometry; distance?: number; duration?: number };
+type OsrmRoute = {
+  geometry?: OsrmGeometry;
+  distance?: number;
+  duration?: number;
+};
 type OsrmResponse = { code?: string; routes?: OsrmRoute[] };
 
 /**
@@ -49,7 +53,10 @@ export async function fetchRoute(
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   if (signal) {
     if (signal.aborted) controller.abort();
-    else signal.addEventListener('abort', () => controller.abort(), { once: true });
+    else
+      signal.addEventListener('abort', () => controller.abort(), {
+        once: true,
+      });
   }
 
   try {
@@ -60,7 +67,9 @@ export async function fetchRoute(
     const geometry = route?.geometry?.coordinates;
     if (!route || !Array.isArray(geometry) || geometry.length < 2) return null;
     // GeoJSON [lng, lat] → Leaflet [lat, lng].
-    const coordinates = geometry.map(([lng, lat]) => [lat, lng] as [number, number]);
+    const coordinates = geometry.map(
+      ([lng, lat]) => [lat, lng] as [number, number],
+    );
     return {
       coordinates,
       distanceKm: (route.distance ?? 0) / 1000,
@@ -81,7 +90,8 @@ export function haversineKm(a: LatLng, b: LatLng): number {
   const lat1 = toRad(a.lat);
   const lat2 = toRad(b.lat);
   const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 

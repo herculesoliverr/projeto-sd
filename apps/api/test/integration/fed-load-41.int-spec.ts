@@ -50,7 +50,11 @@ const N = Number(process.env.LOAD_N ?? 100); // honra o piso "100" da spec; marc
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type FetchResult<T> = { status: number; body: T };
-async function apiA<T = unknown>(method: string, path: string, body?: unknown): Promise<FetchResult<T>> {
+async function apiA<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<FetchResult<T>> {
   try {
     const res = await fetch(`${API_A_URL}${path}`, {
       method,
@@ -72,14 +76,25 @@ async function apiA<T = unknown>(method: string, path: string, body?: unknown): 
   }
 }
 
-type LocalRide = { id: string; passengerId: string; status: string; delegatedToService: string | null };
-type RideFlowStats = { local: number; delegatedOut: number; delegatedIn: number };
+type LocalRide = {
+  id: string;
+  passengerId: string;
+  status: string;
+  delegatedToService: string | null;
+};
+type RideFlowStats = {
+  local: number;
+  delegatedOut: number;
+  delegatedIn: number;
+};
 
 /** Counter do cliente `ridefleet_rides_total{type="delegated_out"}` (cumulativo). */
 async function clientDelegatedOutCounter(): Promise<number | null> {
   const { status, body } = await apiA<string>('GET', '/metrics');
   if (status !== 200 || typeof body !== 'string') return null;
-  const m = body.match(/^ridefleet_rides_total\{[^}]*type="delegated_out"[^}]*\}\s+([0-9.eE+-]+)/m);
+  const m = body.match(
+    /^ridefleet_rides_total\{[^}]*type="delegated_out"[^}]*\}\s+([0-9.eE+-]+)/m,
+  );
   return m ? Number.parseFloat(m[1]) : null;
 }
 /** Counter do Core `ridefleet_rides_local_total{service="core"}` (corridas que o Core ACEITOU; global). */
@@ -88,7 +103,9 @@ async function coreAcceptedCounter(): Promise<number | null> {
     const res = await fetch(`${CORE_BASE_URL}/metrics`);
     if (!res.ok) return null;
     const txt = await res.text();
-    const m = txt.match(/^ridefleet_rides_local_total\{[^}]*\}\s+([0-9.eE+-]+)/m);
+    const m = txt.match(
+      /^ridefleet_rides_local_total\{[^}]*\}\s+([0-9.eE+-]+)/m,
+    );
     return m ? Number.parseFloat(m[1]) : null;
   } catch {
     return null;
@@ -96,34 +113,46 @@ async function coreAcceptedCounter(): Promise<number | null> {
 }
 
 async function availableDriversA(): Promise<number> {
-  const { status, body } = await apiA<Array<{ availability?: string }>>('GET', '/api/drivers');
+  const { status, body } = await apiA<Array<{ availability?: string }>>(
+    'GET',
+    '/api/drivers',
+  );
   if (status !== 200 || !Array.isArray(body)) return -1;
-  return body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE').length;
+  return body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  ).length;
 }
 async function alive(): Promise<boolean> {
   return (await apiA('GET', '/health')).status === 200;
 }
 /** Estados das corridas DESTE run (filtradas por passengerId) — robusto a backlog/histórico. */
-async function ourRideStates(passengerId: string): Promise<Map<string, string>> {
+async function ourRideStates(
+  passengerId: string,
+): Promise<Map<string, string>> {
   const { status, body } = await apiA<LocalRide[]>('GET', '/api/rides');
   const map = new Map<string, string>();
   if (status === 200 && Array.isArray(body)) {
-    for (const r of body) if (r.passengerId === passengerId) map.set(r.id, r.status);
+    for (const r of body)
+      if (r.passengerId === passengerId) map.set(r.id, r.status);
   }
   return map;
 }
 
-describe.skipIf(!RUN)('T-CORE-41 · carga/stress — ingresso/delegação sem perda nem duplicação — T1/T4', () => {
-  it(
-    `${N} solicitações concorrentes na api-a → todas marcadas DELEGATED_OUT (sem perda/duplicação); drain serial sem corromper`,
-    async (ctx) => {
+describe.skipIf(!RUN)(
+  'T-CORE-41 · carga/stress — ingresso/delegação sem perda nem duplicação — T1/T4',
+  () => {
+    it(`${N} solicitações concorrentes na api-a → todas marcadas DELEGATED_OUT (sem perda/duplicação); drain serial sem corromper`, async (ctx) => {
       if (!(await alive())) {
-        ctx.skip(`[T-CORE-41] api-a fora em ${API_A_URL} (GET /health != 200). Suba o overlay.`);
+        ctx.skip(
+          `[T-CORE-41] api-a fora em ${API_A_URL} (GET /health != 200). Suba o overlay.`,
+        );
         return;
       }
       const drivers = await availableDriversA();
       if (drivers !== 0) {
-        ctx.skip(`[T-CORE-41] api-a tem ${drivers} motorista(s) AVAILABLE → corridas casariam local em vez de delegar.`);
+        ctx.skip(
+          `[T-CORE-41] api-a tem ${drivers} motorista(s) AVAILABLE → corridas casariam local em vez de delegar.`,
+        );
         return;
       }
 
@@ -132,11 +161,16 @@ describe.skipIf(!RUN)('T-CORE-41 · carga/stress — ingresso/delegação sem pe
       expect(statsBefore.status).toBe(200);
       const delOutStatBefore = statsBefore.body.delegatedOut;
       const delOutCounterBefore = await clientDelegatedOutCounter();
-      expect(delOutCounterBefore, '/metrics ridefleet_rides_total{type=delegated_out} deveria ser legível').not.toBeNull();
+      expect(
+        delOutCounterBefore,
+        '/metrics ridefleet_rides_total{type=delegated_out} deveria ser legível',
+      ).not.toBeNull();
       const coreAcceptedBefore = (await coreAcceptedCounter()) ?? 0;
 
       // Passageiro próprio deste run → escopo das asserções só nas NOSSAS corridas.
-      const pax = await apiA<{ id: string }>('POST', '/api/passengers', { name: `Load Pax 41 ${Date.now()}` });
+      const pax = await apiA<{ id: string }>('POST', '/api/passengers', {
+        name: `Load Pax 41 ${Date.now()}`,
+      });
       expect([200, 201]).toContain(pax.status);
       const passengerId = pax.body.id;
 
@@ -155,12 +189,23 @@ describe.skipIf(!RUN)('T-CORE-41 · carga/stress — ingresso/delegação sem pe
 
       // ── 2) SEM PERDA no ingresso: todas as N respostas OK, todas DELEGATED_OUT ─
       const ok = results.filter((r) => r.status === 200 || r.status === 201);
-      expect(ok.length, `toda solicitação deveria ser aceita (sem perda no ingresso); falhas=${N - ok.length}`).toBe(N);
+      expect(
+        ok.length,
+        `toda solicitação deveria ser aceita (sem perda no ingresso); falhas=${N - ok.length}`,
+      ).toBe(N);
       const ids = ok.map((r) => r.body.id);
       const uniqIds = new Set(ids);
-      expect(uniqIds.size, 'cada solicitação cria uma corrida DISTINTA (sem id duplicado)').toBe(N);
-      const allDelegatedOut = ok.every((r) => r.body.status === 'DELEGATED_OUT');
-      expect(allDelegatedOut, 'sem frota → toda corrida deveria ir a DELEGATED_OUT (overflow local)').toBe(true);
+      expect(
+        uniqIds.size,
+        'cada solicitação cria uma corrida DISTINTA (sem id duplicado)',
+      ).toBe(N);
+      const allDelegatedOut = ok.every(
+        (r) => r.body.status === 'DELEGATED_OUT',
+      );
+      expect(
+        allDelegatedOut,
+        'sem frota → toda corrida deveria ir a DELEGATED_OUT (overflow local)',
+      ).toBe(true);
 
       // ── 3) SEM DUPLICAÇÃO/PERDA na marcação: counter +N e stat +N (exatos) ─
       const delOutCounterAfter = await clientDelegatedOutCounter();
@@ -188,10 +233,18 @@ describe.skipIf(!RUN)('T-CORE-41 · carga/stress — ingresso/delegação sem pe
         await sleep(5000);
         const states = await ourRideStates(passengerId);
         // Sem perda: as N corridas continuam existindo.
-        expect(states.size, 'nenhuma corrida pode SUMIR sob carga (sem perda)').toBe(N);
+        expect(
+          states.size,
+          'nenhuma corrida pode SUMIR sob carga (sem perda)',
+        ).toBe(N);
         // Sem estado corrompido: cada uma só pode estar DELEGATED_OUT (esperando) ou FAILED (compensada).
-        const bad = [...states.values()].filter((s) => s !== 'DELEGATED_OUT' && s !== 'FAILED');
-        expect(bad, `corrida(s) em estado inesperado sob carga: ${bad.join(',')}`).toHaveLength(0);
+        const bad = [...states.values()].filter(
+          (s) => s !== 'DELEGATED_OUT' && s !== 'FAILED',
+        );
+        expect(
+          bad,
+          `corrida(s) em estado inesperado sob carga: ${bad.join(',')}`,
+        ).toHaveLength(0);
         drained = [...states.values()].filter((s) => s === 'FAILED').length;
         const coreAccepted = (await coreAcceptedCounter()) ?? 0;
         console.warn(
@@ -208,14 +261,16 @@ describe.skipIf(!RUN)('T-CORE-41 · carga/stress — ingresso/delegação sem pe
         'o Core deveria ter ACEITO ≥1 corrida durante o drain (rides_local_total cresce)',
       ).toBeGreaterThanOrEqual(1);
 
-      expect(await alive(), 'api-a deveria seguir viva após a carga (degrada sem cair)').toBe(true);
+      expect(
+        await alive(),
+        'api-a deveria seguir viva após a carga (degrada sem cair)',
+      ).toBe(true);
 
       console.warn(
         `[T-CORE-41] RAN — ${N} corridas sem perda/duplicação no ingresso; drain SERIAL (concurrency=1) ` +
           `processou ${drained}/${N} em ${OBSERVE_S}s (~${(OBSERVE_S / Math.max(drained, 1)).toFixed(1)}s/corrida); ` +
           `o drain E2E completo é bounded pelo pipeline serial (finding §10.1).`,
       );
-    },
-    180000,
-  );
-});
+    }, 180000);
+  },
+);

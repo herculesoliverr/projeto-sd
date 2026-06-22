@@ -90,7 +90,11 @@ button {
   mask-image: linear-gradient(to bottom, transparent, #000 36px);
 }
 .scroll-fade[data-scroll-fade='bottom'] {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 36px),
+    transparent
+  );
   mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
 }
 .scroll-fade[data-scroll-fade='both'] {

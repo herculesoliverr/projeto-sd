@@ -7,7 +7,10 @@ import { rideTag } from '../../lib/format';
 import { SdCard } from './SdCard';
 
 /** Cor + ÍCONE por estado do lock (nunca cor sozinha, §9.3). */
-const LOCK_META: Record<LockState, { label: string; color: string; icon: LucideIcon }> = {
+const LOCK_META: Record<
+  LockState,
+  { label: string; color: string; icon: LucideIcon }
+> = {
   held: { label: 'Em posse', color: 'var(--success)', icon: Lock },
   waiting: { label: 'Aguardando', color: 'var(--amber)', icon: Hourglass },
   expired: { label: 'Expirado', color: 'var(--danger)', icon: LockOpen },
@@ -29,7 +32,13 @@ export function LocksTable() {
           const Icon = meta.icon;
           const pct =
             lock.leaseTtlSeconds > 0
-              ? Math.max(0, Math.min(100, (lock.remainingSeconds / lock.leaseTtlSeconds) * 100))
+              ? Math.max(
+                  0,
+                  Math.min(
+                    100,
+                    (lock.remainingSeconds / lock.leaseTtlSeconds) * 100,
+                  ),
+                )
               : 0;
           return (
             <li key={lock.rideId} className="locks__row">
@@ -59,7 +68,10 @@ export function LocksTable() {
               >
                 <span
                   className="locks__bar-fill"
-                  style={{ width: `${pct}%`, ['--lock-color' as string]: meta.color }}
+                  style={{
+                    width: `${pct}%`,
+                    ['--lock-color' as string]: meta.color,
+                  }}
                 />
               </div>
             </li>

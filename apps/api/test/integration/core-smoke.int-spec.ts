@@ -15,10 +15,10 @@ const RUN = process.env.CORE_UP === '1';
 
 describe.skipIf(!RUN)('T-CORE-01 · smoke do contrato do Core', () => {
   it('GET /api/v1/health → 200 {status:"ok"}', async () => {
-    const { status, body } = await coreHttp<{ status: string; version: string }>(
-      'GET',
-      '/api/v1/health',
-    );
+    const { status, body } = await coreHttp<{
+      status: string;
+      version: string;
+    }>('GET', '/api/v1/health');
     expect(status).toBe(200);
     expect(body.status).toBe('ok');
   });

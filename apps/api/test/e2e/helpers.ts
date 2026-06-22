@@ -29,8 +29,10 @@ export async function http<T = unknown>(
 }
 
 export const get = <T = unknown>(p: string) => http<T>('GET', p);
-export const post = <T = unknown>(p: string, b?: unknown) => http<T>('POST', p, b);
-export const patch = <T = unknown>(p: string, b?: unknown) => http<T>('PATCH', p, b);
+export const post = <T = unknown>(p: string, b?: unknown) =>
+  http<T>('POST', p, b);
+export const patch = <T = unknown>(p: string, b?: unknown) =>
+  http<T>('PATCH', p, b);
 export const del = <T = unknown>(p: string) => http<T>('DELETE', p);
 
 /**
@@ -82,8 +84,16 @@ export async function pollRideStatus(
 }
 
 /** Origem/destino reais (Patos de Minas/MG) para exercitar o ETA por haversine. */
-export const ORIGIN = { label: 'Praça do Coreto', lat: -18.5789, lng: -46.5181 };
-export const DESTINATION = { label: 'Rodoviária', lat: -18.5912, lng: -46.5076 };
+export const ORIGIN = {
+  label: 'Praça do Coreto',
+  lat: -18.5789,
+  lng: -46.5181,
+};
+export const DESTINATION = {
+  label: 'Rodoviária',
+  lat: -18.5912,
+  lng: -46.5076,
+};
 
 let seq = 0;
 /** Sufixo único por teste para não colidir na base compartilhada. */

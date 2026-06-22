@@ -52,7 +52,9 @@ export function RideProvider({ children }: { children: ReactNode }) {
         ? current.map((item) => (item.id === ride.id ? ride : item))
         : [ride, ...current];
     });
-    setActiveRide((current) => (current && current.id === ride.id ? ride : current));
+    setActiveRide((current) =>
+      current && current.id === ride.id ? ride : current,
+    );
   }, []);
 
   const refreshFleetStatus = useCallback(async () => {

@@ -8,16 +8,16 @@
 
 ## 1. Identificação do projeto
 
-| Campo | Valor |
-|-------|-------|
-| Nome do projeto | **RideFleet — Federação Distribuída de Serviços de Transporte por Aplicativo** |
-| Disciplina | SIN 142 — Sistemas Distribuídos |
-| Instituição | UFV — Campus Rio Paranaíba, MG |
-| Semestre | 2026/1 |
-| Professores | Rodrigo Moreira, Ph.D. e Pedro Damaso, Ph.D. |
-| Valor total | **40 pontos** |
-| Composição da equipe | 4 alunos por grupo + 1 representante no subgrupo Core |
-| Repositórios | Cada grupo mantém o seu; Core tem repositório próprio |
+| Campo                | Valor                                                                          |
+| -------------------- | ------------------------------------------------------------------------------ |
+| Nome do projeto      | **RideFleet — Federação Distribuída de Serviços de Transporte por Aplicativo** |
+| Disciplina           | SIN 142 — Sistemas Distribuídos                                                |
+| Instituição          | UFV — Campus Rio Paranaíba, MG                                                 |
+| Semestre             | 2026/1                                                                         |
+| Professores          | Rodrigo Moreira, Ph.D. e Pedro Damaso, Ph.D.                                   |
+| Valor total          | **40 pontos**                                                                  |
+| Composição da equipe | 4 alunos por grupo + 1 representante no subgrupo Core                          |
+| Repositórios         | Cada grupo mantém o seu; Core tem repositório próprio                          |
 
 **Objetivo geral.** Reproduzir, em escala acadêmica, os problemas reais de coordenação distribuída enfrentados por plataformas de transporte (Uber, 99, Lyft), forçando a implementação **explícita** de mecanismos clássicos de Sistemas Distribuídos: travas distribuídas, commit distribuído / saga, consenso / leilão, circuit breaker e relógios lógicos.
 
@@ -91,13 +91,13 @@ O ecossistema RideFleet tem **três camadas**:
 
 Conforme tabela do enunciado:
 
-| ID | Responsabilidade | Descrição |
-|----|------------------|-----------|
-| C1 | API de integração | Definir contrato comum (protocolo a negociar: REST, gRPC, GraphQL, mensageria etc.) |
-| C2 | Schema de mensagens | Formatos de payloads para delegação, aceite, status e auditoria |
-| C3 | Orquestração | Infraestrutura para subir todos os serviços na mesma rede (Docker Compose / Kubernetes) |
-| C4 | Stack de observabilidade | Prometheus + Grafana com dashboards base; endpoint de métricas padronizado |
-| C5 | Testes de contrato | CI automatizado verificando conformidade de cada serviço com a spec |
+| ID  | Responsabilidade         | Descrição                                                                               |
+| --- | ------------------------ | --------------------------------------------------------------------------------------- |
+| C1  | API de integração        | Definir contrato comum (protocolo a negociar: REST, gRPC, GraphQL, mensageria etc.)     |
+| C2  | Schema de mensagens      | Formatos de payloads para delegação, aceite, status e auditoria                         |
+| C3  | Orquestração             | Infraestrutura para subir todos os serviços na mesma rede (Docker Compose / Kubernetes) |
+| C4  | Stack de observabilidade | Prometheus + Grafana com dashboards base; endpoint de métricas padronizado              |
+| C5  | Testes de contrato       | CI automatizado verificando conformidade de cada serviço com a spec                     |
 
 Atribuições adicionais:
 
@@ -118,19 +118,19 @@ Atribuições adicionais:
 
 Conforme tabela do enunciado e do cronograma `docs/client.md`:
 
-| Responsabilidade | Quem implementa |
-|------------------|-----------------|
-| Back-end do serviço de transporte (corridas, motoristas, passageiros) | Grupo cliente |
-| Lógica de delegação para outros grupos via API do Core | Grupo cliente |
-| Front-end (web ou mobile) | Grupo cliente |
-| Pipeline CI/CD do próprio serviço | Grupo cliente |
-| Expor e consumir a API padronizada do Core | Grupo cliente |
-| Endpoint de **health check** próprio | Grupo cliente |
-| **Logging estruturado** dos eventos internos | Grupo cliente |
-| Métricas expostas no padrão Prometheus definido pelo Core | Grupo cliente |
-| **Fila de corridas** local (buffer de entrada e de saída) | Grupo cliente |
-| **Load balancer** interno entre instâncias do próprio serviço | Grupo cliente |
-| Documentação do próprio repositório | Grupo cliente |
+| Responsabilidade                                                      | Quem implementa |
+| --------------------------------------------------------------------- | --------------- |
+| Back-end do serviço de transporte (corridas, motoristas, passageiros) | Grupo cliente   |
+| Lógica de delegação para outros grupos via API do Core                | Grupo cliente   |
+| Front-end (web ou mobile)                                             | Grupo cliente   |
+| Pipeline CI/CD do próprio serviço                                     | Grupo cliente   |
+| Expor e consumir a API padronizada do Core                            | Grupo cliente   |
+| Endpoint de **health check** próprio                                  | Grupo cliente   |
+| **Logging estruturado** dos eventos internos                          | Grupo cliente   |
+| Métricas expostas no padrão Prometheus definido pelo Core             | Grupo cliente   |
+| **Fila de corridas** local (buffer de entrada e de saída)             | Grupo cliente   |
+| **Load balancer** interno entre instâncias do próprio serviço         | Grupo cliente   |
+| Documentação do próprio repositório                                   | Grupo cliente   |
 
 ---
 
@@ -180,15 +180,15 @@ Para cada mecanismo abaixo, o grupo deve estar preparado para demonstrar impleme
 
 ## 7. Requisitos transversais
 
-| ID | Item | Pts | Resumo |
-|----|------|-----|--------|
-| T1 | **Observabilidade** | 3,0 | Endpoint `/metrics` Prometheus; dashboards Grafana com locks, transições da saga, estado dos circuit breakers, latência/throughput, corridas delegadas vs. locais |
-| T2 | **CI/CD** | 2,0 | Pipeline com build, testes unitários, testes de integração, deploy automatizado; CI do Core executa testes de contrato contra todos os serviços |
-| T3 | **Interoperabilidade** | 3,0 | Nota compartilhada — verificada em sessão de integração com todos os serviços simultâneos |
-| T4 | **Resiliência sob stress** | 2,0 | Stress test e injeção de falhas; degradação **graciosa**, não falha total |
-| T5 | **Front-end** | 4,0 | Solicitar corrida (origem/destino), status em tempo real (inclusive quando delegada), acompanhar motorista (mapa ou progresso), indicar de qual serviço veio o motorista. Avaliado por funcionalidade e qualidade visual/UX |
-| T6 | **Documentação** | — | Instruções de execução, arquitetura interna, decisões de implementação no repositório |
-| T7 | **Containerização** | — | Todos os serviços conteinerizados (Docker ou equivalente) |
+| ID  | Item                       | Pts | Resumo                                                                                                                                                                                                                      |
+| --- | -------------------------- | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1  | **Observabilidade**        | 3,0 | Endpoint `/metrics` Prometheus; dashboards Grafana com locks, transições da saga, estado dos circuit breakers, latência/throughput, corridas delegadas vs. locais                                                           |
+| T2  | **CI/CD**                  | 2,0 | Pipeline com build, testes unitários, testes de integração, deploy automatizado; CI do Core executa testes de contrato contra todos os serviços                                                                             |
+| T3  | **Interoperabilidade**     | 3,0 | Nota compartilhada — verificada em sessão de integração com todos os serviços simultâneos                                                                                                                                   |
+| T4  | **Resiliência sob stress** | 2,0 | Stress test e injeção de falhas; degradação **graciosa**, não falha total                                                                                                                                                   |
+| T5  | **Front-end**              | 4,0 | Solicitar corrida (origem/destino), status em tempo real (inclusive quando delegada), acompanhar motorista (mapa ou progresso), indicar de qual serviço veio o motorista. Avaliado por funcionalidade e qualidade visual/UX |
+| T6  | **Documentação**           | —   | Instruções de execução, arquitetura interna, decisões de implementação no repositório                                                                                                                                       |
+| T7  | **Containerização**        | —   | Todos os serviços conteinerizados (Docker ou equivalente)                                                                                                                                                                   |
 
 ---
 
@@ -196,22 +196,22 @@ Para cada mecanismo abaixo, o grupo deve estar preparado para demonstrar impleme
 
 ### 8.1 Distribuição de pontos (Total: 40 pts)
 
-| Dimensão | Item | Pts |
-|----------|------|-----|
-| **Mecanismos de SD** (nota do grupo) | Req. 1 — Travas distribuídas | 4,0 |
-| | Req. 2 — Commit distribuído / Saga | 4,0 |
-| | Req. 3 — Consenso / Leilão | 4,0 |
-| | Req. 4 — Circuit Breaker | 3,0 |
-| | Req. 5 — Relógios Lógicos | 3,0 |
-| **Requisitos Transversais** (nota do grupo) | Observabilidade (Grafana + métricas) | 3,0 |
-| | CI/CD (pipeline automatizado) | 2,0 |
-| | Front-end (funcionalidade + design) | 4,0 |
-| | Resiliência sob stress | 2,0 |
-| **Integração e Core** (notas compartilhadas) | Qualidade da spec do Core (API, schema) | 3,0 |
-| | Testes de contrato e orquestração | 2,0 |
-| | Interoperabilidade entre serviços | 3,0 |
-| **Apresentação** | Apresentação oral para a turma | 3,0 |
-| **TOTAL** | | **40,0** |
+| Dimensão                                     | Item                                    | Pts      |
+| -------------------------------------------- | --------------------------------------- | -------- |
+| **Mecanismos de SD** (nota do grupo)         | Req. 1 — Travas distribuídas            | 4,0      |
+|                                              | Req. 2 — Commit distribuído / Saga      | 4,0      |
+|                                              | Req. 3 — Consenso / Leilão              | 4,0      |
+|                                              | Req. 4 — Circuit Breaker                | 3,0      |
+|                                              | Req. 5 — Relógios Lógicos               | 3,0      |
+| **Requisitos Transversais** (nota do grupo)  | Observabilidade (Grafana + métricas)    | 3,0      |
+|                                              | CI/CD (pipeline automatizado)           | 2,0      |
+|                                              | Front-end (funcionalidade + design)     | 4,0      |
+|                                              | Resiliência sob stress                  | 2,0      |
+| **Integração e Core** (notas compartilhadas) | Qualidade da spec do Core (API, schema) | 3,0      |
+|                                              | Testes de contrato e orquestração       | 2,0      |
+|                                              | Interoperabilidade entre serviços       | 3,0      |
+| **Apresentação**                             | Apresentação oral para a turma          | 3,0      |
+| **TOTAL**                                    |                                         | **40,0** |
 
 ### 8.2 Eixos de avaliação para cada mecanismo de SD
 
@@ -234,29 +234,29 @@ A apresentação deve:
 
 ### 9.1 Cronograma macro do enunciado (UFV/disciplina)
 
-| Período | Atividade | Entregável |
-|---------|-----------|------------|
-| 27/03 – 03/04 | Apresentação do projeto; formação dos grupos e do subgrupo Core; início da negociação da API | Grupos e Core definidos |
-| 04/04 – 18/04 | Core finaliza spec da API e schema de mensagens; grupos iniciam arquitetura interna | Spec da API versionada e aprovada pelo arquiteto sênior |
-| 19/04 – 16/05 | Implementação dos mecanismos de SD (Reqs. 1–5); desenvolvimento do front-end; pipeline CI/CD | Protótipo funcional com ≥ 3 mecanismos implementados |
-| 17/05 – 30/05 | Integração entre serviços; Core configura orquestração e testes de contrato; setup Grafana e dashboards | Primeira sessão de integração entre grupos |
-| 31/05 – 13/06 | Refinamento; testes de resiliência; ajustes de observabilidade; correção de falhas de interoperabilidade | Sistema estável e integrado |
-| 14/06 – 27/06 | Apresentações orais; avaliação final com stress test e injeção de falhas pelo professor | Projeto entregue; peer review e `CONTRIBUTIONS.md` submetidos |
-| **02/07** | **Deadline absoluto** para entregas atrasadas ou pendências | — |
+| Período       | Atividade                                                                                                | Entregável                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 27/03 – 03/04 | Apresentação do projeto; formação dos grupos e do subgrupo Core; início da negociação da API             | Grupos e Core definidos                                       |
+| 04/04 – 18/04 | Core finaliza spec da API e schema de mensagens; grupos iniciam arquitetura interna                      | Spec da API versionada e aprovada pelo arquiteto sênior       |
+| 19/04 – 16/05 | Implementação dos mecanismos de SD (Reqs. 1–5); desenvolvimento do front-end; pipeline CI/CD             | Protótipo funcional com ≥ 3 mecanismos implementados          |
+| 17/05 – 30/05 | Integração entre serviços; Core configura orquestração e testes de contrato; setup Grafana e dashboards  | Primeira sessão de integração entre grupos                    |
+| 31/05 – 13/06 | Refinamento; testes de resiliência; ajustes de observabilidade; correção de falhas de interoperabilidade | Sistema estável e integrado                                   |
+| 14/06 – 27/06 | Apresentações orais; avaliação final com stress test e injeção de falhas pelo professor                  | Projeto entregue; peer review e `CONTRIBUTIONS.md` submetidos |
+| **02/07**     | **Deadline absoluto** para entregas atrasadas ou pendências                                              | —                                                             |
 
 ### 9.2 Cronograma semanal da aplicação cliente (`docs/client.md`)
 
 Período de execução do cliente: **08/05/2026 a 19/06/2026.**
 
-| Semana | Janela | Foco | Entregáveis principais |
-|--------|--------|------|------------------------|
-| 1 | 08/05 – 14/05 | Back-end do serviço de transporte | Máquina de estados da corrida, CRUD de motoristas/passageiros, pool de corridas, política de overflow, testes unitários no CI |
-| 2 | 15/05 – 21/05 | Logging, monitoramento, fila, load balancer | Logs estruturados JSON, `/health`, fila de entrada/saída persistente, ≥ 2 instâncias atrás de LB |
-| 3 | 22/05 – 28/05 | Integração com o Core + delegação | Cliente da API do Core, delegação de saída/entrada, testes de contrato locais, containerização |
-| 4 | 29/05 – 04/06 | Front-end | Solicitar corrida, status em tempo real, indicação de delegação, acompanhamento, histórico (desejável) |
-| 5 | 05/06 – 11/06 | Observabilidade + CI/CD | Endpoint de métricas no padrão Core, métricas-chave expostas, dashboards Grafana visíveis, pipeline build/test/deploy + contrato |
-| 6 | 12/06 – 18/06 | Integração entre grupos + resiliência | Subida via Compose do Core, delegação ponta-a-ponta, fallback gracioso, compensação da saga visível do cliente |
-| 7 | 19/06 | Apresentação e avaliação final | Demo ao vivo, cenários de delegação e falha, dashboards, checklist final |
+| Semana | Janela        | Foco                                        | Entregáveis principais                                                                                                           |
+| ------ | ------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1      | 08/05 – 14/05 | Back-end do serviço de transporte           | Máquina de estados da corrida, CRUD de motoristas/passageiros, pool de corridas, política de overflow, testes unitários no CI    |
+| 2      | 15/05 – 21/05 | Logging, monitoramento, fila, load balancer | Logs estruturados JSON, `/health`, fila de entrada/saída persistente, ≥ 2 instâncias atrás de LB                                 |
+| 3      | 22/05 – 28/05 | Integração com o Core + delegação           | Cliente da API do Core, delegação de saída/entrada, testes de contrato locais, containerização                                   |
+| 4      | 29/05 – 04/06 | Front-end                                   | Solicitar corrida, status em tempo real, indicação de delegação, acompanhamento, histórico (desejável)                           |
+| 5      | 05/06 – 11/06 | Observabilidade + CI/CD                     | Endpoint de métricas no padrão Core, métricas-chave expostas, dashboards Grafana visíveis, pipeline build/test/deploy + contrato |
+| 6      | 12/06 – 18/06 | Integração entre grupos + resiliência       | Subida via Compose do Core, delegação ponta-a-ponta, fallback gracioso, compensação da saga visível do cliente                   |
+| 7      | 19/06         | Apresentação e avaliação final              | Demo ao vivo, cenários de delegação e falha, dashboards, checklist final                                                         |
 
 > **Deadline absoluto para pendências do cliente: 12/06/2026.**
 
@@ -274,14 +274,14 @@ A nota é do grupo, mas pode ser **modulada individualmente** por:
 
 ## 11. Restrições e diretrizes
 
-| ID | Restrição | Detalhe |
-|----|-----------|---------|
-| R1 | Linguagem livre | Go, Java, Python, Rust, C#, TypeScript etc. |
-| R2 | Protocolo livre | Definido pelo Core por negociação; REST, gRPC, WebSockets, mensageria — todos válidos |
-| R3 | Bibliotecas | Auxiliares: permitidas. Mecanismos centrais de SD (locks, sagas, circuit breaker, relógios): implementação **explícita** obrigatória com compreensão demonstrada |
-| R4 | Repositórios | Cada grupo mantém repositório Git acessível aos professores; Core tem repositório separado |
-| R5 | Containerização | Todos os serviços conteinerizados (Docker ou equivalente) |
-| R6 | Documentação | No repositório: instruções de execução, arquitetura interna, decisões de implementação |
+| ID  | Restrição       | Detalhe                                                                                                                                                          |
+| --- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | Linguagem livre | Go, Java, Python, Rust, C#, TypeScript etc.                                                                                                                      |
+| R2  | Protocolo livre | Definido pelo Core por negociação; REST, gRPC, WebSockets, mensageria — todos válidos                                                                            |
+| R3  | Bibliotecas     | Auxiliares: permitidas. Mecanismos centrais de SD (locks, sagas, circuit breaker, relógios): implementação **explícita** obrigatória com compreensão demonstrada |
+| R4  | Repositórios    | Cada grupo mantém repositório Git acessível aos professores; Core tem repositório separado                                                                       |
+| R5  | Containerização | Todos os serviços conteinerizados (Docker ou equivalente)                                                                                                        |
+| R6  | Documentação    | No repositório: instruções de execução, arquitetura interna, decisões de implementação                                                                           |
 
 ---
 

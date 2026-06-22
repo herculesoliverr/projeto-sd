@@ -299,7 +299,8 @@
 }
 .stepper__step--current .stepper__marker {
   border-color: var(--bridge-orange);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bridge-orange) 22%, transparent);
+  box-shadow: 0 0 0 4px
+    color-mix(in srgb, var(--bridge-orange) 22%, transparent);
 }
 .stepper__step--current .stepper__dot {
   background: var(--bridge-orange);

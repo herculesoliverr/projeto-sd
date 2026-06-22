@@ -152,7 +152,11 @@
 /* Sem side-stripe (§0.4A): realce por borda hairline completa tintada — o ícone
    colorido + Badge (cor+ícone+rótulo) seguem carregando o estado. */
 .fed-kpi--status {
-  border-color: color-mix(in srgb, var(--kpi-color, var(--border)) 35%, var(--border));
+  border-color: color-mix(
+    in srgb,
+    var(--kpi-color, var(--border)) 35%,
+    var(--border)
+  );
 }
 .fed-kpi__icon {
   display: inline-flex;
@@ -162,7 +166,11 @@
   height: 40px;
   flex: none;
   border-radius: var(--r-ctrl);
-  background: color-mix(in srgb, var(--kpi-color, var(--muted)) 14%, var(--surface));
+  background: color-mix(
+    in srgb,
+    var(--kpi-color, var(--muted)) 14%,
+    var(--surface)
+  );
   color: var(--kpi-color, var(--muted));
 }
 .fed-kpi__body {
@@ -524,7 +532,8 @@
   flex: none;
   border-radius: 50%;
   background: var(--led-color, var(--muted));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--led-color, var(--muted)) 18%, transparent);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--led-color, var(--muted)) 18%, transparent);
 }
 
 /* ---- Toggle de disponibilidade (switch acessível) ---- */
@@ -698,7 +707,8 @@
 .fed-field__input:focus-visible {
   outline: none;
   border-color: var(--bridge-orange);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bridge-orange) 18%, transparent);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--bridge-orange) 18%, transparent);
 }
 
 /* ================================================================== */
@@ -912,7 +922,8 @@
   margin-top: 5px;
   border-radius: 50%;
   background: var(--bridge-orange);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bridge-orange) 18%, transparent);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--bridge-orange) 18%, transparent);
 }
 /* "Batida" do relógio lógico (§5 assinatura 1): o dot mais recente pulsa UMA vez
    quando há corrida ativa. Reduced-motion → sem pulso (cor cheia já presente). */
@@ -923,13 +934,16 @@
 }
 @keyframes lamport-beat {
   0% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--bridge-orange) 30%, transparent);
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--bridge-orange) 30%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--bridge-orange) 26%, transparent);
+    box-shadow: 0 0 0 6px
+      color-mix(in srgb, var(--bridge-orange) 26%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--bridge-orange) 18%, transparent);
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--bridge-orange) 18%, transparent);
   }
 }
 .lamport__body {
@@ -1263,7 +1277,11 @@
   height: 30px;
   flex: none;
   border-radius: var(--r-ctrl);
-  background: color-mix(in srgb, var(--flow-color, var(--muted)) 14%, var(--surface));
+  background: color-mix(
+    in srgb,
+    var(--flow-color, var(--muted)) 14%,
+    var(--surface)
+  );
   color: var(--flow-color, var(--muted));
 }
 .queues__label {

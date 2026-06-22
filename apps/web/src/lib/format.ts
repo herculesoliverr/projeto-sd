@@ -49,14 +49,20 @@ export function formatDuration(min: number): string {
   if (total < MO) {
     const d = Math.floor(total / D);
     const h = Math.floor((total % D) / H);
-    return h ? `~${unit(d, 'dia', 'dias')} ${h} h` : `~${unit(d, 'dia', 'dias')}`;
+    return h
+      ? `~${unit(d, 'dia', 'dias')} ${h} h`
+      : `~${unit(d, 'dia', 'dias')}`;
   }
   if (total < Y) {
     const mo = Math.floor(total / MO);
     const d = Math.floor((total % MO) / D);
-    return d ? `~${unit(mo, 'mês', 'meses')} ${unit(d, 'dia', 'dias')}` : `~${unit(mo, 'mês', 'meses')}`;
+    return d
+      ? `~${unit(mo, 'mês', 'meses')} ${unit(d, 'dia', 'dias')}`
+      : `~${unit(mo, 'mês', 'meses')}`;
   }
   const y = Math.floor(total / Y);
   const mo = Math.floor((total % Y) / MO);
-  return mo ? `~${unit(y, 'ano', 'anos')} ${unit(mo, 'mês', 'meses')}` : `~${unit(y, 'ano', 'anos')}`;
+  return mo
+    ? `~${unit(y, 'ano', 'anos')} ${unit(mo, 'mês', 'meses')}`
+    : `~${unit(y, 'ano', 'anos')}`;
 }

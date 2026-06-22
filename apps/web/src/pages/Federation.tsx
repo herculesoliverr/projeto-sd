@@ -42,7 +42,11 @@ function CausalTerm({
       type="button"
       className="fed-causal__term"
       data-alert={alert || undefined}
-      onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+      onClick={() =>
+        document
+          .getElementById(target)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
     >
       {children}
     </button>
@@ -51,18 +55,30 @@ function CausalTerm({
 
 export function Federation() {
   const toast = useToast();
-  const { drivers, health, loading, connection, setDrivers, refresh, activeRide } = useRide();
+  const {
+    drivers,
+    health,
+    loading,
+    connection,
+    setDrivers,
+    refresh,
+    activeRide,
+  } = useRide();
   const [bulkPending, setBulkPending] = useState<BulkAction | null>(null);
 
   const offline = connection === 'offline';
 
   // Counters de domínio (T-BE5) — só para o KPI "Delegadas (saída)" (T-PF-F3).
   // O QueuesCard busca os mesmos stats para a barra local×delegadas (polling 5s).
-  const { data: flowStats } = useApiResource(() => api.getRideFlowStats(), [], { intervalMs: 5000 });
+  const { data: flowStats } = useApiResource(() => api.getRideFlowStats(), [], {
+    intervalMs: 5000,
+  });
 
   // Overflow = frota local sem nenhum motorista livre (T-PF-F4). Mesmo sinal que o
   // contador N/M do FleetTable usa; o banner vive no TOPO (lugar único).
-  const availableCount = drivers.filter((d) => d.availability === DriverAvailability.AVAILABLE).length;
+  const availableCount = drivers.filter(
+    (d) => d.availability === DriverAvailability.AVAILABLE,
+  ).length;
   const exhausted = drivers.length > 0 && availableCount === 0;
 
   /** Reaplica a frota localmente (resposta snappy) e sincroniza /health no header. */
@@ -88,9 +104,14 @@ export function Federation() {
         : DriverAvailability.AVAILABLE;
     try {
       const updated = await api.updateDriverAvailability(driver.id, next);
-      syncAfterMutation(drivers.map((d) => (d.id === updated.id ? updated : d)));
+      syncAfterMutation(
+        drivers.map((d) => (d.id === updated.id ? updated : d)),
+      );
     } catch {
-      toast.push(`Não foi possível alterar a disponibilidade de ${driver.name}.`, 'danger');
+      toast.push(
+        `Não foi possível alterar a disponibilidade de ${driver.name}.`,
+        'danger',
+      );
     }
   }
 
@@ -106,18 +127,26 @@ export function Federation() {
 
   async function bulkSet(action: BulkAction) {
     const target =
-      action === 'offline' ? DriverAvailability.AVAILABLE : DriverAvailability.OFFLINE;
+      action === 'offline'
+        ? DriverAvailability.AVAILABLE
+        : DriverAvailability.OFFLINE;
     const next =
-      action === 'offline' ? DriverAvailability.OFFLINE : DriverAvailability.AVAILABLE;
+      action === 'offline'
+        ? DriverAvailability.OFFLINE
+        : DriverAvailability.AVAILABLE;
     const affected = drivers.filter((d) => d.availability === target);
     if (affected.length === 0) return;
 
     setBulkPending(action);
     try {
-      await Promise.all(affected.map((d) => api.updateDriverAvailability(d.id, next)));
+      await Promise.all(
+        affected.map((d) => api.updateDriverAvailability(d.id, next)),
+      );
       // Não tocar nos motoristas BUSY (3 estados, não booleano).
       syncAfterMutation(
-        drivers.map((d) => (d.availability === target ? { ...d, availability: next } : d)),
+        drivers.map((d) =>
+          d.availability === target ? { ...d, availability: next } : d,
+        ),
       );
       toast.push(
         action === 'offline'
@@ -139,7 +168,10 @@ export function Federation() {
           <Satellite size={22} aria-hidden="true" />
           <div>
             <h1>Painel da Federação</h1>
-            <p>Monitore saúde, frota, delegação e os mecanismos distribuídos em tempo real.</p>
+            <p>
+              Monitore saúde, frota, delegação e os mecanismos distribuídos em
+              tempo real.
+            </p>
           </div>
         </div>
         <div className="federation__links">
@@ -168,8 +200,8 @@ export function Federation() {
         <div className="federation__overflow" role="status">
           <TriangleAlert size={17} aria-hidden="true" />
           <span>
-            <strong>Frota local esgotada</strong> — próximas corridas serão delegadas a um parceiro via
-            Core.
+            <strong>Frota local esgotada</strong> — próximas corridas serão
+            delegadas a um parceiro via Core.
           </span>
           <span className="federation__overflow-pill">Overflow ativo</span>
         </div>
@@ -193,12 +225,17 @@ export function Federation() {
       {/* Grupo OPERAÇÃO (T-PF-F4): a parte 100% real e ao vivo — controle da frota. */}
       <section className="federation__group" aria-label="Operação">
         <header className="federation__group-head">
-          <span className="federation__group-icon federation__group-icon--ops" aria-hidden="true">
+          <span
+            className="federation__group-icon federation__group-icon--ops"
+            aria-hidden="true"
+          >
             <Users size={18} />
           </span>
           <div>
             <h2>Operação</h2>
-            <p>Saúde do serviço e controle da frota — 100% real, em tempo real.</p>
+            <p>
+              Saúde do serviço e controle da frota — 100% real, em tempo real.
+            </p>
           </div>
         </header>
 
@@ -217,7 +254,10 @@ export function Federation() {
       {/* Mecanismos de SD (§7.2–7.5 + filas §7.1) — seção full-width.
           Lamport, filas, delegação e breaker agora são [REAL] (T-BE4/5/6, fiação §15.3);
           só Locks (§7.4) segue [SIM] (BLOCKED_BY_CORE). Cada card mostra o próprio selo. */}
-      <section className="federation__sd" aria-label="Mecanismos de Sistemas Distribuídos">
+      <section
+        className="federation__sd"
+        aria-label="Mecanismos de Sistemas Distribuídos"
+      >
         <header className="federation__sd-head">
           <span className="federation__sd-icon" aria-hidden="true">
             <Network size={18} />
@@ -225,10 +265,13 @@ export function Federation() {
           <div>
             <h2>Mecanismos de Sistemas Distribuídos</h2>
             <p>
-              Linha de Lamport, delegação ao Core, filas e circuit breaker já vêm do backend{' '}
-              (<strong>[REAL]</strong>). Só os <strong>locks</strong> (§7.4) seguem como{' '}
-              <strong>dado de exemplo (<code>[SIM]</code>)</strong> — o Core ainda não expõe o
-              estado dos locks.
+              Linha de Lamport, delegação ao Core, filas e circuit breaker já
+              vêm do backend (<strong>[REAL]</strong>). Só os{' '}
+              <strong>locks</strong> (§7.4) seguem como{' '}
+              <strong>
+                dado de exemplo (<code>[SIM]</code>)
+              </strong>{' '}
+              — o Core ainda não expõe o estado dos locks.
             </p>
           </div>
         </header>
@@ -240,14 +283,31 @@ export function Federation() {
           <CausalTerm target="fed-queues" alert={exhausted}>
             Frota esgota
           </CausalTerm>
-          <ArrowRight size={14} className="fed-causal__arrow" aria-hidden="true" />
-          <CausalTerm target="fed-auction" alert={activeRide?.status === RideStatus.DELEGATED_OUT}>
+          <ArrowRight
+            size={14}
+            className="fed-causal__arrow"
+            aria-hidden="true"
+          />
+          <CausalTerm
+            target="fed-auction"
+            alert={activeRide?.status === RideStatus.DELEGATED_OUT}
+          >
             Delega ao Core
           </CausalTerm>
-          <ArrowRight size={14} className="fed-causal__arrow" aria-hidden="true" />
+          <ArrowRight
+            size={14}
+            className="fed-causal__arrow"
+            aria-hidden="true"
+          />
           <CausalTerm target="fed-breaker">Circuit breaker protege</CausalTerm>
-          <ArrowRight size={14} className="fed-causal__arrow" aria-hidden="true" />
-          <CausalTerm target="fed-lamport">Lamport ordena os eventos</CausalTerm>
+          <ArrowRight
+            size={14}
+            className="fed-causal__arrow"
+            aria-hidden="true"
+          />
+          <CausalTerm target="fed-lamport">
+            Lamport ordena os eventos
+          </CausalTerm>
         </div>
 
         {/* Ordem da grade segue a faixa causal: Filas → Delegação → Breaker →

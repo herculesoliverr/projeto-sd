@@ -1,5 +1,12 @@
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Clock, House, Navigation, Route, UserRound } from 'lucide-react';
+import {
+  Activity,
+  Clock,
+  House,
+  Navigation,
+  Route,
+  UserRound,
+} from 'lucide-react';
 import { ServiceHealthStatus } from '@ridefleet/shared';
 import { useRide } from '../context/RideContext';
 import { healthStatusColor, healthStatusLabels } from '../lib/labels';

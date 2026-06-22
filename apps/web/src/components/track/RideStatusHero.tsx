@@ -1,4 +1,12 @@
-import { ArrowDownLeft, ArrowUpRight, Building2, Car, CheckCircle2, Wifi, WifiOff } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Building2,
+  Car,
+  CheckCircle2,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { RideStatus } from '@ridefleet/shared';
 import type { DelegationInfo } from '../../lib/labels';
 import { connectionChip, isTerminal, rideStatusLabels } from '../../lib/labels';
@@ -53,7 +61,13 @@ function supportLine(status: RideStatus): string {
  * (laranja, grande, com formatação progressiva de `formatDuration`) + linha de
  * apoio + chips de frota e conexão. ETA some em estado terminal (sem fantasma).
  */
-export function RideStatusHero({ status, etaMinutes, info, connection, priceEstimate }: RideStatusHeroProps) {
+export function RideStatusHero({
+  status,
+  etaMinutes,
+  info,
+  connection,
+  priceEstimate,
+}: RideStatusHeroProps) {
   const terminal = isTerminal(status);
   const completed = status === RideStatus.COMPLETED;
   const DelegIcon = DELEG_ICON[info.kind];
@@ -66,7 +80,12 @@ export function RideStatusHero({ status, etaMinutes, info, connection, priceEsti
   return (
     // Live region (§0.5): o status muda via WebSocket sem interação — leitor de
     // tela precisa ouvir a transição sem mover o foco.
-    <section className="track-hero" aria-label="Status da corrida" aria-live="polite" aria-atomic="true">
+    <section
+      className="track-hero"
+      aria-label="Status da corrida"
+      aria-live="polite"
+      aria-atomic="true"
+    >
       <span className="track-hero__icon" aria-hidden="true">
         <Car size={22} />
       </span>
@@ -78,8 +97,12 @@ export function RideStatusHero({ status, etaMinutes, info, connection, priceEsti
 
         {!terminal ? (
           <p className="track-hero__eta">
-            <span className="track-hero__eta-pre">{approx ? 'Chega em ~' : 'Chega em '}</span>
-            <strong className="track-hero__eta-value tnum">{durationValue}</strong>
+            <span className="track-hero__eta-pre">
+              {approx ? 'Chega em ~' : 'Chega em '}
+            </span>
+            <strong className="track-hero__eta-value tnum">
+              {durationValue}
+            </strong>
           </p>
         ) : null}
 

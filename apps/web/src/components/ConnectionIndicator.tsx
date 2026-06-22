@@ -6,7 +6,13 @@ import type { ConnectionMode } from '../context/RideContext';
 /** Cor + ÍCONE + rótulo por modo de conexão (nunca cor sozinha, §9.3). */
 const CONN_META: Record<
   ConnectionMode,
-  { label: string; title: string; color: string; icon: LucideIcon; live?: boolean }
+  {
+    label: string;
+    title: string;
+    color: string;
+    icon: LucideIcon;
+    live?: boolean;
+  }
 > = {
   websocket: {
     label: 'Tempo real',
@@ -17,7 +23,8 @@ const CONN_META: Record<
   },
   polling: {
     label: 'Periódico',
-    title: 'WebSocket indisponível — atualizando por polling a cada ~2,5s (fallback).',
+    title:
+      'WebSocket indisponível — atualizando por polling a cada ~2,5s (fallback).',
     color: 'var(--amber)',
     icon: RefreshCw,
   },
@@ -51,7 +58,9 @@ export function ConnectionIndicator() {
       <Icon
         size={13}
         aria-hidden="true"
-        className={meta.live ? 'conn-indicator__icon is-live' : 'conn-indicator__icon'}
+        className={
+          meta.live ? 'conn-indicator__icon is-live' : 'conn-indicator__icon'
+        }
       />
       <span className="conn-indicator__label">{meta.label}</span>
     </span>

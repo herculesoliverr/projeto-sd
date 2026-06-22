@@ -146,9 +146,14 @@
   gap: 8px;
   height: 38px;
   padding: 0 14px;
-  border: 1px solid color-mix(in srgb, var(--conn-color, var(--muted)) 38%, var(--border));
+  border: 1px solid
+    color-mix(in srgb, var(--conn-color, var(--muted)) 38%, var(--border));
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--conn-color, var(--muted)) 11%, var(--surface));
+  background: color-mix(
+    in srgb,
+    var(--conn-color, var(--muted)) 11%,
+    var(--surface)
+  );
   font-size: 13px;
   font-weight: 600;
   color: color-mix(in srgb, var(--conn-color, var(--muted)) 72%, var(--ink));

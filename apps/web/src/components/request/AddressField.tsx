@@ -1,5 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, Loader2, LocateFixed, MapPin, Search, type LucideIcon } from 'lucide-react';
+import {
+  Check,
+  Loader2,
+  LocateFixed,
+  MapPin,
+  Search,
+  type LucideIcon,
+} from 'lucide-react';
 import { searchAddress, type GeoSuggestion } from '../../lib/geocode';
 import './AddressField.css';
 
@@ -17,7 +24,11 @@ type AddressFieldProps = {
   value: string;
   onChange: (text: string) => void;
   /** Escolha de uma sugestão do Nominatim (T-PF-S6): define label + lat/lng. */
-  onSelectSuggestion: (point: { label: string; lat: number; lng: number }) => void;
+  onSelectSuggestion: (point: {
+    label: string;
+    lat: number;
+    lng: number;
+  }) => void;
   /** Opção especial: usar geolocalização do navegador. */
   onUseMyLocation: () => void;
   /** Opção especial: definir o ponto clicando no mapa. */
@@ -209,7 +220,9 @@ export function AddressField({
           aria-expanded={open}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+          aria-activedescendant={
+            open && active >= 0 ? `${listId}-${active}` : undefined
+          }
           autoComplete="off"
           placeholder={placeholder}
           value={value}
@@ -229,14 +242,23 @@ export function AddressField({
       </div>
 
       {showDropdown ? (
-        <ul className="addr__menu" id={listId} role="listbox" aria-label={`Opções de ${label}`}>
+        <ul
+          className="addr__menu"
+          id={listId}
+          role="listbox"
+          aria-label={`Opções de ${label}`}
+        >
           {suggestions.map((sug, index) => (
             <li
               key={`${sug.lat},${sug.lng},${index}`}
               id={`${listId}-${index}`}
               role="option"
               aria-selected={index === active}
-              className={['addr__opt', 'addr__sug', index === active ? 'is-active' : '']
+              className={[
+                'addr__opt',
+                'addr__sug',
+                index === active ? 'is-active' : '',
+              ]
                 .filter(Boolean)
                 .join(' ')}
               onMouseDown={(event) => {

@@ -224,7 +224,10 @@ function setupForDelegation() {
   (prisma.ride as any).create = vi.fn(async () => ({ ...requestedRide }));
   (prisma.ride as any).count = vi.fn(async () => 0);
   prisma.ride.findUnique = vi.fn(async () => ({ ...requestedRide }));
-  prisma.ride.update = vi.fn(async ({ data }: any) => ({ ...requestedRide, ...data }));
+  prisma.ride.update = vi.fn(async ({ data }: any) => ({
+    ...requestedRide,
+    ...data,
+  }));
   (prisma as any).delegationAttempt = {
     create: vi.fn(async () => ({})),
     updateMany: vi.fn(async () => ({ count: 1 })),
@@ -258,7 +261,8 @@ function setupForReceive() {
     id: args.where.id ?? 'del-uuid-1',
   }));
   // Default: findUnique returns null on first call (not found) then the full ride
-  prisma.ride.findUnique = vi.fn()
+  prisma.ride.findUnique = vi
+    .fn()
     .mockResolvedValueOnce(null)
     .mockResolvedValue({ ...delegatedInRide });
 
@@ -328,7 +332,9 @@ describe('RidesService.compensateDelegationFailure', () => {
       events: [],
     }));
 
-    await expect(service.compensateDelegationFailure('ride-1', 'reason')).rejects.toThrow();
+    await expect(
+      service.compensateDelegationFailure('ride-1', 'reason'),
+    ).rejects.toThrow();
   });
 });
 
@@ -424,7 +430,9 @@ describe('RidesService.receiveDelegatedRide', () => {
     expect((prisma.ride as any).upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'del-uuid-1' },
-        create: expect.objectContaining({ delegatedFromService: 'group-external' }),
+        create: expect.objectContaining({
+          delegatedFromService: 'group-external',
+        }),
       }),
     );
   });
@@ -434,19 +442,24 @@ describe('RidesService.receiveDelegatedRide', () => {
 
     await service.receiveDelegatedRide(payload);
 
-    expect((service as any).metrics.incrementDelegatedInRide).toHaveBeenCalledOnce();
+    expect(
+      (service as any).metrics.incrementDelegatedInRide,
+    ).toHaveBeenCalledOnce();
   });
 
   it('does NOT increment counter on re-delivery (idempotency)', async () => {
     const { service, prisma } = setupForReceive();
     // Override findUnique: first call returns existing ride (re-delivery)
-    prisma.ride.findUnique = vi.fn()
+    prisma.ride.findUnique = vi
+      .fn()
       .mockResolvedValueOnce({ id: 'del-uuid-1' })
       .mockResolvedValue({ ...delegatedInRide });
 
     await service.receiveDelegatedRide(payload);
 
-    expect((service as any).metrics.incrementDelegatedInRide).not.toHaveBeenCalled();
+    expect(
+      (service as any).metrics.incrementDelegatedInRide,
+    ).not.toHaveBeenCalled();
   });
 
   it('persists ride_delegated_in event', async () => {
@@ -462,7 +475,9 @@ describe('RidesService.receiveDelegatedRide', () => {
 
     await service.receiveDelegatedRide(payload);
 
-    expect((service as any).queues.enqueueInboundRide).toHaveBeenCalledWith('del-uuid-1');
+    expect((service as any).queues.enqueueInboundRide).toHaveBeenCalledWith(
+      'del-uuid-1',
+    );
   });
 
   it('throws BadRequestException when rideUuid is missing', async () => {

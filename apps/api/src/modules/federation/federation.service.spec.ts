@@ -78,12 +78,18 @@ describe('FederationService.getRideAudit (GAP-4 — consume Core /audit)', () =>
     });
     // createdAt is serialized to ISO (panel-friendly); prisma `payload` is dropped.
     expect(view.localEvents[0].createdAt).toBe('2026-06-19T22:00:00.000Z');
-    expect((view.localEvents[0] as Record<string, unknown>).payload).toBeUndefined();
+    expect(
+      (view.localEvents[0] as Record<string, unknown>).payload,
+    ).toBeUndefined();
   });
 
   it('degrades to coreAvailable=false when the Core /audit is unavailable (breaker open), keeping the local view', async () => {
     core.getRideAudit.mockResolvedValue(undefined);
-    prisma.ride.findUnique.mockResolvedValue({ id: 'ride-uuid-2', status: 'IN_TRANSIT', events: [] });
+    prisma.ride.findUnique.mockResolvedValue({
+      id: 'ride-uuid-2',
+      status: 'IN_TRANSIT',
+      events: [],
+    });
 
     const view = await service.getRideAudit('ride-uuid-2');
 

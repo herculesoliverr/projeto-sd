@@ -42,12 +42,17 @@ function formatPhone(raw: string): string {
   if (d.length === 0) return '';
   if (d.length <= 2) return `(${d}`;
   if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  if (d.length <= 10)
+    return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-function hasCoords(point: GeoPoint | null): point is GeoPoint & { lat: number; lng: number } {
-  return !!point && typeof point.lat === 'number' && typeof point.lng === 'number';
+function hasCoords(
+  point: GeoPoint | null,
+): point is GeoPoint & { lat: number; lng: number } {
+  return (
+    !!point && typeof point.lat === 'number' && typeof point.lng === 'number'
+  );
 }
 
 /** GeoPoint final enviado à API — garante um rótulo não-vazio. */
@@ -59,7 +64,8 @@ function toGeoPoint(point: GeoPoint & { lat: number; lng: number }): GeoPoint {
 export function Request() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { health, drivers, setActiveRide, upsertRide, refreshFleetStatus } = useRide();
+  const { health, drivers, setActiveRide, upsertRide, refreshFleetStatus } =
+    useRide();
 
   const [origin, setOrigin] = useState<GeoPoint | null>(null);
   const [destination, setDestination] = useState<GeoPoint | null>(null);
@@ -101,7 +107,10 @@ export function Request() {
 
   // Sequência por papel para descartar respostas de reverse geocode obsoletas
   // (arrasto em rajada / chamadas concorrentes) — só a última vence (T-PF-S6).
-  const reverseSeq = useRef<{ origin: number; destination: number }>({ origin: 0, destination: 0 });
+  const reverseSeq = useRef<{ origin: number; destination: number }>({
+    origin: 0,
+    destination: 0,
+  });
 
   // Localização inicial (T-PF-S6): se o usuário permitir `navigator.geolocation`,
   // pré-preenche a ORIGEM com a posição atual + reverse geocode; o mapa recentra
@@ -111,9 +120,14 @@ export function Request() {
     if (!('geolocation' in navigator)) return;
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+        const point = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
         setOrigin((prev) =>
-          prev ? prev : { label: coordLabel(point), lat: point.lat, lng: point.lng },
+          prev
+            ? prev
+            : { label: coordLabel(point), lat: point.lat, lng: point.lng },
         );
         setPickRole((role) => (role === 'origin' ? 'destination' : role));
         const seq = (reverseSeq.current.origin += 1);
@@ -137,7 +151,9 @@ export function Request() {
   // Contador [REAL]: prioriza /health; cai para a frota AVAILABLE do contexto.
   const availableDrivers =
     health?.availableDrivers ??
-    drivers.filter((driver) => driver.availability === DriverAvailability.AVAILABLE).length;
+    drivers.filter(
+      (driver) => driver.availability === DriverAvailability.AVAILABLE,
+    ).length;
 
   // Pré-aviso de delegação [DEP/SIM] (§6.1).
   const willDelegate =
@@ -203,7 +219,11 @@ export function Request() {
 
   /** Atualiza apenas o rótulo de texto (digitação no AddressField). */
   function applyLabel(role: DragRole, text: string) {
-    setterFor(role)((prev) => ({ label: text, lat: prev?.lat, lng: prev?.lng }));
+    setterFor(role)((prev) => ({
+      label: text,
+      lat: prev?.lat,
+      lng: prev?.lng,
+    }));
   }
 
   /**
@@ -221,11 +241,15 @@ export function Request() {
   }
 
   /** Escolha de uma sugestão do Nominatim (T-PF-S6): já vem com label + lat/lng. */
-  function selectSuggestion(role: DragRole, point: { label: string; lat: number; lng: number }) {
+  function selectSuggestion(
+    role: DragRole,
+    point: { label: string; lat: number; lng: number },
+  ) {
     // Invalida qualquer reverse em voo: a sugestão já traz o rótulo definitivo.
     reverseSeq.current[role] += 1;
     setterFor(role)({ label: point.label, lat: point.lat, lng: point.lng });
-    if (role === 'origin' && !hasCoords(destination)) setPickRole('destination');
+    if (role === 'origin' && !hasCoords(destination))
+      setPickRole('destination');
   }
 
   function handlePick(point: LatLng) {
@@ -251,7 +275,8 @@ export function Request() {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
         });
-        if (role === 'origin' && !hasCoords(destination)) setPickRole('destination');
+        if (role === 'origin' && !hasCoords(destination))
+          setPickRole('destination');
       },
       () => toast.push('Não foi possível obter sua localização.', 'warning'),
     );
@@ -295,7 +320,10 @@ export function Request() {
       toast.push('Corrida solicitada! Acompanhe em tempo real.', 'success');
       navigate('/acompanhar');
     } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : 'Falha ao solicitar a corrida.';
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Falha ao solicitar a corrida.';
       setError(message);
       toast.push('Não foi possível solicitar a corrida.', 'danger');
     } finally {
@@ -329,11 +357,17 @@ export function Request() {
         ? 'degraded'
         : 'ok';
   const statusLabel =
-    statusKind === 'down' ? 'Indisponível' : statusKind === 'degraded' ? 'Degradado' : 'Operacional';
+    statusKind === 'down'
+      ? 'Indisponível'
+      : statusKind === 'degraded'
+        ? 'Degradado'
+        : 'Operacional';
 
   return (
     <div
-      className={['request', expanded ? 'is-expanded' : ''].filter(Boolean).join(' ')}
+      className={['request', expanded ? 'is-expanded' : '']
+        .filter(Boolean)
+        .join(' ')}
       data-expanded={expanded}
     >
       <div className="request__map">
@@ -400,225 +434,270 @@ export function Request() {
               </button>
             </div>
             <p className="request__sub">
-              Defina sua rota. Se a frota local lotar, buscamos uma frota parceira automaticamente.
+              Defina sua rota. Se a frota local lotar, buscamos uma frota
+              parceira automaticamente.
             </p>
           </header>
 
-        {/* Stepper visual (T-PF-S1): indicador de progresso, não navegação.
+          {/* Stepper visual (T-PF-S1): indicador de progresso, não navegação.
             Namespace próprio (.rstep) — .stepper já pertence ao /acompanhar. */}
-        <ol className="rstep" aria-label="Progresso da solicitação">
-          {steps.map((step, index) => (
-            <li key={step.label} className="rstep__item" data-state={step.state}>
-              <span className="rstep__badge" aria-hidden="true">
-                {step.state === 'done' ? <Check size={12} /> : index + 1}
-              </span>
-              <span className="rstep__label">{step.label}</span>
-              {index < steps.length - 1 ? (
-                <ChevronRight className="rstep__sep" size={14} aria-hidden="true" />
-              ) : null}
-            </li>
-          ))}
-        </ol>
+          <ol className="rstep" aria-label="Progresso da solicitação">
+            {steps.map((step, index) => (
+              <li
+                key={step.label}
+                className="rstep__item"
+                data-state={step.state}
+              >
+                <span className="rstep__badge" aria-hidden="true">
+                  {step.state === 'done' ? <Check size={12} /> : index + 1}
+                </span>
+                <span className="rstep__label">{step.label}</span>
+                {index < steps.length - 1 ? (
+                  <ChevronRight
+                    className="rstep__sep"
+                    size={14}
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </li>
+            ))}
+          </ol>
 
-        {/* Card de disponibilidade + pipeline de federação (T-PF-S3). */}
-        <section className="avail" data-status={statusKind} aria-label="Disponibilidade da frota">
-          <div className="avail__row">
-            <span className="avail__status">
-              <span className="avail__dot" aria-hidden="true" />
-              <strong>{statusLabel}</strong>
-            </span>
-            <span className="avail__count" title="Motoristas disponíveis na frota local">
-              <Users size={14} aria-hidden="true" />
-              <strong className="tnum">{availableDrivers}</strong> motoristas livres
-            </span>
+          {/* Card de disponibilidade + pipeline de federação (T-PF-S3). */}
+          <section
+            className="avail"
+            data-status={statusKind}
+            aria-label="Disponibilidade da frota"
+          >
+            <div className="avail__row">
+              <span className="avail__status">
+                <span className="avail__dot" aria-hidden="true" />
+                <strong>{statusLabel}</strong>
+              </span>
+              <span
+                className="avail__count"
+                title="Motoristas disponíveis na frota local"
+              >
+                <Users size={14} aria-hidden="true" />
+                <strong className="tnum">{availableDrivers}</strong> motoristas
+                livres
+              </span>
+            </div>
+
+            <p
+              className="avail__forecast"
+              data-delegate={willDelegate}
+              role="status"
+            >
+              {willDelegate ? (
+                <>
+                  <AlertTriangle size={15} aria-hidden="true" />
+                  Pode ser delegado a um parceiro
+                </>
+              ) : (
+                <>
+                  <Check size={15} aria-hidden="true" />
+                  Atendimento local provável
+                </>
+              )}
+            </p>
+
+            <div
+              className="avail__pipe"
+              role="img"
+              aria-label="Roteamento previsto: local, depois Core, depois parceira"
+            >
+              <span className="avail__seg" data-active={!willDelegate}>
+                Local
+              </span>
+              <ChevronRight size={13} className="avail__arrow" />
+              <span className="avail__seg" data-active={willDelegate}>
+                Core
+              </span>
+              <ChevronRight size={13} className="avail__arrow" />
+              <span className="avail__seg" data-active={willDelegate}>
+                Parceira
+              </span>
+            </div>
+          </section>
+
+          <div className="request__section">
+            <p className="request__section-title">Rota</p>
+
+            <div className="request__route-fields">
+              <AddressField
+                label="Origem"
+                marker="A"
+                accent="var(--bridge-orange)"
+                value={origin?.label ?? ''}
+                hasPin={hasCoords(origin)}
+                onChange={(text) => applyLabel('origin', text)}
+                onSelectSuggestion={(point) =>
+                  selectSuggestion('origin', point)
+                }
+                onUseMyLocation={() => useMyLocation('origin')}
+                onPickOnMap={() => pickOnMap('origin')}
+                placeholder="Digite ou clique no mapa"
+              />
+
+              {/* Inverter origem ↔ destino: botão circular ancorado à direita,
+                centrado no vão entre os dois campos (padrão Maps/Uber) — claro
+                e acionável, em vez de solto no meio do card. */}
+              <button
+                type="button"
+                className="request__swap"
+                onClick={() => {
+                  const o = origin;
+                  setOrigin(destination);
+                  setDestination(o);
+                }}
+                aria-label="Inverter origem e destino"
+              >
+                <ArrowUpDown size={16} aria-hidden="true" />
+              </button>
+
+              <AddressField
+                label="Destino"
+                marker="B"
+                accent="var(--graphite)"
+                value={destination?.label ?? ''}
+                hasPin={hasCoords(destination)}
+                onChange={(text) => applyLabel('destination', text)}
+                onSelectSuggestion={(point) =>
+                  selectSuggestion('destination', point)
+                }
+                onUseMyLocation={() => useMyLocation('destination')}
+                onPickOnMap={() => pickOnMap('destination')}
+                placeholder="Endereço de destino"
+              />
+            </div>
+
+            {/* Distância + ETA da rota real (T-PF-S7). "~ rota estimada" quando
+              caiu no fallback reto (OSRM indisponível). */}
+            {route ? (
+              <p
+                className="request__route"
+                data-estimated={route.estimated}
+                role="status"
+              >
+                <Route size={15} aria-hidden="true" />
+                <span>
+                  <strong className="tnum">
+                    {formatDistance(route.distanceKm)}
+                  </strong>
+                  {' · '}
+                  <span className="tnum">
+                    {formatDuration(route.durationMin)}
+                  </span>
+                  {route.estimated ? (
+                    <span className="request__route-est">
+                      {' '}
+                      · ~ rota estimada
+                    </span>
+                  ) : null}
+                </span>
+              </p>
+            ) : null}
+
+            {/* Estimativa de preço (C-BE-08): bandeirada R$5 + R$2,50/km, calculada
+              client-side pela mesma fórmula do backend (haversine via rota já obtida). */}
+            {route ? (
+              <p className="request__price-estimate" role="status">
+                <strong className="tnum">
+                  ~R${' '}
+                  {(5.0 + 2.5 * route.distanceKm).toFixed(2).replace('.', ',')}
+                </strong>
+                <span className="request__price-label">
+                  {' '}
+                  estimativa de preço
+                </span>
+              </p>
+            ) : null}
+
+            {/* Card cinza explicativo (único lugar que informa a seleção pelo mapa).
+              As ações "Usar minha localização" / "Definir no mapa" seguem no
+              dropdown de cada campo (a11y por teclado). */}
+            <p className="request__maphint">
+              <Info size={15} aria-hidden="true" />
+              <span>
+                Clique no mapa para marcar a <strong>origem</strong> (1º clique)
+                e o <strong>destino</strong> (2º clique). Arraste os pinos A/B
+                para ajustar.
+              </span>
+            </p>
           </div>
 
-          <p className="avail__forecast" data-delegate={willDelegate} role="status">
-            {willDelegate ? (
+          <div className="request__section">
+            <p className="request__section-title">Passageiro</p>
+
+            <div className="request__field">
+              <label className="request__flabel" htmlFor="request-name">
+                Nome <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id="request-name"
+                className="request__text"
+                type="text"
+                required
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Nome de quem vai embarcar"
+                autoComplete="name"
+              />
+            </div>
+
+            <div className="request__field">
+              <label className="request__flabel" htmlFor="request-phone">
+                Telefone <span className="request__optional">(opcional)</span>
+              </label>
+              <input
+                id="request-phone"
+                className="request__text"
+                type="tel"
+                inputMode="numeric"
+                maxLength={15}
+                value={phone}
+                onChange={(event) => setPhone(formatPhone(event.target.value))}
+                placeholder="(00) 00000-0000"
+                autoComplete="tel"
+              />
+            </div>
+          </div>
+
+          {error ? (
+            <p className="request__error" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          <Button type="submit" block disabled={!canSubmit}>
+            {submitting ? (
               <>
-                <AlertTriangle size={15} aria-hidden="true" />
-                Pode ser delegado a um parceiro
+                <Loader2
+                  size={18}
+                  className="request__spin"
+                  aria-hidden="true"
+                />
+                Solicitando…
               </>
             ) : (
               <>
-                <Check size={15} aria-hidden="true" />
-                Atendimento local provável
+                <Send size={18} aria-hidden="true" />
+                Solicitar corrida
               </>
             )}
-          </p>
+          </Button>
 
-          <div
-            className="avail__pipe"
-            role="img"
-            aria-label="Roteamento previsto: local, depois Core, depois parceira"
-          >
-            <span className="avail__seg" data-active={!willDelegate}>
-              Local
-            </span>
-            <ChevronRight size={13} className="avail__arrow" />
-            <span className="avail__seg" data-active={willDelegate}>
-              Core
-            </span>
-            <ChevronRight size={13} className="avail__arrow" />
-            <span className="avail__seg" data-active={willDelegate}>
-              Parceira
-            </span>
-          </div>
-        </section>
-
-        <div className="request__section">
-          <p className="request__section-title">Rota</p>
-
-          <div className="request__route-fields">
-            <AddressField
-              label="Origem"
-              marker="A"
-              accent="var(--bridge-orange)"
-              value={origin?.label ?? ''}
-              hasPin={hasCoords(origin)}
-              onChange={(text) => applyLabel('origin', text)}
-              onSelectSuggestion={(point) => selectSuggestion('origin', point)}
-              onUseMyLocation={() => useMyLocation('origin')}
-              onPickOnMap={() => pickOnMap('origin')}
-              placeholder="Digite ou clique no mapa"
-            />
-
-            {/* Inverter origem ↔ destino: botão circular ancorado à direita,
-                centrado no vão entre os dois campos (padrão Maps/Uber) — claro
-                e acionável, em vez de solto no meio do card. */}
-            <button
-              type="button"
-              className="request__swap"
-              onClick={() => {
-                const o = origin;
-                setOrigin(destination);
-                setDestination(o);
-              }}
-              aria-label="Inverter origem e destino"
-            >
-              <ArrowUpDown size={16} aria-hidden="true" />
-            </button>
-
-            <AddressField
-              label="Destino"
-              marker="B"
-              accent="var(--graphite)"
-              value={destination?.label ?? ''}
-              hasPin={hasCoords(destination)}
-              onChange={(text) => applyLabel('destination', text)}
-              onSelectSuggestion={(point) => selectSuggestion('destination', point)}
-              onUseMyLocation={() => useMyLocation('destination')}
-              onPickOnMap={() => pickOnMap('destination')}
-              placeholder="Endereço de destino"
-            />
-          </div>
-
-          {/* Distância + ETA da rota real (T-PF-S7). "~ rota estimada" quando
-              caiu no fallback reto (OSRM indisponível). */}
-          {route ? (
-            <p className="request__route" data-estimated={route.estimated} role="status">
-              <Route size={15} aria-hidden="true" />
-              <span>
-                <strong className="tnum">{formatDistance(route.distanceKm)}</strong>
-                {' · '}
-                <span className="tnum">{formatDuration(route.durationMin)}</span>
-                {route.estimated ? (
-                  <span className="request__route-est"> · ~ rota estimada</span>
-                ) : null}
-              </span>
+          {!nothingPicked && !canSubmit && !submitting ? (
+            <p className="request__need">
+              <Car size={14} aria-hidden="true" />
+              {!name.trim()
+                ? 'Informe o nome do passageiro.'
+                : !hasCoords(origin) || !hasCoords(destination)
+                  ? 'Defina origem e destino no mapa para continuar.'
+                  : 'Telefone incompleto.'}
             </p>
           ) : null}
-
-          {/* Estimativa de preço (C-BE-08): bandeirada R$5 + R$2,50/km, calculada
-              client-side pela mesma fórmula do backend (haversine via rota já obtida). */}
-          {route ? (
-            <p className="request__price-estimate" role="status">
-              <strong className="tnum">
-                ~R$ {(5.0 + 2.5 * route.distanceKm).toFixed(2).replace('.', ',')}
-              </strong>
-              <span className="request__price-label"> estimativa de preço</span>
-            </p>
-          ) : null}
-
-          {/* Card cinza explicativo (único lugar que informa a seleção pelo mapa).
-              As ações "Usar minha localização" / "Definir no mapa" seguem no
-              dropdown de cada campo (a11y por teclado). */}
-          <p className="request__maphint">
-            <Info size={15} aria-hidden="true" />
-            <span>
-              Clique no mapa para marcar a <strong>origem</strong> (1º clique) e o{' '}
-              <strong>destino</strong> (2º clique). Arraste os pinos A/B para ajustar.
-            </span>
-          </p>
-        </div>
-
-        <div className="request__section">
-          <p className="request__section-title">Passageiro</p>
-
-          <div className="request__field">
-            <label className="request__flabel" htmlFor="request-name">
-              Nome <span aria-hidden="true">*</span>
-            </label>
-            <input
-              id="request-name"
-              className="request__text"
-              type="text"
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Nome de quem vai embarcar"
-              autoComplete="name"
-            />
-          </div>
-
-          <div className="request__field">
-            <label className="request__flabel" htmlFor="request-phone">
-              Telefone <span className="request__optional">(opcional)</span>
-            </label>
-            <input
-              id="request-phone"
-              className="request__text"
-              type="tel"
-              inputMode="numeric"
-              maxLength={15}
-              value={phone}
-              onChange={(event) => setPhone(formatPhone(event.target.value))}
-              placeholder="(00) 00000-0000"
-              autoComplete="tel"
-            />
-          </div>
-        </div>
-
-        {error ? (
-          <p className="request__error" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        <Button type="submit" block disabled={!canSubmit}>
-          {submitting ? (
-            <>
-              <Loader2 size={18} className="request__spin" aria-hidden="true" />
-              Solicitando…
-            </>
-          ) : (
-            <>
-              <Send size={18} aria-hidden="true" />
-              Solicitar corrida
-            </>
-          )}
-        </Button>
-
-        {!nothingPicked && !canSubmit && !submitting ? (
-          <p className="request__need">
-            <Car size={14} aria-hidden="true" />
-            {!name.trim()
-              ? 'Informe o nome do passageiro.'
-              : !hasCoords(origin) || !hasCoords(destination)
-                ? 'Defina origem e destino no mapa para continuar.'
-                : 'Telefone incompleto.'}
-          </p>
-        ) : null}
         </form>
       )}
     </div>

@@ -119,6 +119,8 @@ export const api = {
   },
   /** Log causal cross-serviço de uma corrida (GAP-4 / REQ 5). */
   getRideCausalAudit(coreRideUuid: string) {
-    return request<RideCausalAuditView>(`/api/federation/rides/${coreRideUuid}/audit`);
+    return request<RideCausalAuditView>(
+      `/api/federation/rides/${coreRideUuid}/audit`,
+    );
   },
 };

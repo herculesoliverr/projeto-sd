@@ -49,7 +49,11 @@ const N_RIDES = 3; // garante ≥5 falhas (3 corridas × até 3 attempts) → br
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type FetchResult<T> = { status: number; body: T };
-async function apiA<T = unknown>(method: string, path: string, body?: unknown): Promise<FetchResult<T>> {
+async function apiA<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<FetchResult<T>> {
   try {
     const res = await fetch(`${API_A_URL}${path}`, {
       method,
@@ -73,7 +77,13 @@ async function apiA<T = unknown>(method: string, path: string, body?: unknown): 
 
 function docker(args: string): { ok: boolean; out: string } {
   try {
-    return { ok: true, out: execSync(`docker ${args}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() };
+    return {
+      ok: true,
+      out: execSync(`docker ${args}`, {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim(),
+    };
   } catch (e) {
     return { ok: false, out: String((e as Error)?.message ?? e) };
   }
@@ -91,7 +101,10 @@ type BreakerSnap = {
   history: BreakerTransition[];
 };
 async function breaker(): Promise<BreakerSnap | null> {
-  const { status, body } = await apiA<BreakerSnap[]>('GET', '/api/federation/breakers');
+  const { status, body } = await apiA<BreakerSnap[]>(
+    'GET',
+    '/api/federation/breakers',
+  );
   if (status !== 200 || !Array.isArray(body) || !body[0]) return null;
   return body[0];
 }
@@ -130,9 +143,14 @@ async function alive(): Promise<boolean> {
   return (await apiA('GET', '/health')).status === 200;
 }
 async function availableDriversA(): Promise<number> {
-  const { status, body } = await apiA<Array<{ availability?: string }>>('GET', '/api/drivers');
+  const { status, body } = await apiA<Array<{ availability?: string }>>(
+    'GET',
+    '/api/drivers',
+  );
   if (status !== 200 || !Array.isArray(body)) return -1;
-  return body.filter((d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE').length;
+  return body.filter(
+    (d) => (d.availability ?? '').toUpperCase() === 'AVAILABLE',
+  ).length;
 }
 
 async function waitCoreDown(maxTries = 20): Promise<boolean> {
@@ -150,28 +168,36 @@ async function waitCoreUp(maxTries = 40): Promise<boolean> {
   return false;
 }
 
-describe.skipIf(!RUN)('T-CORE-40 · Core fora do ar → degradação graciosa do cliente + retomada — REQ 2/4, T4', () => {
-  beforeAll(() => {
-    // nada: o guard de docker/ambiente é por-teste (ctx.skip).
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-40 · Core fora do ar → degradação graciosa do cliente + retomada — REQ 2/4, T4',
+  () => {
+    beforeAll(() => {
+      // nada: o guard de docker/ambiente é por-teste (ctx.skip).
+    });
 
-  it(
-    'Core parado no meio de delegações → breaker abre + corridas compensam (FAILED) sem perda/crash; Core volta → recupera',
-    async (ctx) => {
+    it('Core parado no meio de delegações → breaker abre + corridas compensam (FAILED) sem perda/crash; Core volta → recupera', async (ctx) => {
       if (!dockerAvailable()) {
-        ctx.skip(`[T-CORE-40] docker indisponível ou container ${CORE_CONTAINER} ausente — caos não-orquestrável.`);
+        ctx.skip(
+          `[T-CORE-40] docker indisponível ou container ${CORE_CONTAINER} ausente — caos não-orquestrável.`,
+        );
         return;
       }
       if (!(await alive())) {
-        ctx.skip(`[T-CORE-40] api-a fora em ${API_A_URL} (GET /health != 200). Suba o overlay.`);
+        ctx.skip(
+          `[T-CORE-40] api-a fora em ${API_A_URL} (GET /health != 200). Suba o overlay.`,
+        );
         return;
       }
       const driversA = await availableDriversA();
       if (driversA !== 0) {
-        ctx.skip(`[T-CORE-40] api-a tem ${driversA} motorista(s) AVAILABLE → corridas casariam local em vez de delegar.`);
+        ctx.skip(
+          `[T-CORE-40] api-a tem ${driversA} motorista(s) AVAILABLE → corridas casariam local em vez de delegar.`,
+        );
         return;
       }
-      const pax = await apiA<{ id: string }>('POST', '/api/passengers', { name: 'Chaos Pax 40' });
+      const pax = await apiA<{ id: string }>('POST', '/api/passengers', {
+        name: 'Chaos Pax 40',
+      });
       expect([200, 201]).toContain(pax.status);
       const passengerId = pax.body.id;
 
@@ -180,7 +206,9 @@ describe.skipIf(!RUN)('T-CORE-40 · Core fora do ar → degradação graciosa do
       // causada pela nossa queda. Com o Core no ar, fechamos (self-heal) ou pulamos.
       const becameClosed = await ensureBreakerClosed(passengerId);
       if (!becameClosed) {
-        ctx.skip('[T-CORE-40] não consegui levar o breaker da api-a a CLOSED com o Core no ar — ambiente fora.');
+        ctx.skip(
+          '[T-CORE-40] não consegui levar o breaker da api-a a CLOSED com o Core no ar — ambiente fora.',
+        );
         return;
       }
       const openTransBefore = openTransitions(await breaker());
@@ -193,21 +221,34 @@ describe.skipIf(!RUN)('T-CORE-40 · Core fora do ar → degradação graciosa do
         // falhar adiante, o finally precisa saber que pode haver Core parado. (O finally
         // também é defensivo por si — checa coreUp — mas o flag é um sinal extra.)
         coreStopped = true;
-        expect(stop.ok, `docker stop ${CORE_CONTAINER} falhou: ${stop.out}`).toBe(true);
-        expect(await waitCoreDown(), 'Core deveria ficar inalcançável após o stop').toBe(true);
+        expect(
+          stop.ok,
+          `docker stop ${CORE_CONTAINER} falhou: ${stop.out}`,
+        ).toBe(true);
+        expect(
+          await waitCoreDown(),
+          'Core deveria ficar inalcançável após o stop',
+        ).toBe(true);
 
         // ── 2) Dispara N corridas na api-a → overflow LOCAL → DELEGATED_OUT ─
         // (marca mesmo com o Core fora: a delegação é decidida localmente; o Core
         //  só é chamado no job de saída assíncrono.) Nenhuma corrida perdida aqui.
         const ids: string[] = [];
         for (let i = 0; i < N_RIDES; i++) {
-          const c = await apiA<{ id: string; status: string }>('POST', '/api/rides', {
-            passengerId,
-            origin: { label: 'Centro', lat: -18.5789, lng: -46.5181 },
-            destination: { label: 'Bairro', lat: -18.5912, lng: -46.5076 },
-          });
+          const c = await apiA<{ id: string; status: string }>(
+            'POST',
+            '/api/rides',
+            {
+              passengerId,
+              origin: { label: 'Centro', lat: -18.5789, lng: -46.5181 },
+              destination: { label: 'Bairro', lat: -18.5912, lng: -46.5076 },
+            },
+          );
           expect([200, 201]).toContain(c.status);
-          expect(c.body.status, 'corrida sem frota deveria ir p/ DELEGATED_OUT (overflow local)').toBe('DELEGATED_OUT');
+          expect(
+            c.body.status,
+            'corrida sem frota deveria ir p/ DELEGATED_OUT (overflow local)',
+          ).toBe('DELEGATED_OUT');
           ids.push(c.body.id);
         }
 
@@ -218,14 +259,18 @@ describe.skipIf(!RUN)('T-CORE-40 · Core fora do ar → degradação graciosa do
           if (snap?.state === 'open') break;
           await sleep(2000);
         }
-        expect(snap?.state, `breaker deveria ABRIR com o Core fora (estado=${snap?.state}, fc=${snap?.failureCount})`).toBe(
-          'open',
-        );
+        expect(
+          snap?.state,
+          `breaker deveria ABRIR com o Core fora (estado=${snap?.state}, fc=${snap?.failureCount})`,
+        ).toBe('open');
         expect(
           snap!.failureCount,
           `breaker abre em ${BREAKER_THRESHOLD} falhas consecutivas (firsthand: fc=5)`,
         ).toBeGreaterThanOrEqual(BREAKER_THRESHOLD);
-        expect(await breakerMetric(), '/metrics ridefleet_core_breaker_state deveria ser 2 (OPEN)').toBe(2);
+        expect(
+          await breakerMetric(),
+          '/metrics ridefleet_core_breaker_state deveria ser 2 (OPEN)',
+        ).toBe(2);
         // CAUSAÇÃO (review H1): uma transição `→open` NOVA aconteceu DEPOIS de fecharmos
         // o breaker → o open foi causado por ESTA queda, não herdado.
         expect(
@@ -244,23 +289,41 @@ describe.skipIf(!RUN)('T-CORE-40 · Core fora do ar → degradação graciosa do
           if (finalStates.every((s) => s === 'FAILED')) break;
           await sleep(2000);
         }
-        expect(finalStates, 'toda corrida delegada deveria compensar p/ FAILED (decisão A) — nenhuma perdida').toEqual(
-          ids.map(() => 'FAILED'),
-        );
+        expect(
+          finalStates,
+          'toda corrida delegada deveria compensar p/ FAILED (decisão A) — nenhuma perdida',
+        ).toEqual(ids.map(() => 'FAILED'));
 
         // DelegationAttempt de cada corrida → FAILED (registro honesto da falha).
-        const dels = await apiA<Array<{ rideId: string; status: string }>>('GET', '/api/federation/delegations');
-        const failedForOurs = (dels.body ?? []).filter((d) => ids.includes(d.rideId) && d.status === 'FAILED');
-        expect(failedForOurs.length, 'cada corrida deveria ter um DelegationAttempt FAILED').toBe(ids.length);
+        const dels = await apiA<Array<{ rideId: string; status: string }>>(
+          'GET',
+          '/api/federation/delegations',
+        );
+        const failedForOurs = (dels.body ?? []).filter(
+          (d) => ids.includes(d.rideId) && d.status === 'FAILED',
+        );
+        expect(
+          failedForOurs.length,
+          'cada corrida deveria ter um DelegationAttempt FAILED',
+        ).toBe(ids.length);
 
         // SEM crash: a api-a segue viva durante toda a degradação.
-        expect(await alive(), 'api-a deveria continuar VIVA (sem crash) sob o Core fora').toBe(true);
+        expect(
+          await alive(),
+          'api-a deveria continuar VIVA (sem crash) sob o Core fora',
+        ).toBe(true);
 
         // ── 5) Core VOLTA (stop/start preserva o DB → grupos/apiKeys intactos) ─
         const startCore = docker(`start ${CORE_CONTAINER}`);
-        expect(startCore.ok, `docker start ${CORE_CONTAINER} falhou: ${startCore.out}`).toBe(true);
+        expect(
+          startCore.ok,
+          `docker start ${CORE_CONTAINER} falhou: ${startCore.out}`,
+        ).toBe(true);
         coreStopped = false;
-        expect(await waitCoreUp(), 'Core deveria voltar a responder /health').toBe(true);
+        expect(
+          await waitCoreUp(),
+          'Core deveria voltar a responder /health',
+        ).toBe(true);
 
         // Grupos preservados (DB do Core intacto no stop/start): group-17 (api-a) ainda registrado.
         const probe: CoreSession = await createSession({
@@ -268,10 +331,15 @@ describe.skipIf(!RUN)('T-CORE-40 · Core fora do ar → degradação graciosa do
           groupName: 'Chaos40 Probe',
           serviceUrl: 'http://fed-chaos-40-probe:9999',
         });
-        const groupsRes = await fetch(`${process.env.CORE_BASE_URL ?? 'http://localhost:8080'}/api/v1/groups`, {
-          headers: { 'X-API-Key': probe.apiKey },
-        });
-        const groups = groupsRes.ok ? ((await groupsRes.json()) as Array<{ groupId: string }>) : [];
+        const groupsRes = await fetch(
+          `${process.env.CORE_BASE_URL ?? 'http://localhost:8080'}/api/v1/groups`,
+          {
+            headers: { 'X-API-Key': probe.apiKey },
+          },
+        );
+        const groups = groupsRes.ok
+          ? ((await groupsRes.json()) as Array<{ groupId: string }>)
+          : [];
         expect(
           groups.some((g) => g.groupId === 'group-17'),
           'group-17 (api-a) deveria seguir registrado após o restart (DB do Core preservado)',
@@ -301,9 +369,18 @@ describe.skipIf(!RUN)('T-CORE-40 · Core fora do ar → degradação graciosa do
           });
           await sleep(2000);
         }
-        expect(closed, 'breaker deveria FECHAR após o Core voltar + um trial bem-sucedido (recuperação)').toBe(true);
-        expect(await breakerMetric(), '/metrics ridefleet_core_breaker_state deveria voltar a 0 (CLOSED)').toBe(0);
-        expect(await alive(), 'api-a deveria continuar viva após a retomada').toBe(true);
+        expect(
+          closed,
+          'breaker deveria FECHAR após o Core voltar + um trial bem-sucedido (recuperação)',
+        ).toBe(true);
+        expect(
+          await breakerMetric(),
+          '/metrics ridefleet_core_breaker_state deveria voltar a 0 (CLOSED)',
+        ).toBe(0);
+        expect(
+          await alive(),
+          'api-a deveria continuar viva após a retomada',
+        ).toBe(true);
 
         console.warn(
           `[T-CORE-40] RAN — Core fora: breaker abriu (fc=${snap!.failureCount}, metric=2), ${ids.length} corridas → FAILED ` +
@@ -320,7 +397,6 @@ describe.skipIf(!RUN)('T-CORE-40 · Core fora do ar → degradação graciosa do
           await waitCoreUp();
         }
       }
-    },
-    240000,
-  );
-});
+    }, 240000);
+  },
+);

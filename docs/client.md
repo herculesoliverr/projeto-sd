@@ -1,5 +1,7 @@
 # 📅 Cronograma — Aplicação Cliente RideFleet
+
 ### SIN 142 — Sistemas Distribuídos — UFV 2026/1
+
 > **Período:** 08/05/2026 a 19/06/2026  
 > **Para:** Grupos de implementação (serviços clientes conectados ao Core)
 
@@ -7,19 +9,19 @@
 
 ## O que é responsabilidade do grupo cliente?
 
-| Responsabilidade | Quem implementa |
-|-----------------|-----------------|
-| Locks, Saga, Circuit Breaker, Consenso, Relógios Lógicos | **Core** |
-| Expor e consumir a API padronizada do Core | **Grupo cliente** |
+| Responsabilidade                                                      | Quem implementa   |
+| --------------------------------------------------------------------- | ----------------- |
+| Locks, Saga, Circuit Breaker, Consenso, Relógios Lógicos              | **Core**          |
+| Expor e consumir a API padronizada do Core                            | **Grupo cliente** |
 | Back-end do serviço de transporte (corridas, motoristas, passageiros) | **Grupo cliente** |
-| Lógica de delegação para outros grupos via API do Core | **Grupo cliente** |
-| Front-end (web ou mobile) | **Grupo cliente** |
-| Pipeline CI/CD do próprio serviço | **Grupo cliente** |
-| Métricas expostas para o Prometheus (endpoint padronizado) | **Grupo cliente** |
-| **Logging estruturado** dos eventos internos do serviço | **Grupo cliente** |
+| Lógica de delegação para outros grupos via API do Core                | **Grupo cliente** |
+| Front-end (web ou mobile)                                             | **Grupo cliente** |
+| Pipeline CI/CD do próprio serviço                                     | **Grupo cliente** |
+| Métricas expostas para o Prometheus (endpoint padronizado)            | **Grupo cliente** |
+| **Logging estruturado** dos eventos internos do serviço               | **Grupo cliente** |
 | **Monitoramento** da saúde do próprio serviço (health check, alertas) | **Grupo cliente** |
 | **Fila de corridas** local (buffer de entrada e saída para delegação) | **Grupo cliente** |
-| **Load balancer** interno entre instâncias do próprio serviço | **Grupo cliente** |
+| **Load balancer** interno entre instâncias do próprio serviço         | **Grupo cliente** |
 
 > O grupo **consome** os mecanismos de SD do Core — não os reimplementa. A responsabilidade é **integrar corretamente**, garantir que os eventos do serviço passem pelo Core como esperado, e implementar os mecanismos de infraestrutura próprios listados acima.
 
@@ -161,7 +163,7 @@
 ### Checklist de integração:
 
 | Verificação                                                     | OK? |
-| -----------------------------------------------------------------| -----|
+| --------------------------------------------------------------- | --- |
 | Serviço sobe via Docker Compose do Core sem intervenção         | ☐   |
 | Load balancer                                                   | ☐   |
 | Delegação de saída funciona (corrida vai para outro grupo)      | ☐   |
@@ -194,13 +196,13 @@
 
 ### O que o professor vai testar:
 
-| Cenário | O que seu serviço deve fazer |
-|---------|------------------------------|
-| Alto volume de requisições simultâneas | Load balancer distribui carga; fila absorve picos; serviço não cai |
+| Cenário                                    | O que seu serviço deve fazer                                       |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| Alto volume de requisições simultâneas     | Load balancer distribui carga; fila absorve picos; serviço não cai |
 | Grupo parceiro derrubado durante delegação | Lidar com fallback do Core; fila de saída retém corridas pendentes |
-| Corrida delegada para o seu grupo | Fila de entrada processa; motorista é atribuído; status atualizado |
-| Solicitação do log causal de uma corrida | Logs estruturados correlacionáveis com timestamps do Core |
-| Derrubada de uma instância atrás do LB | LB redireciona para instância saudável; sem interrupção visível |
+| Corrida delegada para o seu grupo          | Fila de entrada processa; motorista é atribuído; status atualizado |
+| Solicitação do log causal de uma corrida   | Logs estruturados correlacionáveis com timestamps do Core          |
+| Derrubada de uma instância atrás do LB     | LB redireciona para instância saudável; sem interrupção visível    |
 
 ### Checklist final:
 
@@ -214,22 +216,23 @@
 
 ## 📊 Pontuação do Grupo Cliente
 
-| Item | Pontos | Semana-alvo |
-|------|--------|-------------|
-| Req. 1 a 5 — integração correta com o Core | 18,0 | Sem. 1–3 |
-| Logging estruturado + monitoramento / health check | — (compõe observabilidade) | Sem. 2 |
-| Fila de corridas (entrada e saída) | — (compõe resiliência) | Sem. 2 |
-| Load balancer entre instâncias | — (compõe resiliência) | Sem. 2 |
-| Observabilidade (métricas + Grafana) | 3,0 | Sem. 5 |
-| CI/CD | 2,0 | Sem. 5 |
-| Front-end (funcionalidade + design) | 4,0 | Sem. 4 |
-| Resiliência sob stress | 2,0 | Sem. 6 |
-| Interoperabilidade entre serviços | 3,0 | Sem. 6 |
-| Apresentação oral | 3,0 | Sem. 7 |
-| Qualidade da spec do Core (compartilhada) | 5,0 | — |
-| **Total** | **40,0** | |
+| Item                                               | Pontos                     | Semana-alvo |
+| -------------------------------------------------- | -------------------------- | ----------- |
+| Req. 1 a 5 — integração correta com o Core         | 18,0                       | Sem. 1–3    |
+| Logging estruturado + monitoramento / health check | — (compõe observabilidade) | Sem. 2      |
+| Fila de corridas (entrada e saída)                 | — (compõe resiliência)     | Sem. 2      |
+| Load balancer entre instâncias                     | — (compõe resiliência)     | Sem. 2      |
+| Observabilidade (métricas + Grafana)               | 3,0                        | Sem. 5      |
+| CI/CD                                              | 2,0                        | Sem. 5      |
+| Front-end (funcionalidade + design)                | 4,0                        | Sem. 4      |
+| Resiliência sob stress                             | 2,0                        | Sem. 6      |
+| Interoperabilidade entre serviços                  | 3,0                        | Sem. 6      |
+| Apresentação oral                                  | 3,0                        | Sem. 7      |
+| Qualidade da spec do Core (compartilhada)          | 5,0                        | —           |
+| **Total**                                          | **40,0**                   |             |
 
 ---
 
-> **Deadline absoluto para pendências:** 12/06/2026  
+> **Deadline absoluto para pendências:** 12/06/2026
+
 ---

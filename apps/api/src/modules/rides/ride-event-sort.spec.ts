@@ -31,7 +31,9 @@ describe('compareRideEventsByLamport (T-BE4)', () => {
     ]);
     // o evento com relógio vem primeiro, mesmo tendo createdAt mais novo
     expect(sorted[0].logicalTimestamp).toBe('5');
-    expect(sorted.slice(1).every((e) => e.logicalTimestamp === null)).toBe(true);
+    expect(sorted.slice(1).every((e) => e.logicalTimestamp === null)).toBe(
+      true,
+    );
   });
 
   it('falls back to createdAt when both lack a clock', () => {
@@ -52,7 +54,10 @@ describe('compareRideEventsByLamport (T-BE4)', () => {
   });
 
   it('does not mutate the input array', () => {
-    const input = [ev('3', '2026-01-01T00:00:00Z'), ev('1', '2026-01-01T00:00:00Z')];
+    const input = [
+      ev('3', '2026-01-01T00:00:00Z'),
+      ev('1', '2026-01-01T00:00:00Z'),
+    ];
     const snapshot = input.map((e) => e.logicalTimestamp);
     sortRideEventsByLamport(input);
     expect(input.map((e) => e.logicalTimestamp)).toEqual(snapshot);

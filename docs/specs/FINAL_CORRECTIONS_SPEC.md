@@ -8,6 +8,7 @@
 > **🟢 Sprint de correções concluída em 2026-06-22 — todos os 22 itens implementados.** Ver §10 para evidências.
 >
 > Convenção de prioridade:
+>
 > - **P0** — Bloqueia entrega ou apresentação. Fazer antes de qualquer outra coisa.
 > - **P1** — Alto impacto em nota ou qualidade demonstrável. Fazer antes da apresentação.
 > - **P2** — Médio impacto; melhora observabilidade/arguição.
@@ -437,14 +438,14 @@ FASE 6 (Apresentação e entrega)
 
 ## 9. Itens BLOCKED (informativo — não implementar neste ciclo)
 
-| # | Item | Bloqueio | O que fazer |
-|---|------|----------|-------------|
-| BC-01 | Bundle oficial de testes de contrato do Core | Core não publicou | A suíte consumer/provider local (`test:contract`) já roda no CI como substituto |
-| BC-02 | Dashboards Grafana oficiais do Core | Stack Core não disponível | Dashboard local (Grafana `:3001`) é a evidência para T1 |
-| BC-03 | Sessão de integração com grupo parceiro real | Depende da coordenação da Semana 6/7 | Usar api-b (`group-17b`) + mock-partner como substituto demonstrável |
-| BC-04 | Propostas/vencedor do leilão na UI | Core não expõe endpoint de parceiros | Slot fantasma "Visão do Core — não exposta" já está no painel (honesto) |
-| BC-05 | Locks em lista/leitura na UI | Core não expõe list/read de locks | `LocksTable [SIM]` permanece; enfatizar na apresentação que o lock é **real na aquisição** |
-| BC-06 | ETA real do Core no payload de `assigned` | Core não inclui ETA no callback | C-BE-06 usa heurística local como substituto |
+| #     | Item                                         | Bloqueio                             | O que fazer                                                                                |
+| ----- | -------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ |
+| BC-01 | Bundle oficial de testes de contrato do Core | Core não publicou                    | A suíte consumer/provider local (`test:contract`) já roda no CI como substituto            |
+| BC-02 | Dashboards Grafana oficiais do Core          | Stack Core não disponível            | Dashboard local (Grafana `:3001`) é a evidência para T1                                    |
+| BC-03 | Sessão de integração com grupo parceiro real | Depende da coordenação da Semana 6/7 | Usar api-b (`group-17b`) + mock-partner como substituto demonstrável                       |
+| BC-04 | Propostas/vencedor do leilão na UI           | Core não expõe endpoint de parceiros | Slot fantasma "Visão do Core — não exposta" já está no painel (honesto)                    |
+| BC-05 | Locks em lista/leitura na UI                 | Core não expõe list/read de locks    | `LocksTable [SIM]` permanece; enfatizar na apresentação que o lock é **real na aquisição** |
+| BC-06 | ETA real do Core no payload de `assigned`    | Core não inclui ETA no callback      | C-BE-06 usa heurística local como substituto                                               |
 
 ---
 
@@ -452,30 +453,30 @@ FASE 6 (Apresentação e entrega)
 
 > Última atualização: 2026-06-22 — varredura completa da branch `feat/correction-spec`.
 
-| # | Item | Status | Evidência |
-|---|------|--------|-----------|
-| C-OPS-01 | `feat/pente-fino-UI` commitada e mergeada | ☑ | mergeada em `main`; arquivos `RideStatusHero.tsx`, `markers.tsx`, `osrm.ts`, etc. presentes |
-| C-OPS-02 | `core-infra/app/` removida do repo | ☑ | commit `8dc7d3f`; `runbook.md` documenta `CORE_REPO_TOKEN` e `fed-auction-22` |
-| C-BE-01 | Testes `RidesService` ≥ 15 novos verdes | ☑ | 26 `it()` em `rides.service.spec.ts` cobrindo `requestRide`, `compensateDelegationFailure`, `receiveDelegatedRide` |
-| C-BE-02 | `/health` retorna 503 + `DOWN` quando banco fora | ☑ | `health.service.ts` com `try/catch` → `ServiceHealthStatus.DOWN` + 503 |
-| C-BE-03 | Zero `as any` em `rides.service.ts` | ☑ | grep vazio; typecheck limpo |
-| C-BE-04 | `prettier --check` no CI verde | ☑ | `pnpm format` (prettier --check) já presente no `ci.yml` antes desta sprint |
-| C-BE-07 | Motorista OFFLINE via endpoint + UI | ☑ | `DriverAvailability.OFFLINE` no enum; "Encerrar turno" em `DriverRow.tsx`; filtrado em `findAvailableDriver` |
-| C-BE-08 | Preço calculado na proposta de leilão + UI | ☑ | backend calcula haversine; `Request.tsx` exibe `~R$ XX,XX`; `RideStatusHero` exibe `priceCents` |
-| C-FE-01 | Log causal `/audit` renderizado no painel | ☑ | `CausalAuditPanel.tsx` consome `/api/federation/rides/${uuid}/audit`; cores por `serviceId`; degrada sem Core |
-| C-OBS-01 | `correlation_id` em todos os logs | ☑ | `correlation-id.middleware.ts` global; `StructuredLogger` propaga; header repassado ao Core |
-| C-BE-05 | `coreRideUuid` persistido + scheduler de desfecho | ☑ | commit `0d8594b`; campo `coreRideUuid @unique` no schema; `outbound-outcome.scheduler.ts` com `@Cron` |
-| C-BE-06 | ETA de corridas delegadas calculado | ☑ | `receiveDelegatedRide` chama `estimateEtaMinutes(origin, destination)` e persiste `etaMinutes` |
-| C-DOC-01 | Spec do breaker corrigida (2→3 falhas) | ☑ | `CORE_INTEGRATION_TEST_SPEC.md` §2 consolidado: "3 falhas = `counter>2`" |
-| C-DOC-02 | `IMPLEMENTATION_SPEC` atualizado (Mapbox GL) | ☑ | sem referências a Leaflet como tecnologia ativa; componentes novos listados em §8 |
-| C-DOC-03 | Thresholds documentados em `decisions.md` | ☑ | commit `c7d22e9`; entrada em PT-BR; D8 em `IMPLEMENTATION_SPEC` linka para `decisions.md` |
-| C-DOC-04-A | Dashboard Grafana renomeado (sem "Semana 5") | ☑ | título `"RideBridge — Observabilidade"` no JSON de provisioning |
-| C-DOC-04 | `architecture.md` em PT-BR | ☑ | arquivo traduzido; mecanismos distribuídos descritos como client-side; sem Leaflet |
-| C-DOC-05 | `db:migrate` versionado | ☑ | commit `0c714a8`; migrations `init` e `add-core-ride-uuid` em `apps/api/prisma/migrations/`; CI usa `db:deploy` |
-| C-DEMO-01 | `CONTRIBUTIONS.md` preenchido | ☑ | 66 linhas; todos os integrantes com responsabilidades, PRs e peer review 0–100 |
-| C-DEMO-02 | Roteiro + seed testados | ☑ | `docs/demo-script.md` (3 cenários); `scripts/seed-demo.mjs` com motoristas e passageiro demo |
-| C-DEMO-03 | Script de injeção de falhas testado | ☑ | commit `f5bc8d0`; `inject-fault.sh` com `--mock-mode <accept\|pass\|slow\|crash-after-win>` e demais opções |
-| C-DEMO-04 | Deploy no CI ou justificativa formal | ☑ | Opção C: justificativa formal em `decisions.md` (D15) e `IMPLEMENTATION_SPEC` |
+| #          | Item                                              | Status | Evidência                                                                                                          |
+| ---------- | ------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------ |
+| C-OPS-01   | `feat/pente-fino-UI` commitada e mergeada         | ☑      | mergeada em `main`; arquivos `RideStatusHero.tsx`, `markers.tsx`, `osrm.ts`, etc. presentes                        |
+| C-OPS-02   | `core-infra/app/` removida do repo                | ☑      | commit `8dc7d3f`; `runbook.md` documenta `CORE_REPO_TOKEN` e `fed-auction-22`                                      |
+| C-BE-01    | Testes `RidesService` ≥ 15 novos verdes           | ☑      | 26 `it()` em `rides.service.spec.ts` cobrindo `requestRide`, `compensateDelegationFailure`, `receiveDelegatedRide` |
+| C-BE-02    | `/health` retorna 503 + `DOWN` quando banco fora  | ☑      | `health.service.ts` com `try/catch` → `ServiceHealthStatus.DOWN` + 503                                             |
+| C-BE-03    | Zero `as any` em `rides.service.ts`               | ☑      | grep vazio; typecheck limpo                                                                                        |
+| C-BE-04    | `prettier --check` no CI verde                    | ☑      | `pnpm format` (prettier --check) já presente no `ci.yml` antes desta sprint                                        |
+| C-BE-07    | Motorista OFFLINE via endpoint + UI               | ☑      | `DriverAvailability.OFFLINE` no enum; "Encerrar turno" em `DriverRow.tsx`; filtrado em `findAvailableDriver`       |
+| C-BE-08    | Preço calculado na proposta de leilão + UI        | ☑      | backend calcula haversine; `Request.tsx` exibe `~R$ XX,XX`; `RideStatusHero` exibe `priceCents`                    |
+| C-FE-01    | Log causal `/audit` renderizado no painel         | ☑      | `CausalAuditPanel.tsx` consome `/api/federation/rides/${uuid}/audit`; cores por `serviceId`; degrada sem Core      |
+| C-OBS-01   | `correlation_id` em todos os logs                 | ☑      | `correlation-id.middleware.ts` global; `StructuredLogger` propaga; header repassado ao Core                        |
+| C-BE-05    | `coreRideUuid` persistido + scheduler de desfecho | ☑      | commit `0d8594b`; campo `coreRideUuid @unique` no schema; `outbound-outcome.scheduler.ts` com `@Cron`              |
+| C-BE-06    | ETA de corridas delegadas calculado               | ☑      | `receiveDelegatedRide` chama `estimateEtaMinutes(origin, destination)` e persiste `etaMinutes`                     |
+| C-DOC-01   | Spec do breaker corrigida (2→3 falhas)            | ☑      | `CORE_INTEGRATION_TEST_SPEC.md` §2 consolidado: "3 falhas = `counter>2`"                                           |
+| C-DOC-02   | `IMPLEMENTATION_SPEC` atualizado (Mapbox GL)      | ☑      | sem referências a Leaflet como tecnologia ativa; componentes novos listados em §8                                  |
+| C-DOC-03   | Thresholds documentados em `decisions.md`         | ☑      | commit `c7d22e9`; entrada em PT-BR; D8 em `IMPLEMENTATION_SPEC` linka para `decisions.md`                          |
+| C-DOC-04-A | Dashboard Grafana renomeado (sem "Semana 5")      | ☑      | título `"RideBridge — Observabilidade"` no JSON de provisioning                                                    |
+| C-DOC-04   | `architecture.md` em PT-BR                        | ☑      | arquivo traduzido; mecanismos distribuídos descritos como client-side; sem Leaflet                                 |
+| C-DOC-05   | `db:migrate` versionado                           | ☑      | commit `0c714a8`; migrations `init` e `add-core-ride-uuid` em `apps/api/prisma/migrations/`; CI usa `db:deploy`    |
+| C-DEMO-01  | `CONTRIBUTIONS.md` preenchido                     | ☑      | 66 linhas; todos os integrantes com responsabilidades, PRs e peer review 0–100                                     |
+| C-DEMO-02  | Roteiro + seed testados                           | ☑      | `docs/demo-script.md` (3 cenários); `scripts/seed-demo.mjs` com motoristas e passageiro demo                       |
+| C-DEMO-03  | Script de injeção de falhas testado               | ☑      | commit `f5bc8d0`; `inject-fault.sh` com `--mock-mode <accept\|pass\|slow\|crash-after-win>` e demais opções        |
+| C-DEMO-04  | Deploy no CI ou justificativa formal              | ☑      | Opção C: justificativa formal em `decisions.md` (D15) e `IMPLEMENTATION_SPEC`                                      |
 
 ---
 

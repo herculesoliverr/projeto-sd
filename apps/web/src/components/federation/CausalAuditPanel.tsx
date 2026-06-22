@@ -64,7 +64,8 @@ export function CausalAuditPanel() {
   const suggestedUuid =
     (activeRide?.delegatedToService && activeRide.id
       ? activeRide.id
-      : rides.find((r) => r.delegatedFromService || r.delegatedToService)?.id) ?? '';
+      : rides.find((r) => r.delegatedFromService || r.delegatedToService)
+          ?.id) ?? '';
 
   const [inputUuid, setInputUuid] = useState('');
   const [selectedUuid, setSelectedUuid] = useState('');
@@ -72,14 +73,20 @@ export function CausalAuditPanel() {
   const uuidToFetch = selectedUuid || suggestedUuid;
 
   const { data, loading, error, reload } = useApiResource(
-    () => (uuidToFetch ? api.getRideCausalAudit(uuidToFetch) : Promise.resolve(null)),
+    () =>
+      uuidToFetch ? api.getRideCausalAudit(uuidToFetch) : Promise.resolve(null),
     [uuidToFetch],
   );
 
   const events = data ? mergeEvents(data) : [];
 
   return (
-    <SdCard icon={GitBranch} title="Log causal cross-serviço" req="REQ 5 / GAP-4" real>
+    <SdCard
+      icon={GitBranch}
+      title="Log causal cross-serviço"
+      req="REQ 5 / GAP-4"
+      real
+    >
       <p className="lamport__hint">
         Eventos do Core + timeline local mesclados por{' '}
         <strong>relógio de Lamport</strong> — reconstrói o{' '}
@@ -140,7 +147,10 @@ export function CausalAuditPanel() {
           )}
           <ol className="lamport">
             {events.map((evt) => (
-              <li key={evt.key} className={`lamport__row causal-audit__row--${evt.source}`}>
+              <li
+                key={evt.key}
+                className={`lamport__row causal-audit__row--${evt.source}`}
+              >
                 <span
                   className="lamport__clock tnum"
                   title="Relógio de Lamport"
@@ -154,7 +164,9 @@ export function CausalAuditPanel() {
                 <div className="lamport__body">
                   <div className="lamport__top">
                     <code className="lamport__event">{evt.eventType}</code>
-                    <span className={`lamport__origin causal-audit__origin--${evt.source}`}>
+                    <span
+                      className={`lamport__origin causal-audit__origin--${evt.source}`}
+                    >
                       {evt.serviceId}
                     </span>
                   </div>

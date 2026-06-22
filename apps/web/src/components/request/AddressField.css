@@ -27,7 +27,8 @@
 .addr__control:focus-within {
   border-color: var(--bridge-orange);
   /* Anel da marca em vez do outline azul global (base.css :focus-visible). */
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bridge-orange) 16%, transparent);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--bridge-orange) 16%, transparent);
 }
 
 .addr__marker {

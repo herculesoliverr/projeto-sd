@@ -46,12 +46,45 @@ export function AmbientLayer() {
           />
         </g>
         {/* pings de radar nos nós de marca */}
-        <circle className="home-net__ping" cx="40" cy="300" r="5" stroke="var(--urban-teal)" />
-        <circle className="home-net__ping home-net__ping--2" cx="230" cy="60" r="5" stroke="var(--bridge-orange)" />
+        <circle
+          className="home-net__ping"
+          cx="40"
+          cy="300"
+          r="5"
+          stroke="var(--urban-teal)"
+        />
+        <circle
+          className="home-net__ping home-net__ping--2"
+          cx="230"
+          cy="60"
+          r="5"
+          stroke="var(--bridge-orange)"
+        />
         {/* nós */}
-        <circle className="home-net__node" cx="40" cy="300" r="5.5" fill="var(--urban-teal)" opacity="0.75" />
-        <circle className="home-net__node home-net__node--2" cx="230" cy="60" r="5.5" fill="var(--bridge-orange)" opacity="0.7" />
-        <circle className="home-net__node home-net__node--3" cx="280" cy="200" r="4.5" fill="var(--urban-teal)" opacity="0.6" />
+        <circle
+          className="home-net__node"
+          cx="40"
+          cy="300"
+          r="5.5"
+          fill="var(--urban-teal)"
+          opacity="0.75"
+        />
+        <circle
+          className="home-net__node home-net__node--2"
+          cx="230"
+          cy="60"
+          r="5.5"
+          fill="var(--bridge-orange)"
+          opacity="0.7"
+        />
+        <circle
+          className="home-net__node home-net__node--3"
+          cx="280"
+          cy="200"
+          r="4.5"
+          fill="var(--urban-teal)"
+          opacity="0.6"
+        />
         <circle cx="120" cy="150" r="3.5" fill="#c4cbd1" />
       </svg>
 
@@ -85,12 +118,45 @@ export function AmbientLayer() {
           />
         </g>
         {/* pings de radar nos nós de marca */}
-        <circle className="home-net__ping home-net__ping--3" cx="60" cy="40" r="5" stroke="var(--bridge-orange)" />
-        <circle className="home-net__ping" cx="200" cy="280" r="5" stroke="var(--bridge-orange)" />
+        <circle
+          className="home-net__ping home-net__ping--3"
+          cx="60"
+          cy="40"
+          r="5"
+          stroke="var(--bridge-orange)"
+        />
+        <circle
+          className="home-net__ping"
+          cx="200"
+          cy="280"
+          r="5"
+          stroke="var(--bridge-orange)"
+        />
         {/* nós */}
-        <circle className="home-net__node home-net__node--2" cx="60" cy="40" r="5.5" fill="var(--bridge-orange)" opacity="0.7" />
-        <circle className="home-net__node home-net__node--3" cx="260" cy="90" r="4.5" fill="var(--urban-teal)" opacity="0.65" />
-        <circle className="home-net__node" cx="200" cy="280" r="5.5" fill="var(--bridge-orange)" opacity="0.6" />
+        <circle
+          className="home-net__node home-net__node--2"
+          cx="60"
+          cy="40"
+          r="5.5"
+          fill="var(--bridge-orange)"
+          opacity="0.7"
+        />
+        <circle
+          className="home-net__node home-net__node--3"
+          cx="260"
+          cy="90"
+          r="4.5"
+          fill="var(--urban-teal)"
+          opacity="0.65"
+        />
+        <circle
+          className="home-net__node"
+          cx="200"
+          cy="280"
+          r="5.5"
+          fill="var(--bridge-orange)"
+          opacity="0.6"
+        />
       </svg>
     </div>
   );

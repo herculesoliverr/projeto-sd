@@ -11,7 +11,8 @@ export const CORRELATION_ID_HEADER = 'x-correlation-id';
 export class CorrelationIdMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction) {
     const id =
-      (req.headers[CORRELATION_ID_HEADER] as string | undefined) ?? randomUUID();
+      (req.headers[CORRELATION_ID_HEADER] as string | undefined) ??
+      randomUUID();
     res.setHeader(CORRELATION_ID_HEADER, id);
     correlationStore.run(id, next);
   }

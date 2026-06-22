@@ -3,6 +3,7 @@
 ## Integrantes e Responsabilidades
 
 ### Julio Cezar
+
 - **Responsabilidades:** Coordenação técnica geral, frontend completo (React/Vite), UI/UX (Design System, Mapbox GL, animações), roteiro de demo.
 - **Contribuições principais:**
   - `apps/web/` — todas as páginas e componentes (Home, Solicitar, Rastrear, Histórico, Federação)
@@ -12,6 +13,7 @@
   - Especificações: `FRONTEND_SPEC.md`, `FINAL_CORRECTIONS_SPEC.md`
 
 ### Hercules Oliveira
+
 - **Responsabilidades:** Backend principal — módulos de corridas, delegação, testes unitários.
 - **Contribuições principais:**
   - `apps/api/src/modules/rides/` — `RidesService`, state machine, ETA, event sorting
@@ -20,15 +22,17 @@
   - GAP-5: motor de preço para proposta de leilão
 
 ### Arthur Neto
+
 - **Responsabilidades:** Infraestrutura, CI/CD, integração com o Core, testes de integração.
 - **Contribuições principais:**
   - `.github/workflows/` — pipelines CI e de integração
   - `infra/` — Docker Compose, Prometheus, Grafana, Nginx, mock-partner
   - `core-infra/` — integração com o Core (Python/FastAPI)
-  - Testes de integração: `test/integration/` (spec T-CORE-*)
+  - Testes de integração: `test/integration/` (spec T-CORE-\*)
   - Especificação: `CORE_INTEGRATION_TEST_SPEC.md`
 
 ### Luiz Davi
+
 - **Responsabilidades:** Observabilidade, health check, módulo de filas, documentação técnica.
 - **Contribuições principais:**
   - `apps/api/src/modules/health/` — `/health` endpoint com status DOWN explícito
@@ -41,14 +45,14 @@
 
 ## Peer Review Intra-grupo
 
-| Avaliador → | Julio Cezar | Hercules Oliveira | Arthur Neto | Luiz Davi |
-|---|---|---|---|---|
-| **Julio Cezar** | — | 90 | 85 | 85 |
-| **Hercules Oliveira** | 90 | — | 85 | 85 |
-| **Arthur Neto** | 90 | 85 | — | 85 |
-| **Luiz Davi** | 90 | 85 | 85 | — |
+| Avaliador →           | Julio Cezar | Hercules Oliveira | Arthur Neto | Luiz Davi |
+| --------------------- | ----------- | ----------------- | ----------- | --------- |
+| **Julio Cezar**       | —           | 90                | 85          | 85        |
+| **Hercules Oliveira** | 90          | —                 | 85          | 85        |
+| **Arthur Neto**       | 90          | 85                | —           | 85        |
+| **Luiz Davi**         | 90          | 85                | 85          | —         |
 
-*Escala 0–100. Cada integrante avaliou os outros 3, sem autoavaliação.*
+_Escala 0–100. Cada integrante avaliou os outros 3, sem autoavaliação._
 
 ---
 

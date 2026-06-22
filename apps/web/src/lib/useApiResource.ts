@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type DependencyList } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DependencyList,
+} from 'react';
 
 export type ApiResource<T> = {
   data: T | null;
@@ -43,14 +49,20 @@ export function useApiResource<T>(
         })
         .catch((err: unknown) => {
           if (!active) return;
-          setError(err instanceof Error && err.message ? err.message : 'Falha ao carregar.');
+          setError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Falha ao carregar.',
+          );
         })
         .finally(() => {
           if (active && showLoading) setLoading(false);
         });
     };
     run(true);
-    const timer = intervalMs ? window.setInterval(() => run(false), intervalMs) : undefined;
+    const timer = intervalMs
+      ? window.setInterval(() => run(false), intervalMs)
+      : undefined;
     return () => {
       active = false;
       if (timer) window.clearInterval(timer);

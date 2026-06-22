@@ -51,7 +51,9 @@ describe('CircuitBreaker (§7.5 / REQ 4 / T-BE6)', () => {
       await expect(breaker.execute(fail)).rejects.toThrow();
     }
     const trial = vi.fn(ok);
-    await expect(breaker.execute(trial)).rejects.toBeInstanceOf(CircuitOpenError);
+    await expect(breaker.execute(trial)).rejects.toBeInstanceOf(
+      CircuitOpenError,
+    );
     expect(trial).not.toHaveBeenCalled();
   });
 

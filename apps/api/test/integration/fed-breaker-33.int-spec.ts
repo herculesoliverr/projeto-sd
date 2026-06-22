@@ -1,5 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CORE_BASE_URL, createSession, uniqueGroupId, uniqueId, ORIGIN, DESTINATION, type CoreSession } from './core-helpers';
+import {
+  CORE_BASE_URL,
+  createSession,
+  uniqueGroupId,
+  uniqueId,
+  ORIGIN,
+  DESTINATION,
+  type CoreSession,
+} from './core-helpers';
 
 /**
  * T-CORE-33 — Circuit breaker do Core POR GRUPO. **REQ 4, T4.**
@@ -66,7 +74,12 @@ async function breakerState(service: string): Promise<number | null> {
   return Number.isFinite(v) ? v : null;
 }
 
-async function pollBreaker(service: string, want: number, maxTries: number, intervalMs: number): Promise<number | null> {
+async function pollBreaker(
+  service: string,
+  want: number,
+  maxTries: number,
+  intervalMs: number,
+): Promise<number | null> {
   let last: number | null = null;
   for (let i = 0; i < maxTries; i++) {
     last = await breakerState(service);
@@ -76,44 +89,48 @@ async function pollBreaker(service: string, want: number, maxTries: number, inte
   return last;
 }
 
-describe.skipIf(!RUN)('T-CORE-33 · circuit breaker do Core por grupo — REQ 4/T4', () => {
-  let victim: CoreSession;
-  let groupCount = 0;
+describe.skipIf(!RUN)(
+  'T-CORE-33 · circuit breaker do Core por grupo — REQ 4/T4',
+  () => {
+    let victim: CoreSession;
+    let groupCount = 0;
 
-  beforeAll(async () => {
-    victim = await createSession({
-      groupId: uniqueGroupId('breaker-victim'),
-      groupName: 'Breaker Victim 33',
-      serviceUrl: 'http://breaker-victim:9999',
+    beforeAll(async () => {
+      victim = await createSession({
+        groupId: uniqueGroupId('breaker-victim'),
+        groupName: 'Breaker Victim 33',
+        serviceUrl: 'http://breaker-victim:9999',
+      });
+      const res = await fetch(`${CORE_BASE_URL}/api/v1/groups`, {
+        headers: { 'X-API-Key': victim.apiKey },
+      });
+      const list = res.ok ? ((await res.json()) as unknown[]) : [];
+      groupCount = Array.isArray(list) ? list.length : 0;
     });
-    const res = await fetch(`${CORE_BASE_URL}/api/v1/groups`, { headers: { 'X-API-Key': victim.apiKey } });
-    const list = res.ok ? ((await res.json()) as unknown[]) : [];
-    groupCount = Array.isArray(list) ? list.length : 0;
-  });
 
-  /** Cria uma corrida, CANCELA (terminal → sem leilão ativo) e adquire um lock ttl curto. */
-  async function makeExpiringLock(i: number): Promise<void> {
-    const { body } = await victim.createRide({
-      passengerId: uniqueId(`pax-brk-${i}`),
-      passengerName: 'Breaker Pax',
-      origin: ORIGIN,
-      destination: DESTINATION,
-      auctionTimeoutSeconds: 10,
-    });
-    const uuid = (body as { rideUuid: string }).rideUuid;
-    // request→cancelled (cliente, sem lock — T-CORE-13). Best-effort: se o leilão sem
-    // participantes já cancelou, a corrida já é terminal (ok).
-    await victim.patchStatus(uuid, 'cancelled');
-    // Lock curto numa corrida TERMINAL: expira sem match/transfer; o monitor conta.
-    const acq = await victim.acquireLock(uuid, LOCK_TTL);
-    expect(acq.status).toBe(200);
-  }
+    /** Cria uma corrida, CANCELA (terminal → sem leilão ativo) e adquire um lock ttl curto. */
+    async function makeExpiringLock(i: number): Promise<void> {
+      const { body } = await victim.createRide({
+        passengerId: uniqueId(`pax-brk-${i}`),
+        passengerName: 'Breaker Pax',
+        origin: ORIGIN,
+        destination: DESTINATION,
+        auctionTimeoutSeconds: 10,
+      });
+      const uuid = (body as { rideUuid: string }).rideUuid;
+      // request→cancelled (cliente, sem lock — T-CORE-13). Best-effort: se o leilão sem
+      // participantes já cancelou, a corrida já é terminal (ok).
+      await victim.patchStatus(uuid, 'cancelled');
+      // Lock curto numa corrida TERMINAL: expira sem match/transfer; o monitor conta.
+      const acq = await victim.acquireLock(uuid, LOCK_TTL);
+      expect(acq.status).toBe(200);
+    }
 
-  it(
-    'CLOSED→OPEN→HALF_OPEN→CLOSED + 503 enquanto OPEN (REQ 4, lado-Core)',
-    async () => {
+    it('CLOSED→OPEN→HALF_OPEN→CLOSED + 503 enquanto OPEN (REQ 4, lado-Core)', async () => {
       if (groupCount > MAX_GROUPS) {
-        console.warn(`[T-CORE-33] PULADO: Core poluído (${groupCount} > ${MAX_GROUPS}). Recrie o Core ENXUTO.`);
+        console.warn(
+          `[T-CORE-33] PULADO: Core poluído (${groupCount} > ${MAX_GROUPS}). Recrie o Core ENXUTO.`,
+        );
         return;
       }
 
@@ -143,15 +160,27 @@ describe.skipIf(!RUN)('T-CORE-33 · circuit breaker do Core por grupo — REQ 4/
       });
       const probeUuid = (probe.body as { rideUuid: string }).rideUuid;
       const blocked = await victim.acquireLock(probeUuid, 30);
-      expect(blocked.status, 'POST /locks deveria ser 503 com o breaker OPEN').toBe(503);
-      expect((blocked.body as { error?: string }).error).toBe('CIRCUIT_BREAKER_OPEN');
-      console.warn('[T-CORE-33] OPEN gateia POST /locks → 503 CIRCUIT_BREAKER_OPEN ✓');
+      expect(
+        blocked.status,
+        'POST /locks deveria ser 503 com o breaker OPEN',
+      ).toBe(503);
+      expect((blocked.body as { error?: string }).error).toBe(
+        'CIRCUIT_BREAKER_OPEN',
+      );
+      console.warn(
+        '[T-CORE-33] OPEN gateia POST /locks → 503 CIRCUIT_BREAKER_OPEN ✓',
+      );
 
       // ── 3) OPEN→HALF_OPEN: após RECOVERY_TIMEOUT, o scrape revela 2 (HALF_OPEN) ────
       await sleep((RECOVERY_TIMEOUT + 2) * 1000);
       const half = await pollBreaker(victim.groupId, 2, 15, 1000);
-      expect(half, `esperava HALF_OPEN (2) após ${RECOVERY_TIMEOUT}s; obtido ${half}`).toBe(2);
-      console.warn('[T-CORE-33] OPEN→HALF_OPEN ✓ (breaker=2 após RECOVERY_TIMEOUT)');
+      expect(
+        half,
+        `esperava HALF_OPEN (2) após ${RECOVERY_TIMEOUT}s; obtido ${half}`,
+      ).toBe(2);
+      console.warn(
+        '[T-CORE-33] OPEN→HALF_OPEN ✓ (breaker=2 após RECOVERY_TIMEOUT)',
+      );
 
       // ── 4) HALF_OPEN→CLOSED: um POST /locks BEM-SUCEDIDO chama success() → CLOSED ──
       const rec = await victim.createRide({
@@ -163,11 +192,18 @@ describe.skipIf(!RUN)('T-CORE-33 · circuit breaker do Core por grupo — REQ 4/
       });
       const recUuid = (rec.body as { rideUuid: string }).rideUuid;
       const recAcq = await victim.acquireLock(recUuid, 30); // HALF_OPEN permite → 200 → success()
-      expect(recAcq.status, 'em HALF_OPEN o POST /locks deveria ser permitido (200)').toBe(200);
+      expect(
+        recAcq.status,
+        'em HALF_OPEN o POST /locks deveria ser permitido (200)',
+      ).toBe(200);
       const closed = await pollBreaker(victim.groupId, 0, 10, 500);
-      expect(closed, `esperava CLOSED (0) após sucesso em HALF_OPEN; obtido ${closed}`).toBe(0);
-      console.warn('[T-CORE-33] HALF_OPEN→CLOSED ✓ (success() resetou o breaker)');
-    },
-    120000,
-  );
-});
+      expect(
+        closed,
+        `esperava CLOSED (0) após sucesso em HALF_OPEN; obtido ${closed}`,
+      ).toBe(0);
+      console.warn(
+        '[T-CORE-33] HALF_OPEN→CLOSED ✓ (success() resetou o breaker)',
+      );
+    }, 120000);
+  },
+);

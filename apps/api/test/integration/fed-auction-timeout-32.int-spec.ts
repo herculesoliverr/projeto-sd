@@ -1,5 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CoreSession, createSession, DESTINATION, ORIGIN, uniqueId } from './core-helpers';
+import {
+  CoreSession,
+  createSession,
+  DESTINATION,
+  ORIGIN,
+  uniqueId,
+} from './core-helpers';
 
 /**
  * T-CORE-32 — Leilão sob latência/timeout. **REQ 3, T4.**
@@ -175,19 +181,20 @@ async function readClosedProposals(
 function auctionDurationMs(p: ProposalsBody): number | null {
   if (!p.auctionOpenedAt || !p.auctionClosedAt) return null;
   // ISO do Core sem 'Z' (UTC) → forçamos 'Z'.
-  const dur = Date.parse(`${p.auctionClosedAt}Z`) - Date.parse(`${p.auctionOpenedAt}Z`);
+  const dur =
+    Date.parse(`${p.auctionClosedAt}Z`) - Date.parse(`${p.auctionOpenedAt}Z`);
   return Number.isFinite(dur) ? dur : null; // timestamps não-parseáveis → null (review M2)
 }
 
-describe.skipIf(!RUN)('T-CORE-32 · leilão sob latência/timeout — REQ 3/T4', () => {
-  let mode: string | null = null;
-  beforeAll(async () => {
-    mode = await mockMode();
-  });
+describe.skipIf(!RUN)(
+  'T-CORE-32 · leilão sob latência/timeout — REQ 3/T4',
+  () => {
+    let mode: string | null = null;
+    beforeAll(async () => {
+      mode = await mockMode();
+    });
 
-  it(
-    'parceiro lento (slow) é IGNORADO (timeout) e o leilão decide nos que responderam a tempo',
-    async () => {
+    it('parceiro lento (slow) é IGNORADO (timeout) e o leilão decide nos que responderam a tempo', async () => {
       // ── Precondições de AMBIENTE (pulam limpo) ──────────────────────────────
       if (mode !== 'slow') {
         console.warn(
@@ -251,7 +258,10 @@ describe.skipIf(!RUN)('T-CORE-32 · leilão sob latência/timeout — REQ 3/T4',
 
         // 2) O proponente RÁPIDO (api-b) foi aceito DENTRO da janela (rt pequeno).
         const bp = byGroup.get(API_B_GROUP_ID);
-        expect(bp, 'group-17b ausente das propostas — driver não semeado?').toBeTruthy();
+        expect(
+          bp,
+          'group-17b ausente das propostas — driver não semeado?',
+        ).toBeTruthy();
         expect(bp!.status).toBe('accepted');
         expect(Number(bp!.estimatedPrice)).toBe(25);
         expect(Number(bp!.estimatedEta)).toBe(300);
@@ -267,11 +277,16 @@ describe.skipIf(!RUN)('T-CORE-32 · leilão sob latência/timeout — REQ 3/T4',
         expect(mp, 'mock-partner ausente das propostas').toBeTruthy();
         expect(mp!.status).not.toBe('accepted');
         expect(proposals.winner).not.toBe(MOCK_GROUP_ID);
-        console.warn(`[T-CORE-32] mock-partner status=${mp!.status} rt=${mp!.responseTimeMs}ms (esperado ~timeout)`);
+        console.warn(
+          `[T-CORE-32] mock-partner status=${mp!.status} rt=${mp!.responseTimeMs}ms (esperado ~timeout)`,
+        );
         // PROVA DIRETA de que o 200 tardio (15s) NUNCA foi colhido: o Core CORTOU o
         // parceiro no seu timeout HTTP de scatter (~7s), MUITO antes dos SLEEP_MS=15s
         // (review H3). Se o Core tivesse esperado a resposta real, rt seria ~15000.
-        expect(mp!.responseTimeMs, 'mock sem responseTimeMs → não dá p/ provar o corte').not.toBeNull();
+        expect(
+          mp!.responseTimeMs,
+          'mock sem responseTimeMs → não dá p/ provar o corte',
+        ).not.toBeNull();
         expect(
           mp!.responseTimeMs!,
           `mock rt=${mp!.responseTimeMs}ms >= SLEEP_MS ${MOCK_SLEEP_MS} → o Core ESPEROU a resposta tardia`,
@@ -300,8 +315,11 @@ describe.skipIf(!RUN)('T-CORE-32 · leilão sob latência/timeout — REQ 3/T4',
         const elapsed = dur ?? 7000;
         const waitForLate = Math.max(0, MOCK_SLEEP_MS - elapsed + 2000);
         await sleep(waitForLate);
-        const after = (await session.getProposals(rideUuid)).body as unknown as ProposalsBody;
-        const mpAfter = after.proposals.find((p) => p.groupId === MOCK_GROUP_ID);
+        const after = (await session.getProposals(rideUuid))
+          .body as unknown as ProposalsBody;
+        const mpAfter = after.proposals.find(
+          (p) => p.groupId === MOCK_GROUP_ID,
+        );
         console.warn(
           `[T-CORE-32] pós-SLEEP (+${waitForLate}ms): winner=${after.winner} mock=${mpAfter?.status}`,
         );
@@ -309,12 +327,13 @@ describe.skipIf(!RUN)('T-CORE-32 · leilão sob latência/timeout — REQ 3/T4',
         expect(mpAfter?.status).not.toBe('accepted'); // 200 tardio NÃO virou 'accepted'
         // O conjunto de ACEITAS continua sendo só o proponente em-tempo.
         expect(
-          after.proposals.filter((p) => p.status === 'accepted').map((p) => p.groupId),
+          after.proposals
+            .filter((p) => p.status === 'accepted')
+            .map((p) => p.groupId),
         ).toEqual([API_B_GROUP_ID]);
       } finally {
         await removeDriverB(driverId);
       }
-    },
-    60000, // create + auction (~7s) + espera pela resposta tardia (~15s) + folga.
-  );
-});
+    }, 60000); // create + auction (~7s) + espera pela resposta tardia (~15s) + folga.
+  },
+);

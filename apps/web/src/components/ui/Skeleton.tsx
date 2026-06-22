@@ -7,7 +7,12 @@ type SkeletonProps = {
   className?: string;
 };
 
-export function Skeleton({ width = '100%', height = 16, radius, className }: SkeletonProps) {
+export function Skeleton({
+  width = '100%',
+  height = 16,
+  radius,
+  className,
+}: SkeletonProps) {
   const style: CSSProperties = {
     width,
     height,

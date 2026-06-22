@@ -10,7 +10,9 @@ export default async function setup(): Promise<void> {
   const up = await coreUp();
   process.env.CORE_UP = up ? '1' : '0';
   if (up) {
-    console.log(`[integration] Core OK em ${CORE_BASE_URL} — rodando *.int-spec.ts`);
+    console.log(
+      `[integration] Core OK em ${CORE_BASE_URL} — rodando *.int-spec.ts`,
+    );
   } else {
     console.warn(
       `[integration] Core indisponível em ${CORE_BASE_URL} — *.int-spec.ts serão PULADOS.\n` +

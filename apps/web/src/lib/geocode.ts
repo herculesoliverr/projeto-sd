@@ -48,7 +48,10 @@ async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown> {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   if (signal) {
     if (signal.aborted) controller.abort();
-    else signal.addEventListener('abort', () => controller.abort(), { once: true });
+    else
+      signal.addEventListener('abort', () => controller.abort(), {
+        once: true,
+      });
   }
   try {
     const response = await fetch(url, {
@@ -85,9 +88,23 @@ type NominatimItem = {
 function shortLabel(item: NominatimItem): string {
   const a = item.address ?? {};
   const primary =
-    item.name || a.road || a.pedestrian || a.suburb || a.neighbourhood || a.city || a.town || a.village;
-  const secondary = a.suburb || a.neighbourhood || a.city || a.town || a.village || a.municipality;
-  if (primary && secondary && primary !== secondary) return `${primary}, ${secondary}`;
+    item.name ||
+    a.road ||
+    a.pedestrian ||
+    a.suburb ||
+    a.neighbourhood ||
+    a.city ||
+    a.town ||
+    a.village;
+  const secondary =
+    a.suburb ||
+    a.neighbourhood ||
+    a.city ||
+    a.town ||
+    a.village ||
+    a.municipality;
+  if (primary && secondary && primary !== secondary)
+    return `${primary}, ${secondary}`;
   if (primary) return primary;
   // Fallback: as duas primeiras partes do display_name.
   return (item.display_name ?? '').split(',').slice(0, 2).join(',').trim();
@@ -105,7 +122,10 @@ function toSuggestion(item: NominatimItem): GeoSuggestion | null {
  * Autocomplete de endereço. Devolve até 5 sugestões na região da demo (viewbox
  * enviesado, mas não restrito). Query < 3 chars ou qualquer falha → `[]`.
  */
-export async function searchAddress(query: string, signal?: AbortSignal): Promise<GeoSuggestion[]> {
+export async function searchAddress(
+  query: string,
+  signal?: AbortSignal,
+): Promise<GeoSuggestion[]> {
   const q = query.trim();
   if (q.length < 3) return [];
   const params = new URLSearchParams({
@@ -119,7 +139,10 @@ export async function searchAddress(query: string, signal?: AbortSignal): Promis
     addressdetails: '1',
   });
   try {
-    const data = await fetchJson(`${NOMINATIM}/search?${params.toString()}`, signal);
+    const data = await fetchJson(
+      `${NOMINATIM}/search?${params.toString()}`,
+      signal,
+    );
     if (!Array.isArray(data)) return [];
     return data
       .map((item) => toSuggestion(item as NominatimItem))
@@ -148,9 +171,15 @@ export async function reverseGeocode(
     addressdetails: '1',
   });
   try {
-    const data = (await fetchJson(`${NOMINATIM}/reverse?${params.toString()}`, signal)) as NominatimItem;
+    const data = (await fetchJson(
+      `${NOMINATIM}/reverse?${params.toString()}`,
+      signal,
+    )) as NominatimItem;
     const label = shortLabel(data);
-    return label || (typeof data.display_name === 'string' ? data.display_name : null);
+    return (
+      label ||
+      (typeof data.display_name === 'string' ? data.display_name : null)
+    );
   } catch {
     return null;
   }

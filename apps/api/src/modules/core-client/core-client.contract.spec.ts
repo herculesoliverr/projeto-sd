@@ -224,7 +224,9 @@ describe('CoreClientService consumer contract', () => {
     await register();
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'not found' }, 404));
 
-    await expect(service.getRideStatus('missing-ride')).resolves.toBeUndefined();
+    await expect(
+      service.getRideStatus('missing-ride'),
+    ).resolves.toBeUndefined();
   });
 
   it('aborts a Core request after the configured HTTP timeout', async () => {
@@ -264,7 +266,11 @@ describe('CoreClientService consumer contract', () => {
     await register();
     fetchMock.mockResolvedValueOnce(
       jsonResponse(
-        { error: 'CIRCUIT_BREAKER_OPEN', message: 'serviço temporariamente bloqueado', recovery_time: 20 },
+        {
+          error: 'CIRCUIT_BREAKER_OPEN',
+          message: 'serviço temporariamente bloqueado',
+          recovery_time: 20,
+        },
         503,
       ),
     );
@@ -279,7 +285,10 @@ describe('CoreClientService consumer contract', () => {
     // sem vazar exceção (resiliência ao 503 do Core).
     for (let i = 0; i < 3; i++) {
       fetchMock.mockResolvedValueOnce(
-        jsonResponse({ error: 'CIRCUIT_BREAKER_OPEN', message: 'bloqueado' }, 503),
+        jsonResponse(
+          { error: 'CIRCUIT_BREAKER_OPEN', message: 'bloqueado' },
+          503,
+        ),
       );
       await expect(service.acquireLock(`ride-503-${i}`)).resolves.toBe(false);
     }
@@ -294,7 +303,11 @@ describe('CoreClientService consumer contract', () => {
       jsonResponse({
         rideUuid: 'core-ride-1',
         events: [
-          { eventType: 'ride_created', serviceId: 'group-17', logicalTimestamp: 5 },
+          {
+            eventType: 'ride_created',
+            serviceId: 'group-17',
+            logicalTimestamp: 5,
+          },
           {
             eventType: 'state_transition',
             serviceId: 'group-17b',
@@ -312,8 +325,16 @@ describe('CoreClientService consumer contract', () => {
     expect(init.method).toBe('GET');
     expect(init.headers).toMatchObject({ 'X-API-Key': 'core-api-key' });
     expect(events).toHaveLength(2);
-    expect(events?.[0]).toMatchObject({ eventType: 'ride_created', serviceId: 'group-17', logicalTimestamp: 5 });
-    expect(events?.[1]).toMatchObject({ eventType: 'state_transition', serviceId: 'group-17b', logicalTimestamp: 9 });
+    expect(events?.[0]).toMatchObject({
+      eventType: 'ride_created',
+      serviceId: 'group-17',
+      logicalTimestamp: 5,
+    });
+    expect(events?.[1]).toMatchObject({
+      eventType: 'state_transition',
+      serviceId: 'group-17b',
+      logicalTimestamp: 9,
+    });
     // Observing the Core's causal log advances our Lamport clock to max(seen)+1 = 9+1 = 10.
     expect(lamport.getClock()).toBe(10);
   });
@@ -321,16 +342,23 @@ describe('CoreClientService consumer contract', () => {
   it('degrades to undefined on Core failure (e.g. 503) without throwing', async () => {
     await register();
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({ error: 'CIRCUIT_BREAKER_OPEN', message: 'bloqueado' }, 503),
+      jsonResponse(
+        { error: 'CIRCUIT_BREAKER_OPEN', message: 'bloqueado' },
+        503,
+      ),
     );
 
-    await expect(service.getRideAudit('core-ride-503')).resolves.toBeUndefined();
+    await expect(
+      service.getRideAudit('core-ride-503'),
+    ).resolves.toBeUndefined();
   });
 
   it('degrades to undefined when the ride is unknown (404) without throwing', async () => {
     await register();
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'not_found' }, 404));
 
-    await expect(service.getRideAudit('core-ride-missing')).resolves.toBeUndefined();
+    await expect(
+      service.getRideAudit('core-ride-missing'),
+    ).resolves.toBeUndefined();
   });
 });
