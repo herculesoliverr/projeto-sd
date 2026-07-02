@@ -14,11 +14,11 @@ Use Prisma with PostgreSQL so domain tables and audit events are explicit and ea
 
 ## Core Integration
 
-Keep Core calls behind `CoreClientService`. The provisional `/core/*` routes can change when the official Core contract lands without spreading protocol details through the domain layer.
+Keep all Core calls behind `CoreClientService` so the federation protocol never leaks into the domain layer. The official Core contract (FastAPI v0.4.0) is now in place: registration (`POST /api/v1/groups/register` → `X-API-Key`), rides, locks, status and audit under `/api/v1/*`, plus the two inbound callbacks we serve (`POST /rides/incoming`, `POST /rides/{uuid}/assigned`). `CORE_BASE_URL` points to the Core wherever it runs (LAN or `localhost`).
 
 ## Frontend Map
 
-Use a progress and ETA indicator in v1 instead of a real map to avoid external map tokens during integration week.
+The UI renders a real interactive map with **Mapbox GL** (`react-map-gl` / `mapbox-gl`), replacing the v1 progress-only indicator. The public token comes from `VITE_MAPBOX_TOKEN` (baked into the web bundle at build time; gitignored — never commit the real value). When the token is absent the map degrades gracefully to a placeholder instead of breaking the page. The `[lat,lng] → [lng,lat]` conversion is isolated at the Mapbox boundary (`RideMap.tsx`).
 
 ## Logical Clocks (Lamport)
 
@@ -57,7 +57,7 @@ The two answer different questions (cumulative flow since start vs current distr
 
 The Federation panel (§7.3–7.5) wants to show the auction, the distributed locks, and the circuit breakers. The frontend's example data models these as the **global Core/partner view** (auction proposals per partner with a winner, a lock table across services, one breaker per partner). This service is a _spoke_, not the hub: the Core runs the auction, holds the global locks, and talks to the partners. So T-BE6 exposes only the **slice that is genuinely ours**, and never fabricates the Core's view (honesty, §10.7). We decided per mechanism:
 
-- **Auction (§7.3) → real, via `DelegationAttempt`.** `GET /api/federation/delegations` returns `DelegationAttemptView[]` — our real attempts to hand a ride to the Core (PENDING → SUBMITTED/FAILED, with `targetService`, `failureReason`, and the ride's current status for context), newest first. This is the honest local slice of "the auction". The partner proposals and the auction winner are the Core's to expose and stay **BLOCKED_BY_CORE**. (The _incoming_ proposal we answer is still a fixed `eta 300 / price 25`, not a calculated bid — not to be confused with a real auction.)
+- **Auction (§7.3) → real, via `DelegationAttempt`.** `GET /api/federation/delegations` returns `DelegationAttemptView[]` — our real attempts to hand a ride to the Core (PENDING → SUBMITTED/FAILED, with `targetService`, `failureReason`, and the ride's current status for context), newest first. This is the honest local slice of "the auction". The partner proposals and the auction winner are the Core's to expose and stay **BLOCKED_BY_CORE**. (The _incoming_ proposal we answer is a **calculated bid** — see Auction Price Engine below — but the Core's global auction view, with all partners' proposals and the winner, stays BLOCKED_BY_CORE.)
 - **Circuit breaker (§7.5 / REQ 4 "se for do cliente") → real, client-side.** A hand-rolled, dependency-free `CircuitBreaker` (no `opossum`) wraps **every** outbound `fetch` to the Core in `CoreClientService` (`registerGroup`, `requestAuction`, `acquireLock`, `releaseLock`, `notifyStatus`). It is **one breaker per remote dependency** — the Core — not one per partner (the per-partner breakers belong to the Core). States CLOSED/OPEN/HALF-OPEN with `failureThreshold=5`, `cooldownSeconds=30`, `historyLimit=10`. Its readable state is exposed at `GET /api/federation/breakers`. Callers degrade explicitly: auction/status paths return an empty result for compensation, while lock failure rejects the incoming assignment instead of accepting ownership without mutual exclusion.
 - **Locks (§7.4) → enforcement real / read view BLOCKED_BY_CORE.** `acquireLock` returns a success flag used by the assignment callback, so a ride is accepted only after mutual exclusion is confirmed. There is still no list/read endpoint in the Core contract, so we hold no honest global lock table; the front keeps `LocksTable` as `[SIM]`.
 
@@ -74,12 +74,12 @@ Ambos os valores foram intencionalmente definidos de forma conservadora para o c
 
 ## Auction Price Engine (C-BE-08)
 
-Outgoing auction proposals (`POST /rides/incoming` response) now use a calculated price and ETA instead of fixed values:
+Outgoing auction proposals (`POST /rides/incoming` response) use a calculated price and ETA instead of fixed values:
 
-- **`estimatedPrice`** = `5.00 + 2.50 × distKm` (base rate + per-km rate). Falls back to `25.0` when coordinates are absent.
+- **`estimatedPrice`** = `1.00 + 0.30 × distKm` (base rate + per-km rate). Falls back to `5.0` when coordinates are absent.
 - **`estimatedEta`** (seconds) = `(distKm / 30) × 3600`. Falls back to `300` (5 min) when coordinates are absent.
 
-Distance is computed via `haversineKm` (same function used for local ETA). This ensures that two instances competing in the same auction propose different prices when their routes differ, allowing the Core to select the winner by real price rather than by `groupId` lexicographic order.
+Distance is computed via `haversineKm` (same function used for local ETA), so two instances competing in the same auction propose different prices when their routes differ. The base/per-km rates were tuned **deliberately aggressive** (down from the original `5.00 + 2.50 × distKm`) to stay competitive in the Core's inbound auction, whose winner is chosen by **lowest `estimatedPrice` → lowest `estimatedEta` → lexicographic `groupId`**. The rates are constants in `delegation.controller.ts`, easy to recalibrate (competitiveness × margin).
 
 ## Deploy Automatizado (M11 / T2 / C-DEMO-04)
 
