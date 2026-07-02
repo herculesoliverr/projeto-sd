@@ -13,13 +13,15 @@ pnpm --filter @ridefleet/api db:deploy
 pnpm dev
 ```
 
-API: `http://localhost:3000`
+> Por padrão o `.env.example` aponta `CORE_BASE_URL` para o Core na LAN (`http://192.168.1.237:8080`) e `PUBLIC_SERVICE_URL`/`PORT` para esta máquina (`http://192.168.1.125:3200`). Ajuste ambos à sua rede; use `http://localhost:8080` se rodar o Core localmente.
 
-API docs: `http://localhost:3000/docs`
+API: `http://localhost:3200`
 
-Health: `http://localhost:3000/health`
+API docs: `http://localhost:3200/docs`
 
-Metrics: `http://localhost:3000/metrics`
+Health: `http://localhost:3200/health`
+
+Metrics: `http://localhost:3200/metrics`
 
 Web: `http://localhost:5173`
 
@@ -32,19 +34,19 @@ Redis: localhost:6379
 
 ## Observability Setup
 
-Prometheus and Grafana can run alongside `pnpm dev`. Prometheus scrapes the local API through `host.docker.internal:3000`.
+Prometheus and Grafana can run alongside `pnpm dev`. Prometheus scrapes the local dev API through `host.docker.internal:3200`.
 
 ```bash
 docker compose -f infra/compose/docker-compose.yml up -d prometheus grafana
 ```
 
-Prometheus: `http://localhost:9091`
+Prometheus: `http://localhost:9090`
 
-Prometheus targets: `http://localhost:9091/targets`
+Prometheus targets: `http://localhost:9090/targets`
 
-Prometheus rules: `http://localhost:9091/rules`
+Prometheus rules: `http://localhost:9090/rules`
 
-Prometheus alerts: `http://localhost:9091/alerts`
+Prometheus alerts: `http://localhost:9090/alerts`
 
 Grafana: `http://localhost:3001`
 
@@ -56,7 +58,7 @@ Dashboard: `Dashboards -> RideFleet -> RideFleet Semana 5 - Observability`
 
 Expected Prometheus targets during local `pnpm dev`:
 
-- `ridefleet-api-dev` should be `UP`.
+- `ridefleet-api-dev` should be `UP` (scrapes the dev API at `host.docker.internal:3200`).
 - `ridefleet-api-compose` has one target for `api-1:3000` and one for `api-2:3000`; both require the full compose stack.
 - `nginx` scrapes `nginx-exporter:9113` and requires the full compose stack.
 
@@ -87,16 +89,16 @@ up{job=~"ridefleet-api.*"}
 Call health and metrics a few times to create latency samples and update queue gauges:
 
 ```bash
-curl http://localhost:3000/health
-curl http://localhost:3000/metrics
-curl http://localhost:3000/api/rides/stats
-curl http://localhost:3000/api/federation/breakers
+curl http://localhost:3200/health
+curl http://localhost:3200/metrics
+curl http://localhost:3200/api/rides/stats
+curl http://localhost:3200/api/federation/breakers
 ```
 
 Create a passenger:
 
 ```bash
-curl -X POST http://localhost:3000/api/passengers \
+curl -X POST http://localhost:3200/api/passengers \
   -H 'Content-Type: application/json' \
   -d '{"name":"Ada Lovelace","phone":"34999990000"}'
 ```
@@ -104,7 +106,7 @@ curl -X POST http://localhost:3000/api/passengers \
 Create a driver:
 
 ```bash
-curl -X POST http://localhost:3000/api/drivers \
+curl -X POST http://localhost:3200/api/drivers \
   -H 'Content-Type: application/json' \
   -d '{"name":"Grace Hopper","vehiclePlate":"SD-1426"}'
 ```
@@ -112,7 +114,7 @@ curl -X POST http://localhost:3000/api/drivers \
 Request a ride using a real passenger id returned by the passenger creation call. Keep `lat`/`lng` in the payload: local matching can fall back without coordinates, but outbound delegation to the Core now validates coordinates before requesting an auction.
 
 ```bash
-curl -X POST http://localhost:3000/api/rides \
+curl -X POST http://localhost:3200/api/rides \
   -H 'Content-Type: application/json' \
   -d '{
     "passengerId":"PASTE_PASSENGER_ID_HERE",
@@ -146,7 +148,7 @@ docker compose -f infra/compose/docker-compose.yml logs -f prometheus grafana
 Full compose API stack:
 
 ```bash
-docker compose -f infra/compose/docker-compose.yml logs -f api-1 api-2 api-lb
+docker compose -f infra/compose/docker-compose.yml logs -f api-1 api-2 client-lb
 ```
 
 When the API is running through `pnpm dev`, API logs appear in the terminal running `pnpm dev`, not in Docker logs.
@@ -181,7 +183,7 @@ node -e "JSON.parse(require('fs').readFileSync('infra/grafana/dashboards/ridefle
 docker compose -f infra/compose/docker-compose.yml up --build
 ```
 
-The Core should target `api-lb:8080` inside the compose network, or `http://10.226.0.121:8081`/host `:8081` from outside the compose network, not the individual API instances.
+O Core alcança o nosso cliente pelo `PUBLIC_SERVICE_URL` registrado — hoje `http://192.168.1.125:8081` (host, via o LB `client-lb`), **não** pelas instâncias `api-1`/`api-2` diretamente. Dentro da rede do compose o LB responde como `client-lb:80`.
 
 ## Integração com o Core (testes T-CORE)
 
@@ -199,7 +201,7 @@ Serviços/portas do Core no host: `core:8080`, `rabbitmq:5672/15672/15692`, `pro
 
 **Armadilhas (2026-06-17):**
 
-- **Porta 8080 já alocada:** se um stack antigo do nosso cliente estiver no ar (`compose-api-lb-1` etc.), ele segura `:8080`. Parar antes: `docker stop compose-api-lb-1 compose-api-1-1 compose-api-2-1`.
+- **Porta 8080 já alocada:** se um stack antigo do nosso cliente estiver no ar, o serviço `web` (`compose-web-1`) segura `:8080`. Parar antes: `docker compose -f infra/compose/docker-compose.yml stop web` (ou `docker stop compose-web-1`).
 - **`core` sobe sem rede:** se o 1º `up` falhar no bind da porta, o container `core` pode ficar criado **sem rede** (crash-loop com `name resolution` no `db`). Corrigir com `docker compose -f infra/docker-compose.core.yml up -d --force-recreate core`.
 
 ### 2. Rodar a suíte de integração (nosso cliente ↔ Core)

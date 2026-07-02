@@ -35,11 +35,11 @@ services:
       SERVICE_ID: group-17
       SERVICE_NAME: Grupo 17 - Sistemas Distribuídos
       SERVICE_CONTACT_EMAIL: grupo-17@ufv.br
-      PUBLIC_SERVICE_URL: http://10.226.0.159:8081
+      PUBLIC_SERVICE_URL: http://192.168.1.125:8081
       DATABASE_URL: postgresql://ridefleet:ridefleet@postgres:5432/ridefleet
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CORE_BASE_URL: http://10.226.0.45:8080
+      CORE_BASE_URL: http://192.168.1.237:8080
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,11 +56,11 @@ services:
       SERVICE_ID: group-17
       SERVICE_NAME: Grupo 17 - Sistemas Distribuídos
       SERVICE_CONTACT_EMAIL: grupo-17@ufv.br
-      PUBLIC_SERVICE_URL: http://10.226.0.159:8081
+      PUBLIC_SERVICE_URL: http://192.168.1.125:8081
       DATABASE_URL: postgresql://ridefleet:ridefleet@postgres:5432/ridefleet
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CORE_BASE_URL: http://10.226.0.45:8080
+      CORE_BASE_URL: http://192.168.1.237:8080
     depends_on:
       postgres:
         condition: service_healthy
@@ -86,7 +86,10 @@ services:
       context: ../..
       dockerfile: apps/web/Dockerfile
       args:
-        - VITE_API_BASE_URL=http://10.226.0.159:8081
+        - VITE_API_BASE_URL=http://192.168.1.125:8081
+        # WebSocket pelo LB (:8081) — Nginx agora faz upgrade + sticky; ajuste ao
+        # IP da sua máquina na LAN (o mesmo do VITE_API_BASE_URL / PUBLIC_SERVICE_URL).
+        - VITE_WS_URL=http://192.168.1.125:8081
     ports:
       - '8080:80'
     restart: unless-stopped

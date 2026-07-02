@@ -14,6 +14,13 @@ import { getSocket, subscribeToRide, unsubscribeFromRide } from '../lib/socket';
 /** Forma da conexão de tempo real — derivada do socket + saúde da API (§8). */
 export type ConnectionMode = 'polling' | 'websocket' | 'offline';
 
+/**
+ * Cadência do fallback de polling (§8) quando o WebSocket NÃO está conectado.
+ * Mesmo espírito do Track (2,5s p/ a corrida ativa), porém aqui re-busca o
+ * working set inteiro (corridas + frota + saúde), então um passo mais espaçado.
+ */
+const FALLBACK_POLL_MS = 5000;
+
 type RideContextValue = {
   activeRide: Ride | null;
   rides: Ride[];
@@ -92,6 +99,24 @@ export function RideProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Igual ao `refresh`, mas SEM acionar `loading` (sem repiscar skeletons):
+  // usado pelo fallback de polling (§8), que roda a cada poucos segundos.
+  const refreshSilently = useCallback(async () => {
+    const [rideList, driverList, healthResult] = await Promise.allSettled([
+      api.listRides(),
+      api.listDrivers(),
+      api.getHealth(),
+    ]);
+    if (rideList.status === 'fulfilled') setRides(rideList.value);
+    if (driverList.status === 'fulfilled') setDrivers(driverList.value);
+    if (healthResult.status === 'fulfilled') {
+      setHealth(healthResult.value);
+      setApiReachable(true);
+    } else {
+      setApiReachable(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -131,6 +156,19 @@ export function RideProvider({ children }: { children: ReactNode }) {
     subscribeToRide(activeRideId);
     return () => unsubscribeFromRide(activeRideId);
   }, [activeRideId, socketConnected]);
+
+  // --- Fallback de polling (§8): enquanto o socket NÃO está conectado, re-busca o
+  // working set (corridas + frota + saúde) a cada 5s, em silêncio (sem skeleton).
+  // Desliga sozinho quando o WS conecta — WS e polling NUNCA correm juntos. É isto
+  // que mantém Frota/Histórico/status das corridas vivos quando o WebSocket não
+  // sobe (atrás do LB, dispositivo remoto, etc.) sem depender de recarregar a página.
+  useEffect(() => {
+    if (socketConnected) return;
+    const timer = window.setInterval(() => {
+      void refreshSilently();
+    }, FALLBACK_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [socketConnected, refreshSilently]);
 
   // Conexão efetiva (§8): WS conectado → tempo real; senão API no ar → polling; senão offline.
   const connection: ConnectionMode = socketConnected

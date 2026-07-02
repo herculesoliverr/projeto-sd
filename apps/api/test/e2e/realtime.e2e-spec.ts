@@ -127,18 +127,18 @@ describe('E2E WebSocket push (T-QA9 / T-BE1)', () => {
     expect((await inTransit).status).toBe('IN_TRANSIT');
   });
 
-  it('um cliente não inscrito não recebe o push daquela corrida', async () => {
+  it('entrega o push de QUALQUER corrida via sala global, sem subscribe (telas de lista)', async () => {
     const ride = await setupMatchedRide();
     socket = await connect();
-    // NÃO faz subscribe nesta corrida.
+    // NÃO faz subscribe nesta corrida: cada cliente entra na sala global
+    // `rides:all` ao conectar, então Frota/Histórico/Federação recebem
+    // `ride.updated` de qualquer corrida sem assinar cada uma (gateway §GLOBAL_ROOM).
 
-    let received = false;
-    socket.on('ride.updated', (p: Ride) => {
-      if (p.id === ride.id) received = true;
-    });
+    const updated = nextUpdate(socket, (r) => r.id === ride.id);
     await post(`/api/rides/${ride.id}/confirm`);
-    await new Promise((r) => setTimeout(r, 1500));
-    expect(received).toBe(false); // isolamento por sala `ride:{id}`
+    const pushed = await updated;
+    expect(pushed.id).toBe(ride.id);
+    expect(pushed.status).toBe('CONFIRMED');
   });
 
   it('entrega o ACK de ride.subscribe/unsubscribe ao cliente com callback (BUG-02)', async () => {

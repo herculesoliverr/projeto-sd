@@ -1,0 +1,9 @@
+# Lockfile é artefato gerado pelo pnpm — não deve ser reformatado pelo Prettier
+# (o formato do pnpm diverge do YAML do Prettier e gera diffs enormes/instáveis).
+pnpm-lock.yaml
+
+# Artefatos de build e dependências
+dist
+build
+coverage
+node_modules

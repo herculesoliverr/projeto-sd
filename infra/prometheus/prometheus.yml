@@ -10,7 +10,7 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets:
-          - host.docker.internal:3000
+          - host.docker.internal:3200
 
   - job_name: ridefleet-api-compose
     metrics_path: /metrics
