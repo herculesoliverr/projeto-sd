@@ -92,17 +92,20 @@ export class DelegationController {
       return res.status(204).send();
     }
 
-    // Preço calculado pela heurística haversine (C-BE-08)
+    // Preço calculado pela heurística haversine (C-BE-08).
+    // Tarifas propositalmente AGRESSIVAS para vencer o leilão de entrada do Core
+    // (critério: menor estimatedPrice → menor estimatedEta → groupId). Ajuste
+    // BASE_RATE/PER_KM_RATE para calibrar competitividade × margem.
     const distKm = haversineKm(
       { label: '', lat: body.origin?.lat, lng: body.origin?.lng },
       { label: '', lat: body.destination?.lat, lng: body.destination?.lng },
     );
-    const BASE_RATE = 5.0;
-    const PER_KM_RATE = 2.5;
+    const BASE_RATE = 1.0;
+    const PER_KM_RATE = 0.3;
     const estimatedPrice =
       distKm != null
         ? Math.round((BASE_RATE + PER_KM_RATE * distKm) * 100) / 100
-        : 25.0;
+        : 5.0;
     const estimatedEta =
       distKm != null
         ? Math.round((distKm / AVERAGE_URBAN_SPEED_KMH) * 3600)

@@ -25,6 +25,7 @@
   "devDependencies": {
     "@ridefleet/eslint-config": "workspace:*",
     "@ridefleet/tsconfig": "workspace:*",
+    "@types/geojson": "^7946.0.16",
     "@types/mapbox-gl": "^3.5.0",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.5",
