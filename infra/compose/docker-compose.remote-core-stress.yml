@@ -1,0 +1,123 @@
+# Compose auxiliar para stress test manual com Core rodando em outra maquina.
+#
+# Uso:
+#   $env:PRESENTATION_HOST_IP="192.168.18.29"
+#   $env:CORE_BASE_URL="http://192.168.18.214:8080"
+#   docker compose -f infra/compose/docker-compose.remote-core-stress.yml up -d --build
+#
+# Portas:
+#   api-a / group-17  -> http://localhost:3200
+#   api-b / group-17b -> http://localhost:3100
+
+services:
+  pg-a:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ridefleet
+      POSTGRES_PASSWORD: ridefleet
+      POSTGRES_DB: ridefleet
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ridefleet']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - remote-core-stress
+
+  redis-a:
+    image: redis:7-alpine
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - remote-core-stress
+
+  api-a:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    command:
+      [
+        'sh',
+        '-c',
+        'pnpm --filter @ridefleet/api db:deploy && pnpm --filter @ridefleet/api start',
+      ]
+    environment:
+      SERVICE_ID: group-17
+      SERVICE_NAME: Grupo 17 - Originador stress
+      SERVICE_CONTACT_EMAIL: grupo-17@ufv.br
+      PUBLIC_SERVICE_URL: http://${PRESENTATION_HOST_IP:-192.168.18.29}:3200
+      DATABASE_URL: postgresql://ridefleet:ridefleet@pg-a:5432/ridefleet
+      REDIS_HOST: redis-a
+      REDIS_PORT: 6379
+      CORE_BASE_URL: ${CORE_BASE_URL:-http://192.168.18.214:8080}
+      CORE_STATUS_POLL_ATTEMPTS: '40'
+      CORE_STATUS_POLL_INTERVAL_MS: '1500'
+    ports:
+      - '3200:3000'
+    depends_on:
+      pg-a:
+        condition: service_healthy
+      redis-a:
+        condition: service_healthy
+    networks:
+      - remote-core-stress
+
+  pg-b:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ridefleet
+      POSTGRES_PASSWORD: ridefleet
+      POSTGRES_DB: ridefleet
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ridefleet']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - remote-core-stress
+
+  redis-b:
+    image: redis:7-alpine
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - remote-core-stress
+
+  api-b:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    command:
+      [
+        'sh',
+        '-c',
+        'pnpm --filter @ridefleet/api db:deploy && pnpm --filter @ridefleet/api start',
+      ]
+    environment:
+      SERVICE_ID: group-17b
+      SERVICE_NAME: Grupo 17b - Parceiro stress
+      SERVICE_CONTACT_EMAIL: grupo-17b@ufv.br
+      PUBLIC_SERVICE_URL: http://${PRESENTATION_HOST_IP:-192.168.18.29}:3100
+      DATABASE_URL: postgresql://ridefleet:ridefleet@pg-b:5432/ridefleet
+      REDIS_HOST: redis-b
+      REDIS_PORT: 6379
+      CORE_BASE_URL: ${CORE_BASE_URL:-http://192.168.18.214:8080}
+    ports:
+      - '3100:3000'
+    depends_on:
+      pg-b:
+        condition: service_healthy
+      redis-b:
+        condition: service_healthy
+    networks:
+      - remote-core-stress
+
+networks:
+  remote-core-stress:
+    driver: bridge
