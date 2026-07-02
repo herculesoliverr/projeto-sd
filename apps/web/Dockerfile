@@ -14,6 +14,10 @@ FROM deps AS build
 # do Mapbox o build PASSA, mas o mapa renderiza a mensagem de degradação em runtime.
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+# Host do WebSocket (tempo real). No compose aponta para o LB (:8081); ausente,
+# o cliente cai no default `http://localhost:3000` (dev). Ver apps/web/src/lib/socket.ts.
+ARG VITE_WS_URL
+ENV VITE_WS_URL=$VITE_WS_URL
 ARG VITE_MAPBOX_TOKEN
 ENV VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN
 COPY apps apps

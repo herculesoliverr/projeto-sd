@@ -87,6 +87,9 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         - VITE_API_BASE_URL=http://192.168.1.125:8081
+        # WebSocket pelo LB (:8081) — Nginx agora faz upgrade + sticky; ajuste ao
+        # IP da sua máquina na LAN (o mesmo do VITE_API_BASE_URL / PUBLIC_SERVICE_URL).
+        - VITE_WS_URL=http://192.168.1.125:8081
     ports:
       - '8080:80'
     restart: unless-stopped

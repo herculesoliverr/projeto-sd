@@ -65,8 +65,16 @@ describe('RideStatusGateway (T-BE1)', () => {
     });
   });
 
+  describe('handleConnection', () => {
+    it('joins the global room so list screens get every ride update', () => {
+      const socket = fakeSocket();
+      gateway.handleConnection(socket);
+      expect(socket.joined).toContain('rides:all');
+    });
+  });
+
   describe('emitRideUpdated', () => {
-    it('emits ride.updated to the ride room', () => {
+    it('emits ride.updated to the ride room AND the global room (deduped)', () => {
       const emit = vi.fn();
       const to = vi.fn(() => ({ emit }));
       // injeta um server fake na propriedade privada
@@ -75,13 +83,25 @@ describe('RideStatusGateway (T-BE1)', () => {
       const payload = { id: 'r-4', status: 'CONFIRMED' };
       gateway.emitRideUpdated('r-4', payload);
 
-      expect(to).toHaveBeenCalledWith('ride:r-4');
+      // Uma única chamada com o par de salas: o socket.io deduplica a união, então
+      // um cliente em ambas recebe o evento uma vez só.
+      expect(to).toHaveBeenCalledWith(['ride:r-4', 'rides:all']);
       expect(emit).toHaveBeenCalledWith('ride.updated', payload);
     });
 
     it('does not throw when the server is not yet bound', () => {
       // server permanece undefined (gateway recém-instanciado)
       expect(() => gateway.emitRideUpdated('r-5', {})).not.toThrow();
+    });
+
+    it('does not throw when Redis pub/sub is not wired (unit context)', () => {
+      // onModuleInit não roda nos testes: `pub` fica undefined e o publish é no-op.
+      const emit = vi.fn();
+      (gateway as unknown as { server: unknown }).server = {
+        to: vi.fn(() => ({ emit })),
+      };
+      expect(() => gateway.emitRideUpdated('r-6', { id: 'r-6' })).not.toThrow();
+      expect(emit).toHaveBeenCalledWith('ride.updated', { id: 'r-6' });
     });
   });
 });
