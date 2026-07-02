@@ -49,7 +49,9 @@ export class RideStatusGateway
 {
   @WebSocketServer()
   private server?: {
-    to(room: string | string[]): { emit(event: string, payload: unknown): void };
+    to(room: string | string[]): {
+      emit(event: string, payload: unknown): void;
+    };
   };
 
   /** Conexões dedicadas ao pub/sub (uma NÃO pode fazer as duas coisas no Redis). */
@@ -143,8 +145,14 @@ export class RideStatusGateway
    */
   emitRideUpdated(rideId: string, payload: unknown) {
     this.emitLocal(rideId, payload);
-    const message: FanoutMessage = { originId: this.instanceId, rideId, payload };
-    void this.pub?.publish(FANOUT_CHANNEL, JSON.stringify(message)).catch(() => {});
+    const message: FanoutMessage = {
+      originId: this.instanceId,
+      rideId,
+      payload,
+    };
+    void this.pub
+      ?.publish(FANOUT_CHANNEL, JSON.stringify(message))
+      .catch(() => {});
   }
 
   /**
@@ -153,7 +161,9 @@ export class RideStatusGateway
    * cliente que esteja em `ride:${id}` E na sala global recebe o evento UMA vez.
    */
   private emitLocal(rideId: string, payload: unknown) {
-    this.server?.to([`ride:${rideId}`, GLOBAL_ROOM]).emit('ride.updated', payload);
+    this.server
+      ?.to([`ride:${rideId}`, GLOBAL_ROOM])
+      .emit('ride.updated', payload);
   }
 
   private extractRideId(data: RideRoomMessage): string | undefined {

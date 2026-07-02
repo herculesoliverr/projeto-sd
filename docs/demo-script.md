@@ -34,14 +34,14 @@ curl http://localhost:8081/health
 
 **Portas:**
 
-| Serviço             | URL                                       |
-| ------------------- | ----------------------------------------- |
-| Frontend (web)      | http://localhost:8080                     |
-| API (via LB nginx)  | http://localhost:8081                     |
-| Load balancer       | http://localhost:8081 (`client-lb`)       |
-| Grafana             | http://localhost:3001 (admin/123456)      |
-| Prometheus          | http://localhost:9090                     |
-| Core (federação)    | http://192.168.1.237:8080 (LAN, externo)  |
+| Serviço            | URL                                      |
+| ------------------ | ---------------------------------------- |
+| Frontend (web)     | http://localhost:8080                    |
+| API (via LB nginx) | http://localhost:8081                    |
+| Load balancer      | http://localhost:8081 (`client-lb`)      |
+| Grafana            | http://localhost:3001 (admin/123456)     |
+| Prometheus         | http://localhost:9090                    |
+| Core (federação)   | http://192.168.1.237:8080 (LAN, externo) |
 
 > **Swagger:** http://localhost:8081/docs
 

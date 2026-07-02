@@ -6,6 +6,7 @@
       "outputs": ["dist/**", ".vite/**"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },
