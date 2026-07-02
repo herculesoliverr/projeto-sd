@@ -74,7 +74,7 @@ curl http://192.168.18.214:8080/api/v1/health
 O esperado e uma resposta parecida com:
 
 ```json
-{"status":"ok","version":"0.4.0"}
+{ "status": "ok", "version": "0.4.0" }
 ```
 
 ### 4. Descobrir o IP desta maquina
@@ -126,11 +126,11 @@ node scripts\manual-stress-test.mjs --api http://localhost:3200 --core http://19
 
 Use `--rides` para definir o total de corridas criadas e `--concurrency` para definir quantas requisicoes ficam simultaneas.
 
-| Cenario | Comando | Quando usar |
-| --- | --- | --- |
-| 100 corridas | `node scripts\manual-stress-test.mjs --api http://localhost:3200 --core http://192.168.18.214:8080 --rides 100 --concurrency 100 --observe-seconds 45 --force-no-drivers` | Demo principal, rapido e seguro |
-| 1.000 corridas | `node scripts\manual-stress-test.mjs --api http://localhost:3200 --core http://192.168.18.214:8080 --rides 1000 --concurrency 100 --observe-seconds 45 --force-no-drivers` | Stress medio, ainda razoavel para aula |
-| 10.000 corridas | `node scripts\manual-stress-test.mjs --api http://localhost:3200 --core http://192.168.18.214:8080 --rides 10000 --concurrency 200 --observe-seconds 45 --force-no-drivers` | Stress pesado; pode demorar e encher o banco |
+| Cenario            | Comando                                                                                                                                                                       | Quando usar                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 100 corridas       | `node scripts\manual-stress-test.mjs --api http://localhost:3200 --core http://192.168.18.214:8080 --rides 100 --concurrency 100 --observe-seconds 45 --force-no-drivers`     | Demo principal, rapido e seguro                                     |
+| 1.000 corridas     | `node scripts\manual-stress-test.mjs --api http://localhost:3200 --core http://192.168.18.214:8080 --rides 1000 --concurrency 100 --observe-seconds 45 --force-no-drivers`    | Stress medio, ainda razoavel para aula                              |
+| 10.000 corridas    | `node scripts\manual-stress-test.mjs --api http://localhost:3200 --core http://192.168.18.214:8080 --rides 10000 --concurrency 200 --observe-seconds 45 --force-no-drivers`   | Stress pesado; pode demorar e encher o banco                        |
 | 1.000.000 corridas | `node scripts\manual-stress-test.mjs --api http://localhost:3200 --core http://192.168.18.214:8080 --rides 1000000 --concurrency 200 --observe-seconds 45 --force-no-drivers` | Teste extremo; nao recomendado ao vivo sem tempo e maquina dedicada |
 
 Observacao: 1.000.000 de corridas nao e um teste rapido de apresentacao. Ele gera muito dado no Postgres, muito backlog na fila e pode levar horas. Para demonstracao, o ideal e mostrar 100 ou 1.000 ao vivo e explicar que o script suporta volumes maiores com concorrencia controlada.
