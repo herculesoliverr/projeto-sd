@@ -25,4 +25,7 @@ RUN pnpm --filter @ridefleet/web build
 
 FROM nginx:1.27-alpine AS runner
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+# SPA fallback (try_files → /index.html): sem isto o Nginx stock devolve 404 ao
+# recarregar/acessar direto qualquer rota client-side (/solicitar, /historico, ...).
+COPY infra/docker/nginx/web.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
